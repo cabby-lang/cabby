@@ -164,6 +164,7 @@ changing for.
 | 1.57.0 | 28 November | Kiln, stage 2: its model, in Cabby (`apps/kiln/model`): parts of corners and faces, six shapes to begin with, moving, turning, scaling, extruding, merging, deleting, undo; `.glb` files written and read |
 | 1.58.0 | 28 November | Kiln, stages 3 and 4: the editor (`cabby kiln.cby model.glb`): the view dragged round and zoomed; object and edit modes; corners, edges and faces chosen; G, R, S with X, Y, Z; E, F, M, X; Shift-A, Shift-D; Ctrl-S, Ctrl-Z; and F5, the model's own script run on it |
 | 1.59.0 | 28 November | Kiln, stages 5 and 6: rigging (bones added and extruded, parts skinned to them with automatic weights, posed) and animation (a timeline, keys, playing); skins and animations in `.glb`, written and read, played by the world library |
+| 1.59.1 | 29 November | Kiln moved to its own repository, [cabby-lang/Kiln](https://github.com/cabby-lang/Kiln), with its history; and `os/facts` allows for memory changing between its reads |
 
 ---
 
@@ -2546,6 +2547,16 @@ timeline (, and . a frame, I keys every bone, Space plays). Written to
 animations (a rotation channel for each bone), and read back; the world
 library plays them (`play "action"`). `tests/rig-test.cby` and
 `tests/pose-test.cby` check them.
+
+*Version 1.59.1, Kiln in its own repository:* `apps/kiln` is now
+[cabby-lang/Kiln](https://github.com/cabby-lang/Kiln), moved with its
+history (`git subtree split`), with its own tests (`tests/run.sh`, as
+`tests/run_kiln_tests.sh` was here) and its own CI, which builds the newest
+Cabby and runs them on Linux and on a Mac. The world library's meshes,
+lines and mouse, and `bytes`'s floats, which Kiln needed, stay in Cabby.
+Before it, `tests/os/facts.cby` failed once on a Mac: a busy computer's
+memory changes between reading what's used and what's available, so they
+may now add up to a fiftieth more than the total, not only 4 KB.
 
 ## Along the way (dates not recorded)
 
