@@ -19,7 +19,10 @@ int main {
 	// processors and memory
 	double Busy = os.cpu_use
 	println "processors:", Busy >= 0 && Busy <= 100
-	bool AddsUp = os.memory_used + os.memory_available <= os.memory_total + 4096
+	// (used and available are each read when asked, and a busy computer's
+	// memory changes between the two: a fiftieth of it, either way)
+	long Total = os.memory_total
+	bool AddsUp = os.memory_used + os.memory_available <= Total + Total / 50
 	println "memory:", os.memory_total > 1000000, os.memory_used > 0, os.memory_available > 0, AddsUp
 	println "swap:", os.swap_used <= os.swap_total
 	list double Load = os.load
