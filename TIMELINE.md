@@ -165,6 +165,7 @@ changing for.
 | 1.58.0 | 28 November | Kiln, stages 3 and 4: the editor (`cabby kiln.cby model.glb`): the view dragged round and zoomed; object and edit modes; corners, edges and faces chosen; G, R, S with X, Y, Z; E, F, M, X; Shift-A, Shift-D; Ctrl-S, Ctrl-Z; and F5, the model's own script run on it |
 | 1.59.0 | 28 November | Kiln, stages 5 and 6: rigging (bones added and extruded, parts skinned to them with automatic weights, posed) and animation (a timeline, keys, playing); skins and animations in `.glb`, written and read, played by the world library |
 | 1.59.1 | 29 November | Kiln moved to its own repository, [cabby-lang/Kiln](https://github.com/cabby-lang/Kiln), with its history; and `os/facts` allows for memory changing between its reads |
+| 1.60.0 | 29 November | Panels over the world (`add_panel`: boxes, rounded, see-through, in front of what came before), and a text's `width` and `height`: for Kiln's toolbars and their hints |
 
 ---
 
@@ -2557,6 +2558,18 @@ lines and mouse, and `bytes`'s floats, which Kiln needed, stay in Cabby.
 Before it, `tests/os/facts.cby` failed once on a Mac: a busy computer's
 memory changes between reading what's used and what's available, so they
 may now add up to a fiftieth more than the total, not only 4 KB.
+
+*Version 1.60.0, panels over the world:* `add_panel X, Y, Width, Height,
+Color` puts a box over the world, as `add_text` puts words: a toolbar, a
+button, the box behind a hint. Its corners can be rounded (`set_round`),
+its color see-through (`"#rrggbbaa"`), and it moves, changes size, hides
+and goes as text does. Panels and texts are drawn into the same picture
+over the world, in the order they were added, so a label added after its
+button is in front of it. A text's `width` and `height` say how big it's
+written, to fit a box round it. Moving, coloring or hiding one as it
+already was no longer draws the picture again. `tests/world/panels.cby`
+checks them, drawn by Cabby and by OpenGL. Kiln's toolbars (the modes,
+the tools for each, a hint for each button) are made of them.
 
 ## Along the way (dates not recorded)
 

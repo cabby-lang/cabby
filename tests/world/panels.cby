@@ -1,0 +1,44 @@
+// Panels over the world, for run_world_tests.sh: a red one with rounded
+// corners, a blue one half see-through in front of it (added after), and
+// text in front of both; a text's width and height; then the red one hidden,
+// and moved and made bigger. The colors drawn (panels.pixels) must be the
+// same by Cabby and by OpenGL.
+//> Hi: 16.0 by 16.0
+//> two lines: 24.0 by 36.0
+//> hidden
+// script: frames 2; pixel 100 100; pixel 21 21; pixel 30 30; pixel 100 70; pixel 100 110; pixel 65 50; tap space; frames 2; pixel 30 30; pixel 100 70; pixel 150 160; close
+use world
+
+object tester : world.window {
+	world.panel Red
+	world.panel Blue
+
+	void build {
+		set_size 200, 200
+		Red = add_panel 20, 20, 100, 60, "#ff0000"
+		Red.set_round 10
+		Blue = add_panel 60, 40, 80, 80, "#0000ff80"
+		world.text Words = add_text "Hi", 64, 44
+		Words.set_color "white"
+		println "Hi:", Words.width, "by", Words.height
+		world.text Two = add_text "ab\ncde", 0, 180
+		println "two lines:", Two.width, "by", Two.height
+		Two.set_visible false
+		on_frame step
+	}
+
+	void step {
+		if key_press "space" {
+			Red.set_visible false
+			Blue.move_to 120, 120
+			Blue.set_size 70, 70
+			Blue.set_color "#00ff00"
+			println "hidden"
+		}
+	}
+}
+
+int main {
+	tester T
+	T.run
+}
