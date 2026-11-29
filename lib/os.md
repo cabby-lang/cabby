@@ -270,6 +270,13 @@ whether one is running. Another person's programs can't be stopped
 without the administrator. The programs a program starts itself, and
 talks to, are the [processes](processes.md) library's.
 
+## The terminal
+
+| | |
+|---|---|
+| `bool os.to_terminal` | Whether what's printed goes to a terminal, to be read there, not into a file or a pipe. `ls` writes columns to a terminal, but a name a line into a pipe, for the next program. |
+| `int os.terminal_width` | How many characters wide the terminal is (`COLUMNS`, if it's set, when it isn't a terminal; 80 when it can't be known). |
+
 ## How it works
 
 `runtime/os.c`. On Linux it reads the files the kernel keeps

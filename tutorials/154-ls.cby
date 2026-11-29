@@ -1,0 +1,377 @@
+// Tutorial 154: ls — what's in a folder
+//
+// Run it:      cabby 154-ls.cby -l   (in tools/)
+// Or compile:  cabby -c 154-ls.cby -o ls && ./ls -la
+//
+// ls lists what's in each folder it's given (the one it's in, given
+// none), sorted by name, and the names of the files it's given. Names
+// starting with "." are hidden, unless it's asked for them:
+//
+//   -a   all of them, "." and ".." too     -l   the long way: who, how big, when
+//   -A   all, but not "." and ".."         -h   sizes the human way (4.0K, 1.5M)
+//   -t   newest first                      -1   one name a line
+//   -S   biggest first                     -r   the other way round
+//
+// To a terminal, the names go in columns, down then across, as many as
+// fit its width; into a pipe or a file, one a line, so the next program
+// gets a name a line (os.to_terminal says which).
+//
+// ls -l is a line for each, with what a directory knows of each thing in
+// it: its kind and permissions ("-rw-r--r--"), its links, who owns it and
+// its group, its size, and when it last changed (D.mode, D.links,
+// D.owner, D.group, D.size, D.changed). Each is put in a column as wide
+// as its widest, so they line up.
+
+use directories
+use files
+use os
+use dates
+use math
+
+// files: tools
+// args: -a . notes
+
+bool All                        // -a
+bool AlmostAll                  // -A
+bool Long                       // -l
+bool Human                      // -h
+bool OneALine                   // -1
+bool Reversed                   // -r
+const int BY_NAME = 0
+const int BY_TIME = 1             // -t
+const int BY_SIZE = 2             // -S
+int SortBy = BY_NAME
+
+// what ls shows of one thing
+object item {
+	str Name                    // as it's shown
+	str Mode                    // "-rw-r--r--"
+	long Links
+	str Owner
+	str Group
+	long Size
+	long Changed                // seconds since 1970
+	long Disk                   // bytes on the disk
+	str Target                  // where a link points
+
+	// whether it goes before Other, as the listing's sorted
+	bool before const item &Other const {
+		bool First = Name < Other.Name
+		if SortBy == BY_TIME && Changed != Other.Changed {
+			First = Changed > Other.Changed     // (newest first)
+		} else if SortBy == BY_SIZE && Size != Other.Size {
+			First = Size > Other.Size           // (biggest first)
+		}
+		if Reversed {
+			return !First
+		}
+		return First
+	}
+}
+
+int usage const str &Why {
+	stderr println "ls: " + Why
+	stderr println "usage: ls [-aAlh1rtS] [FILE]..."
+	return 2
+}
+
+// what the directory D knows of Name in it, shown as Shown
+item item_of const directory &D, const str &Name, const str &Shown {
+	item It
+	It.Name = Shown.copy
+	It.Mode = D.mode Name
+	It.Links = D.links Name
+	It.Owner = D.owner Name
+	It.Group = D.group Name
+	It.Changed = D.changed Name
+	It.Disk = D.disk_size Name
+	if D.is_link Name {
+		It.Target = D.link_target Name
+		It.Size = (long)It.Target.length    // (a link's own size: what it holds)
+	} else {
+		It.Size = D.size Name
+	}
+	return It
+}
+
+// one more, put where it goes among them, so they're always sorted as
+// the options say (an object can't be copied, to swap two round: but a
+// new one can be given to the list, at its place)
+void add_sorted list item &Items, item It {
+	long At = 0
+	while At < Items.length && !It.before(Items[At]) {
+		At++
+	}
+	Items.insert At, It
+}
+
+// the bigger of a width so far and a text's length
+int widest int Wide, long Length {
+	if Length > Wide {
+		return (int)Length
+	}
+	return Wide
+}
+
+// a size, the human way: 287, 4.0K, 1.5M (a tenth, rounded up, under 10)
+str human_size long Bytes {
+	if Bytes < 1024 {
+		return Bytes.text
+	}
+	list str Units = {"K", "M", "G", "T"}
+	double Size = (double)Bytes
+	int U = -1
+	while Size >= 1024 && U < 3 {
+		Size /= 1024
+		U++
+	}
+	if Size < 10 {
+		return (ceil(Size * 10) / 10).text(1) + Units[U]
+	}
+	return ((long)ceil(Size)).text + Units[U]
+}
+
+// when, as ls -l says it: "Nov 29 14:14" this half-year, "Nov 29  2025"
+// before that (or in the future)
+str when long Seconds {
+	date_time At = ((moment)(Seconds * 1000000000)).local
+	str Day = At.month.text[0 to 2] + " " + At.day.text.pad_left(2)
+	long Now = (long)time.now / 1000000000
+	long HalfYear = 15778476            // (365.2425 days, halved)
+	if Seconds > Now || Now - Seconds > HalfYear {
+		return Day + "  " + At.year.text
+	}
+	return Day + " " + At.format("hh:mm")
+}
+
+// the long way: a line each, its columns as wide as their widest
+void show_long const list item &Items {
+	int LinksWide = 0
+	int OwnerWide = 0
+	int GroupWide = 0
+	int SizeWide = 0
+	for It in Items {
+		LinksWide = widest LinksWide, It.Links.text.length
+		OwnerWide = widest OwnerWide, It.Owner.length
+		GroupWide = widest GroupWide, It.Group.length
+		SizeWide = widest SizeWide, size_text(It.Size).length
+	}
+	for It in Items {
+		str Line = It.Mode + " " + It.Links.text.pad_left(LinksWide) + " "
+		Line += It.Owner.pad_right(OwnerWide) + " " + It.Group.pad_right(GroupWide) + " "
+		Line += size_text(It.Size).pad_left(SizeWide) + " " + when(It.Changed) + " " + It.Name
+		if It.Target != "" {
+			Line += " -> " + It.Target
+		}
+		println Line
+	}
+}
+
+str size_text long Bytes {
+	if Human {
+		return human_size Bytes
+	}
+	return Bytes.text
+}
+
+// in columns, as GNU's ls lays them out: down then across, as many
+// columns as fit the width, each as wide as its widest name and two
+// spaces more (the last needs no more)
+void show_columns const list item &Items, int Width {
+	long N = Items.length
+	if N == 0 {
+		return
+	}
+	for Columns in -(N) to -1 {
+		long Across = -Columns          // (from the most columns down to one)
+		long Down = (N + Across - 1) / Across
+		Across = (N + Down - 1) / Down  // (as few as that many lines need)
+		list long Wide
+		long Total = 0
+		for C in Across {
+			long Widest = 0
+			for R in Down {
+				long I = C * Down + R
+				if I < N {
+					Widest = widest((int)Widest, Items[I].Name.length)
+				}
+			}
+			if C < Across - 1 {
+				Widest += 2
+			}
+			Wide.add Widest
+			Total += Widest
+		}
+		if Total <= Width || Across == 1 {
+			for R in Down {
+				str Line
+				for C in Across {
+					long I = C * Down + R
+					if I < N {
+						str Name = Items[I].Name.copy
+						if C < Across - 1 && (C + 1) * Down + R < N {
+							Name = Name.pad_right Wide[C]
+						}
+						Line += Name
+					}
+				}
+				println Line
+			}
+			return
+		}
+	}
+}
+
+void show const list item &Items {
+	if Long {
+		show_long Items
+	} else if OneALine || !os.to_terminal {
+		for It in Items {
+			println It.Name
+		}
+	} else {
+		show_columns Items, os.terminal_width
+	}
+}
+
+// what's in a directory, as the options say
+void list_directory const str &Path {
+	directory D = directories.open Path
+	list item Items
+	if All {
+		add_sorted Items, item_of(D, ".", ".")
+		add_sorted Items, item_of(D, "..", "..")
+	}
+	for Name in D.names {
+		if Name.starts_with(".") && !All && !AlmostAll {
+			continue                // (hidden)
+		}
+		add_sorted Items, item_of(D, Name, Name)
+	}
+	if Long {
+		// the disk taken by all of them, in blocks of 1024 bytes
+		long Blocks = 0
+		for It in Items {
+			Blocks += (It.Disk + 1023) / 1024
+		}
+		if Human {
+			println "total " + human_size(Blocks * 1024)
+		} else {
+			println "total " + Blocks.text
+		}
+	}
+	show Items
+}
+
+// where the last "/" is in a path (-1: none)
+long last_slash const str &Path {
+	long At = Path.length - 1
+	while At >= 0 && Path[At] != '/' {
+		At--
+	}
+	return At
+}
+
+// "notes/todo.txt": the folder it's in ("notes"), and its name ("todo.txt")
+str folder_of const str &Path {
+	long Slash = last_slash Path
+	if Slash < 0 {
+		return "."
+	} else if Slash == 0 {
+		return "/"
+	}
+	return Path[0 to Slash - 1]
+}
+
+str name_of const str &Path {
+	long Slash = last_slash Path
+	return Path[Slash + 1 to Path.length - 1]
+}
+
+int main int Argc, str Argv[] {
+	list str Names
+	for I in 1 to Argc - 1 {
+		str Arg = Argv[I].copy
+		if Arg.length > 1 && Arg[0] == '-' {
+			for J in 1 to Arg.length - 1 {
+				char Letter = Arg[J]
+				if Letter == 'a' {
+					All = true
+				} else if Letter == 'A' {
+					AlmostAll = true
+				} else if Letter == 'l' {
+					Long = true
+				} else if Letter == 'h' {
+					Human = true
+				} else if Letter == '1' {
+					OneALine = true
+				} else if Letter == 'r' {
+					Reversed = true
+				} else if Letter == 't' {
+					SortBy = BY_TIME
+				} else if Letter == 'S' {
+					SortBy = BY_SIZE
+				} else {
+					return usage "there's no option -" + Letter
+				}
+			}
+		} else {
+			Names.add Arg
+		}
+	}
+	if Names.length == 0 {
+		Names.add "."
+	}
+
+	// the files given first, together; then each directory, under its
+	// name if there's more than one thing to list
+	int Status = 0
+	list item Files
+	list str Folders
+	for Name in Names {
+		if directories.exists Name {
+			Folders.add Name.copy
+		} else if files.exists(Name) || directories.open(folder_of(Name)).is_link(name_of(Name)) {
+			directory Parent = directories.open folder_of(Name)
+			add_sorted Files, item_of(Parent, name_of(Name), Name)
+		} else {
+			stderr println "ls: cannot access '" + Name + "': No such file or directory"
+			Status = 2
+		}
+	}
+	show Files
+	bool Headed = Names.length > 1
+	for I in Folders.length {
+		if Files.length > 0 || I > 0 {
+			println
+		}
+		if Headed {
+			println Folders[I] + ":"
+		}
+		list_directory Folders[I]
+	}
+	return Status
+}
+
+// Try this:
+//  - `cabby 154-ls.cby -l`, and the computer's `ls -l` beside it.
+//  - `cabby 154-ls.cby -lSh ..`: the tutorials, biggest first.
+//  - Add -R: each directory inside, listed after, with its path as its
+//    heading (`notes:`), as `ls -R` does.
+//  - Add -F: a / after each directory's name, an @ after a link's.
+
+// ---------------------------------------------------------------- output
+//> .:
+//> .
+//> ..
+//> .hidden.txt
+//> notes
+//> numbers.txt
+//> poem.txt
+//> shopping.txt
+//> 
+//> notes:
+//> .
+//> ..
+//> ideas.md
+//> todo.txt

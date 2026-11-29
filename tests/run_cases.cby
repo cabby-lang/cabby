@@ -1991,6 +1991,38 @@ int main {
 	return 0
 }
 
+### directory_as_ls_sees_it
+// (what ls -l shows of each thing in a directory: its kind and
+// permissions, links, owner and group, a link itself and where it points,
+// the disk it takes; "." and ".." looked at too; and output not to a
+// terminal, here)
+//> 10 -rw- d l true false a.txt []
+//> 2 3 true true true d true
+//> true 7
+//> false
+use directories
+use files
+use shell
+use os
+
+int main {
+	directories.make "cabby-ls/inner"
+	files.write "cabby-ls/a.txt", "alpha"
+	list str Link = {"ln", "-s", "a.txt", "cabby-ls/l"}
+	shell.program_status Link
+	directory D = directories.open "cabby-ls"
+	str Mode = D.mode "a.txt"
+	println Mode.length, Mode[0 to 3], D.mode("inner")[0], D.mode("l")[0], D.is_link("l"), D.is_link("a.txt"), D.link_target("l"), "[" + D.link_target("a.txt") + "]"
+	println D.links("inner"), D.links("."), D.owner("a.txt") != "", D.group("a.txt") != "", D.disk_size("a.txt") >= D.size("a.txt"), D.mode(".")[0], D.is_directory("..")
+	println (D.permissions("a.txt") & 0o600) == 0o600, D.permissions("inner") >> 6
+	println os.to_terminal
+	D.remove "l"
+	D.remove "a.txt"
+	D.remove "inner"
+	directories.remove "cabby-ls"
+	return 0
+}
+
 ### else_catches_panics
 // (a panic in a statement with an else is caught: in a library, deep in
 // the program's own calls, a list's position, text that isn't a number,

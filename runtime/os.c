@@ -20,12 +20,14 @@
 #include <fcntl.h>
 #include <limits.h>
 #ifndef __wasi__
+#include <grp.h>
 #include <pwd.h>
 #endif
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <time.h>
@@ -911,6 +913,24 @@ void cby_os_usual_signal(const char *name)
 
 int64_t cby_os_signal_name(void) { return give_copy(name_of(sig_now)); }
 
+/* ---- the terminal */
+
+/* whether standard output is a terminal (not a file, or a pipe) */
+int cby_os_to_terminal(void) { return isatty(STDOUT_FILENO); }
+
+/* how many columns wide the terminal is: 80 when that can't be known
+ * (COLUMNS, if it's set, when it isn't a terminal) */
+int64_t cby_os_terminal_width(void)
+{
+	struct winsize w;
+	if (isatty(STDOUT_FILENO) && ioctl(STDOUT_FILENO, TIOCGWINSZ, &w) == 0 && w.ws_col > 0)
+		return w.ws_col;
+	const char *c = getenv("COLUMNS");
+	if (c && atoi(c) > 0)
+		return atoi(c);
+	return 80;
+}
+
 int cby_os_send_signal(int64_t pid, const char *name)
 {
 	if (pid <= 0)
@@ -1577,6 +1597,15 @@ static const char *entry(const char *name, const char *doing)
 	return name;
 }
 
+/* a name to look at (not change): as entry, but "." (the directory
+ * itself) and ".." (the one it's in) are fine too, as ls -a shows them */
+static const char *looked(const char *name)
+{
+	if (!strcmp(name, ".") || !strcmp(name, ".."))
+		return name;
+	return entry(name, "look at");
+}
+
 int64_t cby_dir_open(const char *path, int64_t inside)
 {
 	int base = AT_FDCWD;
@@ -1670,7 +1699,7 @@ int64_t cby_dir_name(int64_t id)
 int cby_dir_kind(int64_t id, const char *name)
 {
 	struct stat st;
-	if (fstatat(held_dir(id)->fd, entry(name, "look at"), &st, 0) != 0)
+	if (fstatat(held_dir(id)->fd, looked(name), &st, 0) != 0)
 		return 0;
 	return S_ISREG(st.st_mode) ? 1 : S_ISDIR(st.st_mode) ? 2 : 3;
 }
@@ -1678,7 +1707,7 @@ int cby_dir_kind(int64_t id, const char *name)
 int64_t cby_dir_size(int64_t id, const char *name)
 {
 	struct stat st;
-	if (fstatat(held_dir(id)->fd, entry(name, "look at"), &st, 0) != 0)
+	if (fstatat(held_dir(id)->fd, looked(name), &st, 0) != 0)
 		rt_panic(NULL, 0, 0, "can't give the size of '%s': it isn't there", name);
 	return (int64_t)st.st_size;
 }
@@ -1687,9 +1716,73 @@ int64_t cby_dir_size(int64_t id, const char *name)
 int64_t cby_dir_changed(int64_t id, const char *name)
 {
 	struct stat st;
-	if (fstatat(held_dir(id)->fd, entry(name, "look at"), &st, 0) != 0)
+	if (fstatat(held_dir(id)->fd, looked(name), &st, 0) != 0)
 		rt_panic(NULL, 0, 0, "can't say when '%s' was changed: it isn't there", name);
 	return (int64_t)st.st_mtime;
+}
+
+/* what ls -l shows of something in it, not following a link (a link is
+ * itself): what kind it is and its permissions (st_mode), or -1 if it
+ * isn't there */
+int64_t cby_dir_mode(int64_t id, const char *name)
+{
+	struct stat st;
+	if (fstatat(held_dir(id)->fd, looked(name), &st, AT_SYMLINK_NOFOLLOW) != 0)
+		return -1;
+	return (int64_t)st.st_mode;
+}
+
+/* how much of the disk it takes, in bytes (its blocks, 512 bytes each),
+ * not following a link: more than its size for a small file, less for
+ * one with holes */
+int64_t cby_dir_disk_size(int64_t id, const char *name)
+{
+	struct stat st;
+	if (fstatat(held_dir(id)->fd, looked(name), &st, AT_SYMLINK_NOFOLLOW) != 0)
+		rt_panic(NULL, 0, 0, "can't say how much of the disk '%s' takes: it isn't there", name);
+	return (int64_t)st.st_blocks * 512;
+}
+
+/* how many names it has (hard links), not following a link */
+int64_t cby_dir_links(int64_t id, const char *name)
+{
+	struct stat st;
+	if (fstatat(held_dir(id)->fd, looked(name), &st, AT_SYMLINK_NOFOLLOW) != 0)
+		rt_panic(NULL, 0, 0, "can't count the links to '%s': it isn't there", name);
+	return (int64_t)st.st_nlink;
+}
+
+/* who owns it (0), or its group (1): the name, or the number if there's
+ * no name for it */
+int64_t cby_dir_owner(int64_t id, const char *name, int64_t group)
+{
+	struct stat st;
+	if (fstatat(held_dir(id)->fd, looked(name), &st, AT_SYMLINK_NOFOLLOW) != 0)
+		rt_panic(NULL, 0, 0, "can't say who owns '%s': it isn't there", name);
+	char number[32];
+	if (group) {
+		struct group *g = getgrgid(st.st_gid);
+		if (g)
+			return give_copy(g->gr_name);
+		snprintf(number, sizeof number, "%u", (unsigned)st.st_gid);
+	} else {
+		struct passwd *u = getpwuid(st.st_uid);
+		if (u)
+			return give_copy(u->pw_name);
+		snprintf(number, sizeof number, "%u", (unsigned)st.st_uid);
+	}
+	return give_copy(number);
+}
+
+/* where a link points ("" if it isn't a link) */
+int64_t cby_dir_link_target(int64_t id, const char *name)
+{
+	char to[PATH_MAX];
+	ssize_t n = readlinkat(held_dir(id)->fd, looked(name), to, sizeof to - 1);
+	if (n < 0)
+		n = 0;
+	to[n] = '\0';
+	return give_copy(to);
 }
 
 static int dir_by_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }

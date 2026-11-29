@@ -122,6 +122,14 @@ notes.txt 13 bytes
 | `D.names` | The names of everything in it, sorted. |
 | `D.has Name`, `D.is_file Name`, `D.is_directory Name` | Whether there's something by that name in it, and what. |
 | `D.size Name`, `D.changed Name` | A file's size in bytes; when it was last changed, in seconds since 1970. |
+| `D.mode Name`, `D.permissions Name` | What it is and its permissions, as `ls -l` shows them (`"-rw-r--r--"`, `"drwxr-xr-x"`, `"lrwxrwxrwx"`); and the permissions as a number (`0o644`, as `chmod 644` means). A link is itself here, not what it points to. |
+| `D.owner Name`, `D.group Name`, `D.links Name` | Who owns it and its group (their names, or numbers if they have none); how many names it has (hard links). |
+| `D.is_link Name`, `D.link_target Name` | Whether it's a symbolic link, and where it points (`""` if it isn't one). |
+| `D.disk_size Name` | How much of the disk it takes, in bytes: whole blocks, so more than a small file's size. |
+
+The ones that only look (`has`, `is_file`, `size`, `changed`, `mode` and
+the rest) take `"."`, the directory itself, and `".."`, the one it's in,
+as names too, as `ls -a` shows them.
 | `D.path_of Name` | Its path, from where the directory is now. |
 | `D.read Name`, `D.write Name, Text`, `D.add_to Name, Text` | A file in it, read whole, written, or added to. |
 | `D.make Name`, `D.remove Name`, `D.rename From, To` | A directory made in it; a file or empty directory removed; something in it renamed. |

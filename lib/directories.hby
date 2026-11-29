@@ -50,6 +50,11 @@ extern void cby_dir_write long id, str name, str text, long length, int add
 extern void cby_dir_make long id, str name
 extern void cby_dir_remove long id, str name
 extern void cby_dir_rename long id, str from, str into
+extern long cby_dir_mode long id, str name
+extern long cby_dir_links long id, str name
+extern long cby_dir_disk_size long id, str name
+extern long cby_dir_owner long id, str name, long group
+extern long cby_dir_link_target long id, str name
 extern void cby_os_take address char dst
 
 static str directories_given long Length {
@@ -57,6 +62,18 @@ static str directories_given long Length {
 	address char Room = addresses.of_text Text
 	cby_os_take Room
 	return Text
+}
+
+// (mode's: a special bit, as s or t at At)
+static str mode_special const str &Text, long Mode, long Bit, int At, char Letter {
+	if (Mode & Bit) == 0 {
+		return Text.copy
+	}
+	str Shown = Letter.text
+	if Text[At] == '-' {
+		Shown = Shown.upper
+	}
+	return Text[0 to At - 1] + Shown + Text[At + 1 to Text.length - 1]
 }
 
 object directory {
@@ -114,6 +131,90 @@ object directory {
 	// when it was last changed: seconds since 1970 (as time.now is)
 	long changed const str &Name const {
 		return cby_dir_changed Id, Name
+	}
+
+	// ---- what ls -l shows (a link is looked at itself, not what it
+	// points to)
+
+	// whether it's a link (a symbolic link), and where it points
+	bool is_link const str &Name const {
+		long Mode = cby_dir_mode Id, Name
+		return Mode >= 0 && (Mode & 0xf000) == 0xa000
+	}
+
+	str link_target const str &Name const {
+		return directories_given cby_dir_link_target(Id, Name)
+	}
+
+	// its permissions, as a number: 0o644 is the owner reading and writing,
+	// everyone else reading (rwx for the owner, the group and the rest,
+	// three bits each)
+	int permissions const str &Name const {
+		long Mode = cby_dir_mode Id, Name
+		if Mode < 0 {
+			return 0
+		}
+		return (int)(Mode & 0xfff)
+	}
+
+	// what it is and its permissions, as ls -l shows them: "-rw-r--r--"
+	// for a file, "drwxr-xr-x" for a directory, "l" for a link
+	str mode const str &Name const {
+		long Mode = cby_dir_mode Id, Name
+		if Mode < 0 {
+			return ""
+		}
+		long Kind = Mode & 0xf000
+		str Text = "?"
+		if Kind == 0x8000 {
+			Text = "-"
+		} else if Kind == 0x4000 {
+			Text = "d"
+		} else if Kind == 0xa000 {
+			Text = "l"
+		} else if Kind == 0x2000 {
+			Text = "c"
+		} else if Kind == 0x6000 {
+			Text = "b"
+		} else if Kind == 0x1000 {
+			Text = "p"
+		} else if Kind == 0xc000 {
+			Text = "s"
+		}
+		str Letters = "rwxrwxrwx"
+		for I in 9 {
+			if (Mode & (0x100 >> I)) != 0 {
+				Text += Letters[I]
+			} else {
+				Text += "-"
+			}
+		}
+		// set-user, set-group and sticky: s or t in place of x (S or T
+		// where x isn't set)
+		Text = mode_special(Text, Mode, 0x800, 3, 's')
+		Text = mode_special(Text, Mode, 0x400, 6, 's')
+		return mode_special(Text, Mode, 0x200, 9, 't')
+	}
+
+	// how much of the disk it takes, in bytes: a whole number of blocks,
+	// so a small file takes more than its size (ls -l's total; du's)
+	long disk_size const str &Name const {
+		return cby_dir_disk_size Id, Name
+	}
+
+	// who owns it, and its group: their names (or numbers)
+	str owner const str &Name const {
+		return directories_given cby_dir_owner(Id, Name, 0)
+	}
+
+	str group const str &Name const {
+		return directories_given cby_dir_owner(Id, Name, 1)
+	}
+
+	// how many names it has (hard links): 1 for most files; a directory has
+	// one more for each directory in it
+	long links const str &Name const {
+		return cby_dir_links Id, Name
 	}
 
 	// the path of something in it, from where it is now
