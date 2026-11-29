@@ -172,7 +172,7 @@ changing for.
 | 1.64.0 | 29 November | The Linux tools, part 4: `cp` (156), `mv` (157) and `rm` (158); a directory removes a link as itself |
 | 1.65.0 | 29 November | The world library: a window's size as it is now (so a tiling window manager's resizing is followed); an orthographic camera; pictures over the world, from a file or from bytes; the number pad's keys. `bytes` in base64 |
 | 1.66.0 | 29 November | File dialogs in the world library: where to save, and a file to open, the desktop's own, answered a frame at a time |
-| 1.67.0 | 29 November | See-through shapes in the world library: a color with a fourth pair (`#33669980`), blended over what's behind it |
+| 1.67.0 | 29 November | See-through shapes in the world library: a color with a fourth pair (`#33669980`), blended over what's behind it; and what's typed (`on_text`, `typed`) |
 
 ---
 
@@ -2665,7 +2665,12 @@ them, blended with what's there, and without hiding what's behind them
 (OpenGL with its depth buffer left as it is; Cabby's own drawing the
 same, a pixel at a time). Glass, water, a ghost; and Kiln's see-through
 models, with a photo behind them to model from.
-`tests/world/seethrough.cby` checks it, drawn both ways.
+`tests/world/seethrough.cby` checks it, drawn both ways. And a world's
+program can have what's typed, as it's typed (`on_text`, `typed`: SDL's
+text input, so `"A"` with Shift, `"_"`, `"é"`, as the keyboard's layout
+makes them), for Kiln's own file box, drawn in its window (a dialog
+that's another program is a window of its own, which a tiling window
+manager such as Sway tiles); a script types with `type TEXT`.
 
 ## Along the way (dates not recorded)
 

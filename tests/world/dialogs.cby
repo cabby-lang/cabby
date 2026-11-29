@@ -1,18 +1,26 @@
 // File dialogs, for run_world_tests.sh: where to save, asked, and answered
 // (the script's pick, as the desktop's dialog would); a file to open,
 // asked, and cancelled. file_answered is true for the one frame after,
-// and asking_file while it waits.
+// and asking_file while it waits. And text typed (on_text), as the
+// keyboard makes it: capitals, and _.
 //> asking: true
 //> answered: /tmp/kiln-test/house.glb
 //> asking: true
 //> answered: (cancelled)
-// script: frames 1; tap s; frames 2; pick /tmp/kiln-test/house.glb; frames 2; tap o; frames 2; cancel; frames 2; close
+//> typed: My_House
+//> typed: 2
+// script: frames 1; tap s; frames 2; pick /tmp/kiln-test/house.glb; frames 2; tap o; frames 2; cancel; frames 2; type My_House; type 2; frames 1; close
 use world
 
 object tester : world.window {
 	void build {
 		set_size 200, 200
 		on_frame step
+		on_text got_text
+	}
+
+	void got_text {
+		println "typed:", typed
 	}
 
 	void step {

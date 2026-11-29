@@ -500,6 +500,9 @@ typedef struct World {
 	double moved_x, moved_y, moving_x, moving_y;
 	double wheel, wheeling;   /* the mouse's wheel turned this frame (and since the last) */
 	char key[16];
+	Handler texted;       /* on_text: called with what's typed */
+	char typed[64];       /* (as the keyboard's layout and Shift make it: "A", "_", "é") */
+	int texting;          /* SDL's text input started, for on_text */
 	int open, closing;
 } World;
 
@@ -576,6 +579,7 @@ void cby_world_on_frame(int64_t id, void *obj, void *fn) { world(id)->frame = (H
 void cby_world_on_click(int64_t id, void *obj, void *fn) { world(id)->clicked = (Handler){ obj, fn }; }
 void cby_world_on_mouse_move(int64_t id, void *obj, void *fn) { world(id)->moved = (Handler){ obj, fn }; }
 void cby_world_on_key(int64_t id, void *obj, void *fn) { world(id)->keyed = (Handler){ obj, fn }; }
+void cby_world_on_text(int64_t id, void *obj, void *fn) { world(id)->texted = (Handler){ obj, fn }; }
 int64_t cby_world_frame(int64_t id) { return id < 1 ? 0 : world(id)->frames; }
 void cby_world_set_paused(int64_t id, int on) { world(id)->paused = on != 0; }
 int cby_world_paused(int64_t id) { return id < 1 ? 0 : world(id)->paused; }
@@ -594,6 +598,7 @@ static int64_t hand(const char *s)
 }
 char cby_world_text_char(int64_t i) { return handed && i >= 0 && i < (int64_t)strlen(handed) ? handed[i] : 0; }
 int64_t cby_world_key_length(int64_t id) { return hand(world(id)->key); }
+int64_t cby_world_typed_length(int64_t id) { return hand(world(id)->typed); }
 
 void cby_world_every(int64_t id, int ms, int repeat, void *obj, void *fn)
 {
@@ -2573,6 +2578,10 @@ void cby_world_run(int64_t id)
 		while (!worlds[id - 1].closing) {
 			SDL_Event e;
 			dialog_check();
+			if (worlds[id - 1].texted.fn && !worlds[id - 1].texting) {
+				SDL_StartTextInput(window);   /* (on_text: what's typed, as it's typed) */
+				worlds[id - 1].texting = 1;
+			}
 			while (SDL_PollEvent(&e)) {
 				w = &worlds[id - 1];
 				if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
@@ -2592,6 +2601,11 @@ void cby_world_run(int64_t id)
 						key_goes(id, b, e.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
 					if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
 						mouse_event(id, e.button.x, e.button.y, 1);
+				} else if (e.type == SDL_EVENT_TEXT_INPUT) {
+					if (w->texted.fn) {
+						snprintf(w->typed, sizeof w->typed, "%s", e.text.text);
+						invoke(w->texted);
+					}
 				} else if (e.type == SDL_EVENT_MOUSE_WHEEL)
 					w->wheeling += e.wheel.y;
 				else if (e.type == SDL_EVENT_MOUSE_MOTION) {
@@ -2728,6 +2742,12 @@ static void run_script_steps(int64_t id)
 				step(id);
 			key_goes(id, cmd + 4, 0);
 			frames = 1;
+		} else if (strncmp(cmd, "type ", 5) == 0) {
+			/* type TEXT: typed, as on_text has it */
+			if (w->texted.fn) {
+				snprintf(w->typed, sizeof w->typed, "%s", cmd + 5);
+				invoke(w->texted);
+			}
 		} else if (strncmp(cmd, "key ", 4) == 0) {
 			if (w->keyed.fn) {
 				snprintf(w->key, sizeof w->key, "%s", strcmp(cmd + 4, "space") == 0 ? " " : cmd + 4);
