@@ -1,0 +1,39 @@
+// Pictures over the world, for run_world_tests.sh: one from a file
+// (checks.png, 16 by 16, drawn 64 by 64), one from bytes held in the
+// program (a PNG in base64: red on its left, blue on its right, 4 by 4,
+// drawn 40 by 40), tinted, and hidden. The colors drawn (pictures.pixels)
+// must be the same by Cabby and by OpenGL.
+//> pictures
+//> tinted and hidden
+// script: frames 2; pixel 15 15; pixel 50 30; pixel 110 110; pixel 130 110; pixel 150 150; tap space; frames 2; pixel 110 110; pixel 15 15; close
+use world
+use bytes
+
+const str SQUARE = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAG0lEQVR4XmP8z8Dwn4GBgYERQjEwgUkkQFgAALzTAwYSvdUbAAAAAElFTkSuQmCC"
+
+object tester : world.window {
+	world.picture Checks
+	world.picture Square
+
+	void build {
+		set_size 200, 200
+		set_background "#202020"
+		Checks = add_picture "checks.png", 10, 10, 64, 64
+		Square = add_picture_of bytes.from_base64(SQUARE), 100, 100, 40, 40
+		println "pictures"
+		on_frame step
+	}
+
+	void step {
+		if key_press "space" {
+			Square.set_color "#808080"
+			Checks.set_visible false
+			println "tinted and hidden"
+		}
+	}
+}
+
+int main {
+	tester T
+	T.run
+}

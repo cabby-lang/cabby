@@ -37,6 +37,7 @@
 // The full reference is world.md, next to this file.
 
 use time
+use bytes
 
 // ---- the C side (runtime/world.c); use the objects below instead
 
@@ -183,6 +184,8 @@ extern double cby_world_text_height long text
 extern long cby_world_panel_new long win, double x, double y, double w, double h, str color
 extern void cby_world_panel_set_size long panel, double w, double h
 extern void cby_world_panel_set_round long panel, double r
+extern long cby_world_picture_new long win, str path, double x, double y, double w, double h
+extern long cby_world_picture_from long win, long data, double x, double y, double w, double h
 
 extern void cby_world_move_camera_to long win, double x, double y, double z
 extern void cby_world_move_camera long win, double dx, double dy, double dz
@@ -192,6 +195,8 @@ extern void cby_world_point_camera_at long win, double x, double y, double z
 extern void cby_world_turn_camera long win, double yaw, double pitch
 extern void cby_world_set_camera_angle long win, double yaw, double pitch
 extern void cby_world_set_field_of_view long win, double degrees
+extern void cby_world_set_orthographic long win, double height
+extern double cby_world_orthographic long win
 extern void cby_world_follow long win, long shape, double distance, double height
 extern double cby_world_camera_x long win
 extern double cby_world_camera_y long win
@@ -666,6 +671,36 @@ object world.panel {
 	}
 }
 
+// A picture over the world, as a panel is: from a file, or from bytes held
+// in the program (an icon on a button, a logo, a map in a corner)
+object world.picture {
+	long Id
+
+	void move_to double X, double Y const {
+		cby_world_text_move_to Id, X, Y
+	}
+
+	// how big it's drawn, in pixels (its own size, to begin with, unless
+	// it was given one): smooth, smaller or bigger
+	void set_size double Width, double Height const {
+		cby_world_panel_set_size Id, Width, Height
+	}
+
+	// "white", as it is, to begin with; another color tints it, and
+	// "#ffffff80" is it half see-through
+	void set_color const str &Color const {
+		cby_world_text_set_color Id, Color
+	}
+
+	void set_visible bool On const {
+		cby_world_text_set_visible Id, On
+	}
+
+	void remove const {
+		cby_world_text_remove Id
+	}
+}
+
 // ---- the window
 
 object world.window {
@@ -688,6 +723,8 @@ object world.window {
 		cby_world_set_size Win, Width, Height
 	}
 
+	// its size now, in pixels: as it was made, or as it's been made since
+	// (dragged, or filling the screen, as a tiling window manager makes it)
 	int width const {
 		return cby_world_width Win
 	}
@@ -825,6 +862,21 @@ object world.window {
 		return world.text{.Id = cby_world_text_new(Win, Text, X, Y)}
 	}
 
+	// a picture over the world, from a file, its top left corner X, Y
+	// pixels from the window's, Width by Height (0, 0: its own size); in
+	// front of what was added before it, as panels and text are
+	world.picture add_picture const str &Path, double X, double Y, double Width, double Height {
+		open
+		return world.picture{.Id = cby_world_picture_new(Win, Path, X, Y, Width, Height)}
+	}
+
+	// the same, from a picture file's bytes held in the program (so the
+	// program needs no file beside it: bytes.from_base64 of one, say)
+	world.picture add_picture_of const bytes &Data, double X, double Y, double Width, double Height {
+		open
+		return world.picture{.Id = cby_world_picture_from(Win, Data.handle, X, Y, Width, Height)}
+	}
+
 	// a box over the world, Width by Height, its top left corner X, Y
 	// pixels from the window's; in front of what was added before it, and
 	// behind what's added after
@@ -956,6 +1008,21 @@ object world.window {
 	void set_field_of_view double Degrees {
 		open
 		cby_world_set_field_of_view Win, Degrees
+	}
+
+	// an orthographic camera: no perspective, so what's further away is
+	// no smaller, and lines that run side by side stay side by side, as in
+	// a plan or a technical drawing. Height is how much is seen, top to
+	// bottom, in metres (as wide as the window's shape makes it); 0 is
+	// perspective again, as it begins
+	void set_orthographic double Height {
+		open
+		cby_world_set_orthographic Win, Height
+	}
+
+	// how much an orthographic camera sees, top to bottom (0: it isn't one)
+	double orthographic const {
+		return cby_world_orthographic Win
 	}
 
 	// keeps the camera Distance metres behind the shape and Height above

@@ -5,7 +5,9 @@
 # mesh.cby (shapes of one's own, lines, the window's places, the mouse's
 # buttons and wheel) its, and its colors (mesh.pixels), as model.cby's;
 # panels.cby (panels over the world, a text's width and height) its, and
-# its colors (panels.pixels). tests/world/scene.cby is looked at: the
+# its colors (panels.pixels); ortho.cby (an orthographic camera) its, and
+# its colors (ortho.pixels); pictures.cby (pictures over the world, from a
+# file and from bytes) its, and its colors (pictures.pixels). tests/world/scene.cby is looked at: the
 # colors drawn at the places in scene.script must be scene.pixels's (and
 # shadows.cby's, shadows.script's and shadows.pixels's), give or take 3 (a
 # little either way where a computer's sin and cos differ in the last
@@ -87,8 +89,8 @@ close_enough() {   # want got tolerance
 # model's other output is its //> lines, and it ends with its panic
 kinds=(cabby)
 [[ "$(uname)" != Darwin ]] && kinds+=(opengl)
-cp "$DIR/robot.glb" "$TMP/"
-for name in scene shadows model mesh panels; do
+cp "$DIR/robot.glb" "$DIR/checks.png" "$TMP/"
+for name in scene shadows model mesh panels ortho pictures; do
 	prog_for $name || { fail=$((fail+1)); continue; }
 	if [[ $name == scene ]]; then
 		script="frames 2; $(cat "$DIR/scene.script"); close"

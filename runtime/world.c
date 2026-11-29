@@ -481,6 +481,7 @@ typedef struct World {
 	int nshortcuts;
 	/* the camera: where it is, which way it faces */
 	double cx, cy, cz, cyaw, cpitch, fov;
+	double flat;          /* orthographic: how much is seen, top to bottom, in metres (0: perspective) */
 	float near;           /* the nearest drawn, this frame: half as far as the nearest shape */
 	int64_t follow;
 	double follow_distance, follow_height;
@@ -567,8 +568,6 @@ void cby_world_set_size(int64_t id, int width, int height)
 	w->height = height;
 }
 
-int cby_world_width(int64_t id) { return world(id)->width; }
-int cby_world_height(int64_t id) { return world(id)->height; }
 void cby_world_set_background(int64_t id, const char *c) { world(id)->background = color(c); }
 void cby_world_on_frame(int64_t id, void *obj, void *fn) { world(id)->frame = (Handler){ obj, fn }; }
 void cby_world_on_click(int64_t id, void *obj, void *fn) { world(id)->clicked = (Handler){ obj, fn }; }
@@ -1393,6 +1392,18 @@ void cby_world_set_field_of_view(int64_t id, double degrees)
 	world(id)->fov = degrees;
 }
 
+/* an orthographic camera, seeing Height metres from top to bottom, with
+ * no perspective (things don't get smaller further away); 0: perspective
+ * again */
+void cby_world_set_orthographic(int64_t id, double height)
+{
+	if (height < 0)
+		fail("%s", "an orthographic view's height is in metres, more than 0 (0: perspective again)");
+	world(id)->flat = height;
+}
+
+double cby_world_orthographic(int64_t id) { return world(id)->flat; }
+
 static void camera_follows(World *w);
 
 void cby_world_follow(int64_t id, int64_t sid, double distance, double height)
@@ -1467,7 +1478,16 @@ static void find_near(int64_t id)
 	w->near = fminf(fmaxf(nearest / 2, NEAR), 50);
 }
 
-static M4 lens_of(const World *w, float aspect) { return m_perspective(radians(w->fov), aspect, w->near > 0 ? w->near : NEAR, FAR); }
+static M4 lens_of(const World *w, float aspect)
+{
+	if (w->flat > 0) {
+		/* (orthographic: a box, Height high, as wide as the window's shape
+		 * makes it; depth from just in front of the camera to far away) */
+		float h = (float)w->flat / 2, wd = h * aspect;
+		return m_ortho(-wd, wd, -h, h, NEAR, FAR);
+	}
+	return m_perspective(radians(w->fov), aspect, w->near > 0 ? w->near : NEAR, FAR);
+}
 
 /* ---- what's under the mouse: the nearest shape whose box the ray from
  * the camera through that pixel goes into */
@@ -1485,6 +1505,13 @@ static int64_t pick(int64_t id, double px, double py, int width, int height)
 	V3 u = v_cross(s, f);
 	V3 dir = v_norm(v_add(f, v_add(v_mul(s, nx * t * aspect), v_mul(u, ny * t))));
 	V3 eye = v3((float)w->cx, (float)w->cy, (float)w->cz);
+	if (w->flat > 0) {
+		/* (orthographic: every ray goes straight ahead, from its own place
+		 * on the camera's flat face) */
+		float h = (float)w->flat / 2;
+		eye = v_add(eye, v_add(v_mul(s, nx * h * aspect), v_mul(u, ny * h)));
+		dir = f;
+	}
 	int64_t best = 0;
 	float best_t = 1e30f;
 	for (int i = 0; i < nshapes; i++) {
@@ -2348,6 +2375,23 @@ static void window_size(World *w, int *ww, int *wh)
 		SDL_GetWindowSize(window, ww, wh);
 }
 
+/* the window's size now, in its points: what it was made, or what it's
+ * been made since (dragged bigger, or filled the screen, as a tiling
+ * window manager does) */
+int cby_world_width(int64_t id)
+{
+	int ww, wh;
+	window_size(world(id), &ww, &wh);
+	return ww;
+}
+
+int cby_world_height(int64_t id)
+{
+	int ww, wh;
+	window_size(world(id), &ww, &wh);
+	return wh;
+}
+
 static int on_screen(int64_t id, double x, double y, double z, double *px, double *py)
 {
 	World *w = world(id);
@@ -2367,6 +2411,11 @@ static int on_screen(int64_t id, double x, double y, double z, double *px, doubl
 		return 0;
 	}
 	float nx = v_dot(v, s) / (depth * t * aspect), ny = v_dot(v, u) / (depth * t);
+	if (w->flat > 0) {
+		float h = (float)w->flat / 2;   /* (orthographic: as far across, however far away) */
+		nx = v_dot(v, s) / (h * aspect);
+		ny = v_dot(v, u) / h;
+	}
 	*px = (nx + 1) / 2 * width - 0.5;
 	*py = (1 - ny) / 2 * height - 0.5;
 	return 1;

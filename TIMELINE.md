@@ -170,6 +170,7 @@ changing for.
 | 1.62.0 | 29 November | The Linux tools, part 2: `grep` (tutorial 153), with `-ivncwloFr`; and `patterns.problem`, what's wrong with a pattern, without a panic |
 | 1.63.0 | 29 November | The Linux tools, part 3: `ls` (154) and `find` (155); a directory's modes, owners, links, link targets and disk sizes; `os.to_terminal` and `os.terminal_width` |
 | 1.64.0 | 29 November | The Linux tools, part 4: `cp` (156), `mv` (157) and `rm` (158); a directory removes a link as itself |
+| 1.65.0 | 29 November | The world library: a window's size as it is now (so a tiling window manager's resizing is followed); an orthographic camera; pictures over the world, from a file or from bytes; the number pad's keys. `bytes` in base64 |
 
 ---
 
@@ -2627,6 +2628,21 @@ against GNU's on the same files. `directory.remove` now removes a link
 as itself, whatever it points to (a link to a folder was taken for the
 folder, and a link to nothing for nothing there), and won't take "." or
 "..".
+
+*Version 1.65.0, the world library, for Kiln on Sway:* a window's
+`width` and `height` gave the size it was made, not the size it was: in
+Sway, which makes a window fill the screen, Kiln laid out its toolbars
+for 800 by 600, and a click below or to the right of that was taken for
+the toolbars'. They give its size now. The camera can be orthographic
+(`set_orthographic Height`: no perspective, as a plan is drawn), drawn
+the same by Cabby and by OpenGL, with `screen_x`, `screen_y` and
+`shape_at_mouse` following it. Pictures go over the world as panels do
+(`add_picture`, from a file; `add_picture_of`, from bytes held in the
+program), drawn smoothly at any size, and tinted by a color. The number
+pad's keys have names (`"keypad 7"`). And `bytes` reads and writes base64
+(`bytes.from_base64`, `B.base64`), for pictures carried in a program as
+text: Kiln's icons. `tests/world/ortho.cby` and `pictures.cby`, and a
+case for base64, check them.
 
 ## Along the way (dates not recorded)
 
