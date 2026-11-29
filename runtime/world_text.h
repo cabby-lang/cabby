@@ -8,6 +8,9 @@
  * texture by OpenGL. Fonts as gui's are (sdl_common.h); with none on the
  * computer, or under a script, Cabby's own 8 by 16 one. */
 
+/* (a bytes value's bytes: the runtime's, bytes.c) */
+const uint8_t *rt_bytes_data(int64_t h, int64_t *len);
+
 typedef struct Text {
 	int world, alive, visible;
 	char *text;
@@ -15,6 +18,8 @@ typedef struct Text {
 	Color color;
 	int panel;              /* a panel: a box w by h, its corners rounded */
 	double w, h, round;
+	unsigned char *pix;     /* a picture: its pixels (RGBA), pw by ph, drawn w by h */
+	int pw, ph;
 } Text;
 
 static Text *texts;
@@ -35,7 +40,7 @@ int64_t cby_world_text_new(int64_t id, const char *s, double x, double y)
 {
 	(void)world(id);
 	texts = realloc(texts, sizeof *texts * (size_t)(ntexts + 1));
-	texts[ntexts] = (Text){ (int)id, 1, 1, strdup(s), x, y, 20, color("white"), 0, 0, 0, 0 };
+	texts[ntexts] = (Text){ (int)id, 1, 1, strdup(s), x, y, 20, color("white"), 0, 0, 0, 0, NULL, 0, 0 };
 	overlay_dirty = 1;
 	return ++ntexts;
 }
@@ -50,6 +55,42 @@ int64_t cby_world_panel_new(int64_t id, double x, double y, double w, double h, 
 	p->h = h < 0 ? 0 : h;
 	p->color = color(c);
 	return t;
+}
+
+/* a picture, its pixels (RGBA) taken over, pw by ph, drawn w by h (0 for
+ * either: as many pixels as it has) */
+static int64_t picture_new(int64_t id, unsigned char *rgba, int pw, int ph, double x, double y, double w, double h)
+{
+	int64_t t = cby_world_text_new(id, "", x, y);
+	Text *p = &texts[t - 1];
+	p->pix = rgba;
+	p->pw = pw;
+	p->ph = ph;
+	p->w = w > 0 ? w : pw;
+	p->h = h > 0 ? h : ph;
+	return t;
+}
+
+/* a picture from a file (PNG, JPEG, BMP, GIF) */
+int64_t cby_world_picture_new(int64_t id, const char *path, double x, double y, double w, double h)
+{
+	int pw, ph, n;
+	unsigned char *rgba = stbi_load(path, &pw, &ph, &n, 4);
+	if (!rgba)
+		fail("can't show the picture '%s': it isn't there, or isn't a picture (PNG, JPEG, BMP or GIF)", path);
+	return picture_new(id, rgba, pw, ph, x, y, w, h);
+}
+
+/* a picture from its file's bytes, held in the program (a bytes value) */
+int64_t cby_world_picture_from(int64_t id, int64_t data, double x, double y, double w, double h)
+{
+	int64_t len;
+	const uint8_t *d = rt_bytes_data(data, &len);
+	int pw, ph, n;
+	unsigned char *rgba = len > 0 ? stbi_load_from_memory(d, (int)len, &pw, &ph, &n, 4) : NULL;
+	if (!rgba)
+		fail("%s", "can't show the picture: its bytes aren't a picture (PNG, JPEG, BMP or GIF)");
+	return picture_new(id, rgba, pw, ph, x, y, w, h);
 }
 
 void cby_world_panel_set_size(int64_t id, double w, double h)
@@ -120,7 +161,10 @@ void cby_world_text_set_visible(int64_t id, int on)
 
 void cby_world_text_remove(int64_t id)
 {
-	text_item(id)->alive = 0;
+	Text *t = text_item(id);
+	t->alive = 0;
+	free(t->pix);
+	t->pix = NULL;
 	overlay_dirty = 1;
 }
 
@@ -310,6 +354,50 @@ static void overlay_panel(const Text *t, float k)
 		}
 }
 
+/* a picture, at the overlay's scale: each pixel the average of the
+ * picture's under it (4 by 4 samples, between its pixels), so a big
+ * picture drawn small stays smooth; tinted by its color */
+static void overlay_picture(const Text *t, float k)
+{
+	double x0 = t->x * k, y0 = t->y * k, dw = t->w * k, dh = t->h * k;
+	if (dw <= 0 || dh <= 0)
+		return;
+	int xa = (int)floor(x0), xb = (int)ceil(x0 + dw), ya = (int)floor(y0), yb = (int)ceil(y0 + dh);
+	for (int y = ya; y < yb; y++)
+		for (int x = xa; x < xb; x++) {
+			double sum[4] = { 0, 0, 0, 0 };
+			int count = 0;
+			for (int sy = 0; sy < 4; sy++)
+				for (int sx = 0; sx < 4; sx++) {
+					double u = (x + (sx + 0.5) / 4 - x0) / dw, v = (y + (sy + 0.5) / 4 - y0) / dh;
+					count++;
+					if (u < 0 || v < 0 || u >= 1 || v >= 1)
+						continue;
+					/* (between its four nearest pixels) */
+					double fx = u * t->pw - 0.5, fy = v * t->ph - 0.5;
+					int ix = (int)floor(fx), iy = (int)floor(fy);
+					double ax = fx - ix, ay = fy - iy;
+					for (int c = 0; c < 4; c++) {
+						int px = ix + (c & 1), py = iy + (c >> 1);
+						px = px < 0 ? 0 : px >= t->pw ? t->pw - 1 : px;
+						py = py < 0 ? 0 : py >= t->ph ? t->ph - 1 : py;
+						double wgt = ((c & 1) ? ax : 1 - ax) * ((c >> 1) ? ay : 1 - ay);
+						const unsigned char *q = t->pix + ((size_t)py * t->pw + px) * 4;
+						double a = q[3] / 255.0 * wgt;
+						sum[0] += q[0] / 255.0 * a;
+						sum[1] += q[1] / 255.0 * a;
+						sum[2] += q[2] / 255.0 * a;
+						sum[3] += a;
+					}
+				}
+			if (sum[3] <= 0)
+				continue;
+			Color c = { (float)(sum[0] / sum[3]) * t->color.r, (float)(sum[1] / sum[3]) * t->color.g,
+				    (float)(sum[2] / sum[3]) * t->color.b, t->color.a };
+			overlay_put(x, y, (unsigned)(sum[3] / count * 255 + 0.5), c);
+		}
+}
+
 /* the overlay for this world, w by h pixels, the window's points times k;
  * 1 if it changed */
 static int overlay_ready(int64_t id, int w, int h, float k)
@@ -326,7 +414,9 @@ static int overlay_ready(int64_t id, int w, int h, float k)
 	overlay_any = 0;
 	for (int i = 0; i < ntexts; i++)
 		if (texts[i].world == id && texts[i].alive && texts[i].visible) {
-			if (texts[i].panel)
+			if (texts[i].pix)
+				overlay_picture(&texts[i], k);
+			else if (texts[i].panel)
 				overlay_panel(&texts[i], k);
 			else if (texts[i].text[0])
 				overlay_text(&texts[i], k);

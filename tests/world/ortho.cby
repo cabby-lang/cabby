@@ -1,0 +1,41 @@
+// An orthographic camera, for run_world_tests.sh: two boxes the same size,
+// one 8 metres behind the other, seen in perspective (the far one
+// smaller), then orthographically (set_orthographic: the same size), where
+// screen_x and screen_y put a place, and the colors drawn (ortho.pixels),
+// which must be the same by Cabby and by OpenGL. And the window's width
+// and height, as they are now.
+//> 300 200
+//> near box at 122 115
+//> flat: 8.0 near box at 124 114
+//> perspective again: 0.0
+// script: frames 2; pixel 122 115; pixel 162 77; pixel 150 5; tap space; frames 2; pixel 124 114; pixel 175 54; pixel 160 160; pixel 150 5; tap p; frames 1; close
+use world
+
+object tester : world.window {
+	void build {
+		set_size 300, 200
+		add_box 1, 1, 1, "orange", -1, 0.5, 0
+		add_box 1, 1, 1, "teal", 1, 0.5, -8
+		add_plane 20, 20, "#808080", 0, 0, -4
+		move_camera_to 0, 3, 6
+		point_camera_at 0, 0.5, -2
+		println width, height
+		println "near box at", (int)screen_x(-1, 0.5, 0), (int)screen_y(-1, 0.5, 0)
+		on_frame step
+	}
+
+	void step {
+		if key_press "space" {
+			set_orthographic 8
+			println "flat:", orthographic, "near box at", (int)screen_x(-1, 0.5, 0), (int)screen_y(-1, 0.5, 0)
+		} else if key_press "p" {
+			set_orthographic 0
+			println "perspective again:", orthographic
+		}
+	}
+}
+
+int main {
+	tester T
+	T.run
+}

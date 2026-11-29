@@ -177,6 +177,43 @@ int64_t cby_bytes_from_hex(const char *s)
 	return (int64_t)(intptr_t)b;
 }
 
+/* base64 (RFC 4648): four letters for each three bytes, = at the end to
+ * make it whole; spaces and line ends are passed over, so a long one can
+ * be written over several lines */
+static const char base64_letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+int64_t cby_bytes_from_base64(const char *s)
+{
+	Bytes *b = B(rt_bytes_make(NULL, 0));
+	uint32_t bits = 0;
+	int have = 0, ended = 0;
+	for (const char *p = s; *p; p++) {
+		char c = *p;
+		if (c == ' ' || c == '\n' || c == '\t' || c == '\r')
+			continue;
+		if (c == '=') {
+			ended = 1;
+			continue;
+		}
+		const char *at = c ? strchr(base64_letters, c) : NULL;
+		if (!at || ended) {
+			free(b->data);
+			free(b);
+			if (ended)
+				rt_panic(NULL, 0, 0, "this isn't base64: there's more after its = at the end");
+			rt_panic(NULL, 0, 0, "this isn't base64: '%c' isn't one of its letters (A to Z, a to z, 0 to 9, + and /)", c);
+		}
+		bits = bits << 6 | (uint32_t)(at - base64_letters);
+		have += 6;
+		if (have >= 8) {
+			have -= 8;
+			room(b, 1);
+			b->data[b->len++] = (uint8_t)(bits >> have);
+		}
+	}
+	return (int64_t)(intptr_t)b;
+}
+
 int cby_bytes_same(int64_t a, int64_t b)
 {
 	return B(a)->len == B(b)->len && (B(a)->len == 0 || memcmp(B(a)->data, B(b)->data, (size_t)B(a)->len) == 0);
@@ -323,13 +360,25 @@ static void out_put(const char *s, size_t n)
 
 /* what: 0 hex on one line ("89 50 4e 47"), 1 the bytes as they are (a str),
  * 2 a hex dump: 16 bytes a line, with where each line starts and the bytes
- * that are letters */
+ * that are letters, 3 base64 */
 int64_t cby_bytes_text(int64_t h, int64_t what)
 {
 	const Bytes *b = B(h);
 	out_len = 0;
 	if (what == 1) {
 		out_put((const char *)b->data, (size_t)b->len);
+	} else if (what == 3) {
+		/* base64, on one line */
+		for (int64_t i = 0; i < b->len; i += 3) {
+			uint32_t v = (uint32_t)b->data[i] << 16;
+			if (i + 1 < b->len)
+				v |= (uint32_t)b->data[i + 1] << 8;
+			if (i + 2 < b->len)
+				v |= b->data[i + 2];
+			char four[4] = { base64_letters[v >> 18 & 63], base64_letters[v >> 12 & 63],
+				i + 1 < b->len ? base64_letters[v >> 6 & 63] : '=', i + 2 < b->len ? base64_letters[v & 63] : '=' };
+			out_put(four, 4);
+		}
 	} else if (what == 0) {
 		char hex[4];
 		for (int64_t i = 0; i < b->len; i++) {

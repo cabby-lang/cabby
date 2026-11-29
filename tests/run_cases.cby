@@ -2051,6 +2051,33 @@ int main {
 	return 0
 }
 
+### bytes_base64
+// (bytes in base64 and back: every length's ending, every byte value, a
+// line end in it passed over; and a letter that isn't base64's)
+//> [] [Zg==] [Zm8=] [Zm9v] [Zm9vYg==] [Zm9vYmE=] [Zm9vYmFy]
+//> true true foobar
+// panic: this isn't base64: '!' isn't one of its letters
+use bytes
+
+int main {
+	list str Tries = {"", "f", "fo", "foo", "foob", "fooba", "foobar"}
+	str Line
+	bool Back = true
+	for T in Tries {
+		bytes B = bytes.from_str T
+		Line += "[" + B.base64 + "] "
+		Back = Back && bytes.from_base64(B.base64).str_ == T
+	}
+	println Line.trim
+	bytes All
+	for I in 256 {
+		All.add I
+	}
+	println Back, bytes.from_base64(All.base64).same_as(All), bytes.from_base64("Zm9v\nYmFy").str_
+	bytes Bad = bytes.from_base64 "Zm9v!"
+	return 0
+}
+
 ### else_catches_panics
 // (a panic in a statement with an else is caught: in a library, deep in
 // the program's own calls, a list's position, text that isn't a number,

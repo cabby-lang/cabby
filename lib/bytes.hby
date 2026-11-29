@@ -37,6 +37,7 @@ extern long cby_bytes_part long b, long start, long count
 extern long cby_bytes_copy long b
 extern long cby_bytes_from_text str s, long length
 extern long cby_bytes_from_hex str s
+extern long cby_bytes_from_base64 str s
 extern int cby_bytes_same long a, long b
 extern int cby_bytes_starts_with long a, long b
 extern long cby_bytes_find long a, long b, long from
@@ -297,6 +298,12 @@ object bytes {
 	str dump const {
 		return bytes_text_from_c(cby_bytes_text(Handle, 2))
 	}
+
+	// in base64: four letters for every three bytes ("iVBORw0K..."), as
+	// emails and web pages carry pictures and other bytes in text
+	str base64 const {
+		return bytes_text_from_c(cby_bytes_text(Handle, 3))
+	}
 }
 
 // ---- making bytes
@@ -314,6 +321,14 @@ bytes bytes.from_str const str &Text {
 bytes bytes.from_hex const str &Hex {
 	bytes B
 	B.adopt cby_bytes_from_hex(Hex)
+	return B
+}
+
+// bytes written in base64, as base64 gives them ("iVBORw0K..."); spaces
+// and line ends in it are passed over
+bytes bytes.from_base64 const str &Text {
+	bytes B
+	B.adopt cby_bytes_from_base64(Text)
 	return B
 }
 

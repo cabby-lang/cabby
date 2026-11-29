@@ -95,6 +95,7 @@ seen from above), as a person turns.
 | `void close` | Closes the window, ending `run`. |
 | `void set_title const str &Title` | The window's title. |
 | `void set_size int Width, int Height` | The window's size to begin with, in pixels (800 by 600). Made bigger, more of the world is seen. |
+| `int width`, `int height` | The window's size now, in pixels: what it was made, or what it's been made since (dragged, or filling the screen, as a tiling window manager such as Sway makes it). |
 | `void set_background const str &Color` | The sky: `"skyblue"` to begin with. |
 | `void set_gravity double G`, `double gravity` | How fast things fall: see [Physics](#physics). |
 | `void show_message const str &Text` | Shows a message, with an OK button. |
@@ -114,6 +115,7 @@ seen from above), as a person turns.
 | `world.lamp add_lamp double X, double Y, double Z, const str &Color, double Reach` | A lamp: see [Light](#light). |
 | `world.text add_text const str &Text, double X, double Y` | Text over the world: see [Text over the world](#text-over-the-world). |
 | `world.panel add_panel double X, double Y, double Width, double Height, const str &Color` | A box over the world: see [Panels](#panels). |
+| `world.picture add_picture const str &Path, double X, double Y, double Width, double Height`, `world.picture add_picture_of const bytes &Data, ...` | A picture over the world, from a file or from its bytes: see [Pictures](#pictures). |
 | `int random int From, int To` | A whole number from From to To, both included. |
 
 The light, the camera, keys, the mouse, frames and timers are in their own
@@ -312,6 +314,7 @@ pixel 60 100: #7a7a7c
 | `void set_camera_angle double Angle, double Tilt` | Which way it looks: its angle round, as a shape's, and up or down (from -89 to 89). |
 | `double camera_x`, `camera_y`, `camera_z`, `camera_angle`, `camera_tilt` | Where it is, and which way it looks. |
 | `void set_field_of_view double Degrees` | How much it sees, top to bottom: 60 to begin with. Less is zoomed in. |
+| `void set_orthographic double Height`, `double orthographic` | No perspective: what's further away is no smaller, and lines side by side stay side by side, as in a plan or a technical drawing. `Height` is how many metres it sees, top to bottom; 0 is perspective again, as it begins. `screen_x`, `screen_y` and `shape_at_mouse` follow it. |
 | `void follow const world.shape &Shape, double Distance, double Height` | Keeps it Distance metres behind the shape and Height above it, looking at it, as it moves and turns: the camera of most 3D games. Moving or pointing the camera stops it. |
 
 A first-person game moves the camera itself, as the player's eyes:
@@ -559,11 +562,29 @@ if mouse_x >= 10 && mouse_x < 130 && mouse_y >= 10 && mouse_y < 42 {
 }
 ```
 
+## Pictures
+
+`add_picture "logo.png", 10, 10, 64, 64` puts a picture over the world,
+as a panel is put: its top left corner 10, 10 pixels from the window's,
+drawn 64 by 64 (0, 0 for its own size). It's drawn smoothly at any size,
+so an icon made bigger than it's shown stays sharp on a screen with
+more pixels. `add_picture_of` takes the picture file's bytes instead, so
+a program can carry its pictures in itself, needing no file beside it:
+
+```cabby
+const str DOT = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAG0lEQVR4XmP8z8Dwn4GBgYERQjEwgUkkQFgAALzTAwYSvdUbAAAAAElFTkSuQmCC"
+world.picture Icon = add_picture_of bytes.from_base64(DOT), 10, 10, 20, 20
+```
+
+A `world.picture` has `move_to`, `set_size`, `set_visible` and `remove`, as
+a panel has; and `set_color`, which tints it (`"white"`, as it is, to
+begin with; `"#ffffff80"` is it half see-through).
+
 ## Keys and the mouse
 
 Keys are read in frames, as in a game, by name (`"up"`, `"space"`, `"w"`,
-`"enter"`, `"f1"`; and `"shift"`, `"ctrl"` and `"alt"`, either of each, to
-run while Shift is held, say):
+`"enter"`, `"f1"`, `"keypad 7"` (the number pad's); and `"shift"`,
+`"ctrl"` and `"alt"`, either of each, to run while Shift is held, say):
 
 | Member | What it does |
 |---|---|

@@ -593,6 +593,18 @@ static void sdl_key_name(SDL_Keycode k, char *out, size_t size)
 	case SDLK_LEFT: snprintf(out, size, "left"); return;
 	case SDLK_RIGHT: snprintf(out, size, "right"); return;
 	}
+	if (k >= SDLK_KP_1 && k <= SDLK_KP_9) {
+		snprintf(out, size, "keypad %d", (int)(k - SDLK_KP_1) + 1);   /* (the number pad's) */
+		return;
+	}
+	if (k == SDLK_KP_0) {
+		snprintf(out, size, "keypad 0");
+		return;
+	}
+	if (k == SDLK_KP_PERIOD) {
+		snprintf(out, size, "keypad .");
+		return;
+	}
 	if (k >= SDLK_F1 && k <= SDLK_F12) {
 		snprintf(out, size, "f%d", (int)(k - SDLK_F1) + 1);
 		return;

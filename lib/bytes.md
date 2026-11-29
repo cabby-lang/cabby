@@ -67,6 +67,7 @@ int main {
 | `bytes B` | no bytes yet |
 | `bytes B = "text"` | a `str`'s bytes (a `str` becomes bytes by itself where bytes are wanted) |
 | `bytes.from_hex "89 50 4e 47"` | bytes written in hex, as they print (the spaces can be left out) |
+| `bytes.from_base64 "iVBORw0K..."` | bytes written in base64, as `B.base64` gives them (spaces and line ends in it are passed over): a picture or a file, held in a program as text |
 | `bytes.filled Count, Value` | `Count` bytes, each `Value` |
 | `B[i]` | byte `i` (from 0), as an `int` from 0 to 255 |
 | `B[i] = 200` | changes one; a number outside 0 to 255 is a panic |
@@ -83,6 +84,7 @@ int main {
 |---|---|
 | `B.text` | hex, a space between bytes: `89 50 4e 47` (also what `println B` shows) |
 | `B.dump` | a **hex dump**: 16 bytes a line, as below |
+| `B.base64` | the bytes in **base64**: four letters (`A` to `Z`, `a` to `z`, `0` to `9`, `+`, `/`) for every three bytes, and `=` to finish, as emails and web pages carry bytes as text |
 | `B.str` | the bytes as a `str`: back to text |
 | `B.same_as Other` | `true` if they're the same bytes |
 | `B.starts_with Other` | `true` if `B` begins with `Other`'s bytes: how to tell what kind of file it is |
