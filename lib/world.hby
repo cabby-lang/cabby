@@ -106,6 +106,10 @@ extern void cby_world_shape_lay long shape, double x1, double y1, double z1, dou
 extern double cby_world_screen_x long win, double x, double y, double z
 extern double cby_world_screen_y long win, double x, double y, double z
 extern double cby_world_mouse_wheel long win
+extern void cby_world_ask_file long win, long save, str suggested, str kind, str ending
+extern int cby_world_asking_file long win
+extern int cby_world_file_answered long win
+extern long cby_world_chosen_length long win
 extern void cby_world_shape_play long shape, str name, int loop
 extern void cby_world_shape_stop_animation long shape
 extern void cby_world_shape_set_animation_speed long shape, double speed
@@ -737,6 +741,45 @@ object world.window {
 	void set_background const str &Color {
 		open
 		cby_world_set_background Win, Color
+	}
+
+	// ---- file dialogs: the desktop's own, to choose a file to open or
+	// where to save. The program goes on while it's open; in the frame
+	// after it's answered, file_answered is true, and chosen_file is what
+	// was chosen ("" if it was cancelled).
+
+	// where to save: Suggested is a name, or a path ("untitled.glb");
+	// Kind and Ending, which files are shown ("3D models", "glb"; "", ""
+	// for every file)
+	void ask_save_file const str &Suggested, const str &Kind, const str &Ending {
+		open
+		cby_world_ask_file Win, 1, Suggested, Kind, Ending
+	}
+
+	// a file to open, in the folder Where ("" for wherever the desktop
+	// likes)
+	void ask_open_file const str &Where, const str &Kind, const str &Ending {
+		open
+		cby_world_ask_file Win, 0, Where, Kind, Ending
+	}
+
+	// whether a file dialog is open, waiting
+	bool asking_file const {
+		return cby_world_asking_file(Win) != 0
+	}
+
+	// true in the frame after a file dialog's been answered
+	bool file_answered const {
+		return cby_world_file_answered(Win) != 0
+	}
+
+	// what the last file dialog chose: its full path ("" if cancelled)
+	str chosen_file const {
+		str Path
+		for I in cby_world_chosen_length(Win) {
+			Path += cby_world_text_char(I)
+		}
+		return Path
 	}
 
 	// shows a message, with an OK button

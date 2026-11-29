@@ -171,6 +171,7 @@ changing for.
 | 1.63.0 | 29 November | The Linux tools, part 3: `ls` (154) and `find` (155); a directory's modes, owners, links, link targets and disk sizes; `os.to_terminal` and `os.terminal_width` |
 | 1.64.0 | 29 November | The Linux tools, part 4: `cp` (156), `mv` (157) and `rm` (158); a directory removes a link as itself |
 | 1.65.0 | 29 November | The world library: a window's size as it is now (so a tiling window manager's resizing is followed); an orthographic camera; pictures over the world, from a file or from bytes; the number pad's keys. `bytes` in base64 |
+| 1.66.0 | 29 November | File dialogs in the world library: where to save, and a file to open, the desktop's own, answered a frame at a time |
 
 ---
 
@@ -2643,6 +2644,18 @@ pad's keys have names (`"keypad 7"`). And `bytes` reads and writes base64
 (`bytes.from_base64`, `B.base64`), for pictures carried in a program as
 text: Kiln's icons. `tests/world/ortho.cby` and `pictures.cby`, and a
 case for base64, check them.
+
+*Version 1.66.0, file dialogs in the world library:* a world's program
+can ask where to save (`ask_save_file "untitled.glb", "3D models",
+"glb"`) or which file to open (`ask_open_file`), with the desktop's own
+dialog (SDL's, which on Linux goes through the desktop's portal: the GTK
+file chooser, under Sway). As a world goes in frames, the program goes on
+while it's open (`asking_file`), and in the frame after it's answered,
+`file_answered` is true and `chosen_file` is the path (`""`: cancelled).
+The answer can come on another thread, so it waits under a lock for the
+window's loop. A script answers it with `pick PATH` or `cancel`;
+`tests/world/dialogs.cby` does both. For Kiln: a model saved for the first
+time asks where, not over `untitled.glb`.
 
 ## Along the way (dates not recorded)
 

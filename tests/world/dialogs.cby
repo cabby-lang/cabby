@@ -1,0 +1,39 @@
+// File dialogs, for run_world_tests.sh: where to save, asked, and answered
+// (the script's pick, as the desktop's dialog would); a file to open,
+// asked, and cancelled. file_answered is true for the one frame after,
+// and asking_file while it waits.
+//> asking: true
+//> answered: /tmp/kiln-test/house.glb
+//> asking: true
+//> answered: (cancelled)
+// script: frames 1; tap s; frames 2; pick /tmp/kiln-test/house.glb; frames 2; tap o; frames 2; cancel; frames 2; close
+use world
+
+object tester : world.window {
+	void build {
+		set_size 200, 200
+		on_frame step
+	}
+
+	void step {
+		if key_press "s" {
+			ask_save_file "untitled.glb", "3D models", "glb"
+			println "asking:", asking_file
+		} else if key_press "o" {
+			ask_open_file "", "", ""
+			println "asking:", asking_file
+		}
+		if file_answered {
+			str Chosen = chosen_file
+			if Chosen == "" {
+				Chosen = "(cancelled)"
+			}
+			println "answered:", Chosen
+		}
+	}
+}
+
+int main {
+	tester T
+	T.run
+}
