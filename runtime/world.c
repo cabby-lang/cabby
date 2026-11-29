@@ -494,6 +494,9 @@ typedef struct World {
 	/* the mouse */
 	int mouse_x, mouse_y;
 	int locked;           /* lock_mouse: hidden, and moved_x/moved_y say how far it went */
+	int asking;           /* a file dialog is open */
+	int answering, answered;   /* it's been answered: answered is true for the frame after */
+	char *chosen;         /* what it chose ("": nothing, cancelled) */
 	double moved_x, moved_y, moving_x, moving_y;
 	double wheel, wheeling;   /* the mouse's wheel turned this frame (and since the last) */
 	char key[16];
@@ -2294,6 +2297,8 @@ static void step(int64_t id)
 	w->moving_x = w->moving_y = 0;
 	w->wheel = w->wheeling;
 	w->wheeling = 0;
+	w->answered = w->answering;
+	w->answering = 0;
 	for (int i = 0; i < nshapes; i++)
 		if (shapes[i].world == id && shapes[i].alive && shapes[i].model >= 0)
 			pose_step(&models[shapes[i].model], shapes[i].pose);
@@ -2365,6 +2370,75 @@ static void mouse_event(int64_t id, float x, float y, int click)
 	w->mouse_y = (int)floor(y);
 	invoke(click ? w->clicked : w->moved);
 }
+
+/* ---- file dialogs: the desktop's own (through SDL), answered later,
+ * perhaps from another thread. The answer waits here, under a lock, for
+ * the window's loop to give it to its world, for one frame. */
+
+static SDL_Mutex *dialog_lock;
+static int dialog_ready;
+static char *dialog_path;            /* (NULL: cancelled) */
+static int64_t dialog_world;
+static char dialog_kind[64], dialog_pattern[64];   /* (SDL keeps the filter until it answers) */
+static SDL_DialogFileFilter dialog_filter;
+
+static void SDLCALL dialog_answered(void *data, const char *const *files, int filter)
+{
+	(void)data;
+	(void)filter;
+	SDL_LockMutex(dialog_lock);
+	free(dialog_path);
+	dialog_path = files && files[0] ? strdup(files[0]) : NULL;
+	dialog_ready = 1;
+	SDL_UnlockMutex(dialog_lock);
+}
+
+/* the answer to the world, if it's come */
+static void dialog_check(void)
+{
+	if (!dialog_lock)
+		return;
+	SDL_LockMutex(dialog_lock);
+	int ready = dialog_ready;
+	char *path = dialog_path;
+	dialog_ready = 0;
+	dialog_path = NULL;
+	SDL_UnlockMutex(dialog_lock);
+	if (ready && dialog_world >= 1 && dialog_world <= nworlds) {
+		World *w = &worlds[dialog_world - 1];
+		free(w->chosen);
+		w->chosen = strdup(path ? path : "");
+		w->asking = 0;
+		w->answering = 1;
+	}
+	free(path);
+}
+
+/* kind 0 open, 1 save: Suggested is where (a name, or a path); Kind and
+ * Ending say which files ("3D models", "glb": none, any file) */
+void cby_world_ask_file(int64_t id, int64_t save, const char *suggested, const char *kind, const char *ending)
+{
+	World *w = world(id);
+	w->asking = 1;
+	if (scripted() || !window)
+		return;   /* (a script answers: pick PATH, or cancel) */
+	if (!dialog_lock)
+		dialog_lock = SDL_CreateMutex();
+	dialog_world = id;
+	snprintf(dialog_kind, sizeof dialog_kind, "%s", kind);
+	snprintf(dialog_pattern, sizeof dialog_pattern, "%s", ending);
+	dialog_filter = (SDL_DialogFileFilter){ dialog_kind, dialog_pattern };
+	int filters = *ending ? 1 : 0;
+	const char *where = suggested && *suggested ? suggested : NULL;
+	if (save)
+		SDL_ShowSaveFileDialog(dialog_answered, NULL, window, filters ? &dialog_filter : NULL, filters, where);
+	else
+		SDL_ShowOpenFileDialog(dialog_answered, NULL, window, filters ? &dialog_filter : NULL, filters, where, false);
+}
+
+int cby_world_asking_file(int64_t id) { return world(id)->asking; }
+int cby_world_file_answered(int64_t id) { return world(id)->answered; }
+int64_t cby_world_chosen_length(int64_t id) { return hand(world(id)->chosen); }
 
 /* where a place in the world is on the window, in its points (as the
  * mouse's are): -1 for both when it's behind the camera */
@@ -2498,6 +2572,7 @@ void cby_world_run(int64_t id)
 		Uint64 last = SDL_GetTicksNS(), owed = 0;
 		while (!worlds[id - 1].closing) {
 			SDL_Event e;
+			dialog_check();
 			while (SDL_PollEvent(&e)) {
 				w = &worlds[id - 1];
 				if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
@@ -2690,6 +2765,14 @@ static void run_script_steps(int64_t id)
 			} else {
 				fprintf(stderr, "world script: '%s' needs a place in the window\n", cmd);
 			}
+		} else if (strncmp(cmd, "pick ", 5) == 0 || strcmp(cmd, "cancel") == 0) {
+			/* pick PATH: the file dialog answered with it; cancel: with none */
+			if (!w->asking)
+				fprintf(stderr, "world script: '%s' but no file dialog is open\n", cmd);
+			free(w->chosen);
+			w->chosen = strdup(cmd[0] == 'p' ? cmd + 5 : "");
+			w->asking = 0;
+			w->answering = 1;
 		} else if (strcmp(cmd, "close") == 0) {
 			w->closing = 1;
 		} else if (*cmd) {

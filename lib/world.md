@@ -99,6 +99,7 @@ seen from above), as a person turns.
 | `void set_background const str &Color` | The sky: `"skyblue"` to begin with. |
 | `void set_gravity double G`, `double gravity` | How fast things fall: see [Physics](#physics). |
 | `void show_message const str &Text` | Shows a message, with an OK button. |
+| `void ask_save_file const str &Suggested, const str &Kind, const str &Ending`, `void ask_open_file const str &Where, const str &Kind, const str &Ending` | The desktop's own file dialog: where to save (`"untitled.glb", "3D models", "glb"`), or a file to open. The program goes on while it's open (`asking_file`); in the frame after it's answered, `file_answered` is true, and `chosen_file` is the full path chosen, or `""` if it was cancelled. Under a script, `pick PATH` or `cancel` answers it. |
 | `void add_shortcut const str &Keys, handler h` | Calls `h` for these keys: `"P"`, `"F5"`, `"Ctrl+S"`. |
 | `world.shape add_box double Width, double Height, double Depth, const str &Color, double X, double Y, double Z` | A box, Width across (x), Height high (y), Depth deep (z), its middle at X, Y, Z. |
 | `world.shape add_ball double Radius, const str &Color, double X, double Y, double Z` | A ball. |
