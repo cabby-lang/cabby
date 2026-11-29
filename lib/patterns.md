@@ -46,6 +46,7 @@ In a Cabby string, `\\` is one `\`, so the pattern `\d` is written
 |---|---|
 | `patterns.pattern patterns.make const str &Pattern` | A pattern, checked as it's made: one that can't be used is a panic that says why (`the pattern '(unclosed' can't be used: unmatched ( or \(`). |
 | `patterns.pattern patterns.make_ignoring_case const str &Pattern` | The same, but big and small letters alike: `"cabby"` finds `"Cabby"` and `"CABBY"`. |
+| `str patterns.problem const str &Pattern` | What's wrong with a pattern, as `make`'s panic would say it (`"has a ( without its )"`), or `""` if it can be used. For a pattern someone typed: ask first, and tell them, instead of a panic. |
 
 Make a pattern once, outside a loop, and use it as often as you like.
 

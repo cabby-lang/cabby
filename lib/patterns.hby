@@ -31,6 +31,7 @@ extern long cby_patterns_part_number long id, str name, int needed
 extern long cby_patterns_names long id
 extern long cby_patterns_result_length long i
 extern void cby_patterns_take long i, address char dst
+extern long cby_patterns_problem str pattern
 
 // what C has just found, as a list
 static list str patterns_results long Count {
@@ -130,6 +131,17 @@ object patterns.pattern {
 }
 
 // a pattern to look for: "\\d+" (in a Cabby string, \\ is one \)
+// what's wrong with a pattern, said as make's panic would say it ("has a (
+// without its )"); or "", if it can be used. For a pattern someone typed:
+// asked first, it can be told them, instead of a panic.
+str patterns.problem const str &Pattern {
+	list str Why = patterns_results(cby_patterns_problem(Pattern))
+	if Why.length == 0 {
+		return ""
+	}
+	return Why[0].copy
+}
+
 patterns.pattern patterns.make const str &Pattern {
 	return patterns.pattern{.Id = cby_patterns_make(Pattern, 0)}
 }

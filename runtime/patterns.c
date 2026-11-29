@@ -17,6 +17,7 @@
 #endif
 #include "rt.h"
 #include <pthread.h>
+#include <setjmp.h>
 #include <locale.h>
 #include <stdint.h>
 #include <wctype.h>
@@ -162,8 +163,18 @@ typedef struct {
 	int most_backref;
 } Reader;
 
+/* while a pattern's only being checked (cby_patterns_problem), what's
+ * wrong with it is kept, and reading it given up, instead of a panic */
+static _Thread_local jmp_buf *checking;
+static _Thread_local char checked_why[400];
+static _Thread_local Pattern *checked;   /* what's been read of it, to free */
+
 static _Noreturn void bad(const char *pattern, const char *why)
 {
+	if (checking) {
+		snprintf(checked_why, sizeof checked_why, "%s", why);
+		longjmp(*checking, 1);
+	}
 	rt_panic(NULL, 0, 0, "the pattern '%s' %s", pattern, why);
 }
 
@@ -543,6 +554,7 @@ static void pattern_free(Pattern *pt)
 static Pattern *read_pattern(const char *pattern, bool icase)
 {
 	Pattern *pt = calloc(1, sizeof *pt);
+	checked = pt;
 	pt->icase = icase;
 	pt->source = strdup(pattern);
 	Reader r = { pattern, pattern, pt, 0 };
@@ -1029,6 +1041,27 @@ void cby_patterns_take(int64_t i, char *dst)
 {
 	if (i >= 0 && i < nres && reslen[i])
 		memcpy(dst, res[i], reslen[i]);
+}
+
+/* what's wrong with a pattern, as a result (1), or nothing (0): it can be
+ * used. Read as cby_patterns_make reads it, but nothing's kept. */
+int64_t cby_patterns_problem(const char *pattern)
+{
+	results_clear();
+	jmp_buf back;
+	checking = &back;
+	if (setjmp(back)) {
+		checking = NULL;
+		pattern_free(checked);
+		checked = NULL;
+		result_n(checked_why, strlen(checked_why));
+		return 1;
+	}
+	Pattern *pt = read_pattern(pattern, false);
+	checking = NULL;
+	checked = NULL;
+	pattern_free(pt);
+	return 0;
 }
 
 /* ---- matching */
