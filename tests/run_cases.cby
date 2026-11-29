@@ -5157,6 +5157,26 @@ int main {
 	return 0
 }
 
+### patterns_problem
+// (what's wrong with a pattern, without a panic: for one someone typed;
+// and a pattern made after a bad one was asked about still works)
+//> [has a ( without its )]
+//> [has a ) without its (]
+//> [has \2, but only 1 ( ) part]
+//> [names two parts the same]
+//> []
+//> [] true
+use patterns
+
+int main {
+	list str Tries = {"(unclosed", "a)b", "(a)\\2", "(?<y>a)(?<y>b)", "fine|good"}
+	for Pattern in Tries {
+		println "[" + patterns.problem(Pattern) + "]"
+	}
+	println "[" + patterns.problem("") + "]", patterns.make("fine|good").found_in("all good")
+	return 0
+}
+
 ### patterns_behind_and_named
 // (looking behind, a letter at a time; parts with names, in a pattern and
 // in what replaces it)

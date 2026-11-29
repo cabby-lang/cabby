@@ -1,8 +1,8 @@
 # Cabby tutorials
 
-*For Cabby 1.61.0 (2026-11-29).*
+*For Cabby 1.62.0 (2026-11-29).*
 
-A hundred and fifty-two short programs, each about one keyword, feature or library, in
+A hundred and fifty-three short programs, each about one keyword, feature or library, in
 an order where each uses only what came before it. Each one
 explains itself in comments, runs as it is, and ends with ideas to try and
 the exact output it prints. Read one, run it, then change it.
@@ -319,6 +319,7 @@ The commands used in a terminal every day, made again in Cabby. Each runs in the
 | 150 | `150-head.cby` | `head`: the first lines, reading no more than that; `-n 3`, `-3` |
 | 151 | `151-tail.cby` | `tail`: the last lines, kept in a ring; `-n 3`, `-n +20` |
 | 152 | `152-wc.cby` | `wc`: lines, words, characters and bytes, counted; `-lwmc`; columns that line up |
+| 153 | `153-grep.cby` | `grep`: the lines that match a pattern; `-ivncwloFr`; a typed pattern checked first; grep's three exit statuses |
 
 Every keyword in the language appears in at least one tutorial. The manual's
 appendices and the main README (installed as

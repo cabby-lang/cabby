@@ -1,0 +1,286 @@
+// Tutorial 153: grep — the lines that match a pattern
+//
+// Run it:      cabby 153-grep.cby -n night poem.txt   (in tools/)
+// Or compile:  cabby -c 153-grep.cby -o grep && ./grep -ri the .
+//
+// grep writes out each line, of each file, that has something like its
+// pattern in it. With more than one file, each line has its file's name in
+// front ("poem.txt:..."). With no files, or "-", it searches its standard
+// input, so it's the end of many a pipe: `ls | cabby 153-grep.cby cby`.
+//
+// The pattern is a pattern of the patterns library (Chapter 47): "^the",
+// "colou?r", "night|day". (GNU grep's own patterns are older, and need
+// -E for | and ? to work this way; here they always do.) Its options:
+//
+//   -i   big and small letters alike         -n   each line's number too
+//   -v   the lines that DON'T match          -c   only how many lines match
+//   -w   only whole words                    -l   only the names of the files
+//   -o   only the parts that match           -F   the pattern is plain text
+//   -r   into folders, and every file in them
+//
+// Its exit status is grep's: 0 if a line matched, 1 if none did, and 2 if
+// something went wrong, so a script can ask `if grep -q ...`.
+
+use files
+use directories
+use patterns
+
+// files: tools
+// args: -in the|tea|5$ poem.txt - shopping.txt
+// stdin: numbers.txt
+
+// what to look for, and how: the options, and the pattern made from them
+object searcher {
+	bool IgnoreCase             // -i
+	bool Invert                 // -v
+	bool Numbers                // -n
+	bool CountOnly              // -c
+	bool NamesOnly              // -l
+	bool WholeWords             // -w
+	bool OnlyMatching           // -o
+	bool Plain                  // -F
+	bool Into                   // -r
+	bool Named                  // each line's file named in front of it
+	patterns.pattern Pattern
+
+	// a letter of an option: false if there's no such option
+	bool set_option char Letter {
+		if Letter == 'i' {
+			IgnoreCase = true
+		} else if Letter == 'v' {
+			Invert = true
+		} else if Letter == 'n' {
+			Numbers = true
+		} else if Letter == 'c' {
+			CountOnly = true
+		} else if Letter == 'l' {
+			NamesOnly = true
+		} else if Letter == 'w' {
+			WholeWords = true
+		} else if Letter == 'o' {
+			OnlyMatching = true
+		} else if Letter == 'F' {
+			Plain = true
+		} else if Letter == 'r' {
+			Into = true
+		} else {
+			return false
+		}
+		return true
+	}
+
+	// the pattern, as the options say: "" if it could be made, or what's
+	// wrong with it
+	str make_pattern const str &Given {
+		str Wanted = Given.copy
+		if Plain {
+			Wanted = plain_pattern Wanted
+		}
+		if WholeWords {
+			Wanted = "\\b(?:" + Wanted + ")\\b"
+		}
+		str Problem = patterns.problem Wanted
+		if Problem != "" {
+			return "the pattern '" + Given + "' " + Problem
+		}
+		if IgnoreCase {
+			Pattern = patterns.make_ignoring_case Wanted
+		} else {
+			Pattern = patterns.make Wanted
+		}
+		return ""
+	}
+
+	// whether a line is one to write out (-v: one that doesn't match)
+	bool wanted const str &Line const {
+		return Pattern.found_in(Line) != Invert
+	}
+
+	// a line that's wanted, written out: its file's name and its number
+	// in front, if they're asked for; or (-o) each piece that matched, a
+	// line each
+	void show const str &Name, long Number, const str &Line const {
+		str Front
+		if Named {
+			Front += Name + ":"
+		}
+		if Numbers {
+			Front += Number.text + ":"
+		}
+		if OnlyMatching && !Invert {
+			for Piece in Pattern.find_all Line {
+				println Front + Piece
+			}
+			return
+		}
+		println Front + Line
+	}
+
+	// how many lines of one file (or of standard input, Name "-") are
+	// wanted, each written out as it's found (unless -c or -l)
+	long search_lines const str &Name const {
+		long Found = 0
+		long Number = 0
+		bool FromInput = Name == "-"
+		str Called = Name.copy
+		if FromInput {
+			Called = "(standard input)"
+		}
+		file F
+		if !FromInput {
+			F = files.open Name
+		}
+		while true {
+			str Line
+			if FromInput {
+				Line = read_line
+				if end_of_input {
+					break
+				}
+			} else {
+				if F.at_end {
+					break
+				}
+				Line = F.read_line
+			}
+			Number++
+			if wanted Line {
+				Found++
+				if NamesOnly {
+					break           // (one's enough to name it)
+				} else if !CountOnly {
+					show Called, Number, Line
+				}
+			}
+		}
+		if NamesOnly && Found > 0 {
+			println Called
+		} else if CountOnly {
+			if Named {
+				print Called + ":"
+			}
+			println Found
+		}
+		return Found
+	}
+
+	// one name: a file, standard input, or (-r) a folder and everything
+	// in it. 0 if a line was found, 1 if none, 2 if it couldn't be read
+	int search const str &Name const {
+		if Name == "-" || files.exists(Name) {
+			if search_lines(Name) > 0 {
+				return 0
+			}
+			return 1
+		} else if directories.exists Name {
+			if !Into {
+				stderr println "grep: " + Name + ": Is a directory"
+				return 2
+			}
+			int Status = 1
+			for Inside in directories.all_files Name {
+				str Path = Name + "/" + Inside
+				if Name.ends_with "/" {
+					Path = Name + Inside
+				}
+				Status = better Status, search(Path)
+			}
+			return Status
+		}
+		stderr println "grep: " + Name + ": No such file or directory"
+		return 2
+	}
+}
+
+// plain text as a pattern that finds just that: every character that
+// means something in a pattern, with a \ in front
+str plain_pattern const str &Text {
+	str Special = "\\^$.|?*+()[]{}"
+	str Out
+	for I in Text.length {
+		if Special.contains Text[I] {
+			Out += "\\"
+		}
+		Out += Text[I]
+	}
+	return Out
+}
+
+// two exit statuses, as one: 2 (something went wrong) above all, then 0
+// (something found), then 1
+int better int Was, int One {
+	if Was == 2 || One == 2 {
+		return 2
+	} else if Was == 0 || One == 0 {
+		return 0
+	}
+	return 1
+}
+
+int usage const str &Why {
+	stderr println "grep: " + Why
+	stderr println "usage: grep [-ivncwlorF] PATTERN [FILE]...   (no FILE, or -: standard input)"
+	return 2
+}
+
+int main int Argc, str Argv[] {
+	searcher S
+	list str Names
+	str Wanted
+	bool HavePattern = false
+	bool Options = true
+	for I in 1 to Argc - 1 {
+		str Arg = Argv[I].copy
+		if Options && Arg == "--" {
+			Options = false
+		} else if Options && Arg.length > 1 && Arg[0] == '-' {
+			for J in 1 to Arg.length - 1 {
+				if !S.set_option(Arg[J]) {
+					return usage "there's no option -" + Arg[J]
+				}
+			}
+		} else if !HavePattern {
+			Wanted = Arg.copy       // (the first that isn't an option)
+			HavePattern = true
+		} else {
+			Names.add Arg
+		}
+	}
+	if !HavePattern {
+		return usage "no pattern given"
+	}
+	str Problem = S.make_pattern Wanted
+	if Problem != "" {
+		stderr println "grep: " + Problem      // (said, not a panic)
+		return 2
+	}
+	if Names.length == 0 {
+		Names.add "-"
+	}
+	S.Named = Names.length > 1 || S.Into
+	int Status = 1
+	for Name in Names {
+		Status = better Status, S.search(Name)
+	}
+	return Status
+}
+
+// Try this:
+//  - `cabby 153-grep.cby -c line numbers.txt` and `cabby 153-grep.cby -vc
+//    line numbers.txt`: how many do, and how many don't.
+//  - `cabby 153-grep.cby -ow "[a-z]+ed" poem.txt`: just the words.
+//  - `cabby 153-grep.cby -rl tail ..`: which tutorials say "tail".
+//  - Add -q: nothing written, only the exit status (then
+//    `if cabby 153-grep.cby -q bread shopping.txt; then echo yes; fi`).
+//  - Add -A 2: two lines after each line that matches, too.
+
+// ---------------------------------------------------------------- output
+//> poem.txt:1:The night bus hums along the hill,
+//> poem.txt:4:the city sleeps, the stars are cold.
+//> poem.txt:6:At every stop the doors breathe out,
+//> poem.txt:8:a word, into the yellow light,
+//> poem.txt:9:and walks the rest of it by night.
+//> (standard input):5:line 5
+//> (standard input):15:line 15
+//> (standard input):25:line 25
+//> shopping.txt:5:tea

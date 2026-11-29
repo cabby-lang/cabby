@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.61.0 (2026-11-29).*
+*For Cabby 1.62.0 (2026-11-29).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -261,6 +261,7 @@ int main {
 150. [head](#chapter-150-head): reading only what's needed; an option with a number
 151. [tail](#chapter-151-tail): a ring, holding only the last few
 152. [wc](#chapter-152-wc): a walk along the text, a byte at a time; characters in UTF-8; columns that line up
+153. [grep](#chapter-153-grep): options kept in an object; a pattern from outside, checked first (`patterns.problem`); three exit statuses
 
 **[Appendices](#appendices)**
 
@@ -19958,7 +19959,92 @@ everything first, so it always knows.)
 * Count a gigabyte without one `str` that big: a line at a time, with
   `files.open`, adding each line's counts (and one for its line end).
 
-[← Chapter 151](#chapter-151-tail) · [Contents](#contents) · [Appendices →](#appendices)
+[← Chapter 151](#chapter-151-tail) · [Contents](#contents) · [Chapter 153 →](#chapter-153-grep)
+
+---
+
+### Chapter 153: grep
+
+*Program: `153-grep.cby`, the lines that match a pattern. Libraries: `use files`, `use directories`, `use patterns`.*
+
+`grep` writes out every line that has something like its pattern in it:
+
+```text
+$ cabby ../153-grep.cby -n night poem.txt
+1:The night bus hums along the hill,
+9:and walks the rest of it by night.
+```
+
+With more than one file, each line has its file's name in front. With
+none, or `-`, it searches its standard input, and that's where it's
+used most: at the end of a pipe (`ls | cabby ../153-grep.cby cby`).
+
+The pattern is one of the patterns library's (Chapter 47): `^the`,
+`colou?r`, `night|day`. GNU's `grep` reads its patterns the old way,
+where `|` and `?` are only letters unless it's given `-E`; this one always
+reads them the new way, as `grep -E` does.
+
+| Option | |
+|---|---|
+| `-i` | big and small letters alike (`patterns.make_ignoring_case`) |
+| `-v` | the lines that *don't* match |
+| `-n` | each line's number in front of it |
+| `-c` | only how many lines matched, for each file |
+| `-l` | only the names of the files with a line that matched |
+| `-w` | only whole words: the pattern between `\b`s |
+| `-o` | only the pieces that matched, a line each (`find_all`) |
+| `-F` | the pattern is plain text: `a.` finds `a.`, not `ab` |
+| `-r` | into folders, and every file in them (`directories.all_files`) |
+
+#### The options, kept together
+
+A `patterns.pattern` isn't plain data, so it can't be a global, as `cat`'s
+`Numbered` was. So the options and the pattern are kept in one object, a
+`searcher`, made in `main`, and the work is its methods. Each letter of
+an option is given to `set_option`, which says whether there's such an
+option. That's a better shape for a tool with many options anyway: what
+the search needs is in one place, and passed along as one thing.
+
+#### A pattern from outside
+
+A pattern made with `patterns.make` is checked as it's made, and a
+pattern that can't be used is a panic. That's right for a pattern
+written in a program (a mistake to be fixed there), but not for one
+typed by whoever runs `grep`: they should be told what's wrong, as
+`grep` tells them, and get exit status 2. So it's asked first:
+
+```cabby
+str Problem = patterns.problem Wanted
+if Problem != "" {
+	return "the pattern '" + Given + "' " + Problem
+}
+```
+
+`patterns.problem` gives what's wrong, in the words `make`'s panic would
+use (`has a ( without its )`), or `""`.
+
+The options change the pattern before it's made. `-F` puts a `\` in
+front of every character that means something in a pattern
+(`plain_pattern`), so each means only itself. `-w` puts the pattern
+between `\b`s, the edges of words, in a group of its own
+(`\b(?:night|day)\b`), so the `|` stays inside.
+
+#### Three exit statuses
+
+`grep`'s exit status says more than most: 0 if any line matched, 1 if
+none did, and 2 if something went wrong. A script uses the first two
+(`if grep -q ...`), so they have to be right even across many files.
+`better` puts two together: 2 above all, then 0, then 1.
+
+#### Try this
+
+* `cabby ../153-grep.cby -ow "[a-z]+ed" poem.txt`: just the words that
+  end in "ed".
+* `cabby ../153-grep.cby -rl tail ..`: the tutorials that say "tail".
+* Add `-q`: nothing written, only the exit status.
+* Add `-A 2`: the two lines after each line that matched, too.
+
+[← Chapter 152](#chapter-152-wc) · [Contents](#contents) · [Appendices →](#appendices)
 
 ---
 
@@ -20019,7 +20105,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.61.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.62.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
