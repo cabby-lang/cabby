@@ -1,0 +1,8 @@
+bread
+milk
+eggs
+apples
+tea
+rice
+onions
+cheese

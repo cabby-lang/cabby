@@ -1,0 +1,162 @@
+// Tutorial 149: cat — files, one after another
+//
+// Run it:      cabby 149-cat.cby -n poem.txt shopping.txt   (in tools/)
+// Or compile:  cabby -c 149-cat.cby -o cat && ./cat poem.txt
+//
+// The first of the Linux tools made again in Cabby. cat (short for
+// "concatenate") writes out each file it's given, one after another; with
+// none, or "-", it writes out what it's given on its standard input, so it
+// works in a pipe: `ls | cabby 149-cat.cby -n`. -n numbers the lines.
+//
+// A tool like this is made of three things: the options, picked out of
+// its arguments; the work, done for each file; and what goes wrong, told
+// on stderr, as "cat: name: why", while the rest go on. Its exit status
+// says whether anything went wrong (0 for nothing, 1 for something), so a
+// script can tell.
+
+use files
+use directories
+
+// (For Cabby's test suite: run in a copy of the tools folder, with these
+// arguments.)
+// files: tools
+// args: -n poem.txt - shopping.txt
+// stdin: numbers.txt
+
+bool Numbered                   // -n
+int LineNumber                  // the last line's number, across all the files
+
+// how to use it, when it's used wrongly
+int usage const str &Why {
+	stderr println "cat: " + Why
+	stderr println "usage: cat [-n] [FILE]...   (no FILE, or -: standard input)"
+	return 2
+}
+
+// what's typed into it, or piped in: every line, each with its line end
+str standard_input {
+	str Text
+	str Line = read_line
+	while !end_of_input {
+		Text += Line + "\n"
+		Line = read_line
+	}
+	return Text
+}
+
+// the text, written out: as it is, or each line numbered (as GNU cat
+// does: six wide, then a tab), the numbers going on from the last file's
+void show const str &Text {
+	if !Numbered {
+		print Text
+		return
+	}
+	list str Lines = Text.split "\n"
+	for I in Lines.length {
+		bool Last = I == Lines.length - 1
+		if Last && Lines[I] == "" {
+			break                   // (the text ended with a line end: nothing after it)
+		}
+		LineNumber++
+		print LineNumber.text.pad_left(6) + "\t" + Lines[I]
+		if !Last {
+			print "\n"
+		}
+	}
+}
+
+// one file (or "-"): true if it could be read
+bool cat_one const str &Name {
+	if Name == "-" {
+		show standard_input
+		return true
+	} else if directories.exists Name {
+		stderr println "cat: " + Name + ": Is a directory"
+		return false
+	} else if !files.exists Name {
+		stderr println "cat: " + Name + ": No such file or directory"
+		return false
+	}
+	show files.read(Name)
+	return true
+}
+
+int main int Argc, str Argv[] {
+	list str Names
+	bool Options = true             // (after "--", everything is a name)
+	for I in 1 to Argc - 1 {
+		str Arg = Argv[I].copy
+		if Options && Arg == "--" {
+			Options = false
+		} else if Options && Arg == "-n" {
+			Numbered = true
+		} else if Options && Arg.starts_with("-") && Arg != "-" {
+			return usage "there's no option " + Arg
+		} else {
+			Names.add Arg
+		}
+	}
+	if Names.length == 0 {
+		Names.add "-"
+	}
+	int Status = 0
+	for Name in Names {
+		if !cat_one(Name) {
+			Status = 1
+		}
+	}
+	return Status
+}
+
+// Try this:
+//  - Run it with a name that isn't there between two that are:
+//    `cabby 149-cat.cby poem.txt nope.txt shopping.txt`. The two are still
+//    written out; `echo $?` says 1.
+//  - Add -b, which numbers only the lines that aren't empty.
+//  - Add -s, which squeezes runs of empty lines into one.
+//  - Compile it (`cabby -c 149-cat.cby -o cat`) and compare it with the
+//    computer's own: `./cat -n poem.txt` and `/bin/cat -n poem.txt`.
+
+// ---------------------------------------------------------------- output
+//>      1	The night bus hums along the hill,
+//>      2	its windows warm, its seats half filled.
+//>      3	A driver whistles something old;
+//>      4	the city sleeps, the stars are cold.
+//>      5	
+//>      6	At every stop the doors breathe out,
+//>      7	and someone small steps off, without
+//>      8	a word, into the yellow light,
+//>      9	and walks the rest of it by night.
+//>     10	line 1
+//>     11	line 2
+//>     12	line 3
+//>     13	line 4
+//>     14	line 5
+//>     15	line 6
+//>     16	line 7
+//>     17	line 8
+//>     18	line 9
+//>     19	line 10
+//>     20	line 11
+//>     21	line 12
+//>     22	line 13
+//>     23	line 14
+//>     24	line 15
+//>     25	line 16
+//>     26	line 17
+//>     27	line 18
+//>     28	line 19
+//>     29	line 20
+//>     30	line 21
+//>     31	line 22
+//>     32	line 23
+//>     33	line 24
+//>     34	line 25
+//>     35	bread
+//>     36	milk
+//>     37	eggs
+//>     38	apples
+//>     39	tea
+//>     40	rice
+//>     41	onions
+//>     42	cheese

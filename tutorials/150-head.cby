@@ -1,0 +1,139 @@
+// Tutorial 150: head — the first lines, and no more
+//
+// Run it:      cabby 150-head.cby -n 3 poem.txt shopping.txt   (in tools/)
+// Or compile:  cabby -c 150-head.cby -o head && ./head poem.txt
+//
+// head writes out the first ten lines of each file (-n 3: three; -3 is
+// the same). Given more than one, it puts each one's name over its lines,
+// as "==> poem.txt <==". With none, or "-", it reads its standard input.
+//
+// What's new is reading only what's needed: a file is opened
+// (files.open) and read a line at a time, and closed after the last line
+// wanted, so the first lines of a file of a million lines come as quickly
+// as those of a file of ten. And a number given as an option is checked
+// before it's used: "-n many" is an error, said as one.
+
+use files
+use directories
+
+// files: tools
+// args: -n 3 poem.txt - shopping.txt
+// stdin: numbers.txt
+
+int Wanted = 10                 // -n: how many lines
+
+int usage const str &Why {
+	stderr println "head: " + Why
+	stderr println "usage: head [-n LINES] [FILE]...   (no FILE, or -: standard input)"
+	return 2
+}
+
+// the first lines of what's typed or piped in
+void head_of_input {
+	for I in Wanted {
+		str Line = read_line
+		if end_of_input {
+			return
+		}
+		println Line
+	}
+}
+
+// the first lines of a file: as many as are wanted, or all it has
+void head_of_file const str &Name {
+	file F = files.open Name
+	int Shown = 0
+	while Shown < Wanted && !F.at_end {
+		println F.read_line
+		Shown++
+	}
+}
+
+// one file (or "-"): true if it could be read
+bool head_one const str &Name {
+	if Name == "-" {
+		head_of_input
+	} else if directories.exists Name {
+		stderr println "head: error reading '" + Name + "': Is a directory"
+		return false
+	} else if !files.exists Name {
+		stderr println "head: cannot open '" + Name + "' for reading: No such file or directory"
+		return false
+	} else {
+		head_of_file Name
+	}
+	return true
+}
+
+int main int Argc, str Argv[] {
+	list str Names
+	bool Options = true
+	int I = 1
+	while I < Argc {
+		str Arg = Argv[I].copy
+		if Options && Arg == "--" {
+			Options = false
+		} else if Options && Arg == "-n" {
+			I++
+			if I >= Argc {
+				return usage "-n needs a number of lines"
+			}
+			Arg = Argv[I].copy
+			if !Arg.is_int || Arg.to_int < 0 {
+				return usage "invalid number of lines: '" + Arg + "'"
+			}
+			Wanted = (int)Arg.to_int
+		} else if Options && Arg.length > 1 && Arg[0] == '-' && Arg[1 to Arg.length - 1].is_int {
+			Wanted = (int)Arg[1 to Arg.length - 1].to_int     // (-3, as -n 3)
+		} else if Options && Arg.starts_with("-") && Arg != "-" {
+			return usage "there's no option " + Arg
+		} else {
+			Names.add Arg
+		}
+		I++
+	}
+	if Names.length == 0 {
+		Names.add "-"
+	}
+	int Status = 0
+	for N in Names.length {
+		if Names.length > 1 {
+			// each one's name over its lines, a line between them
+			if N > 0 {
+				println
+			}
+			str Called = Names[N].copy
+			if Called == "-" {
+				Called = "standard input"
+			}
+			println "==> " + Called + " <=="
+		}
+		if !head_one(Names[N]) {
+			Status = 1
+		}
+	}
+	return Status
+}
+
+// Try this:
+//  - `cabby 150-head.cby -n many poem.txt` and `cabby 150-head.cby -n`:
+//    two ways of getting the number wrong, and what each says.
+//  - Add -q, which never puts the names over the lines.
+//  - Add -c 20: the first 20 bytes, not lines (files.read_bytes, or
+//    F.read_bytes on the open file).
+
+// ---------------------------------------------------------------- output
+//> ==> poem.txt <==
+//> The night bus hums along the hill,
+//> its windows warm, its seats half filled.
+//> A driver whistles something old;
+//>
+//> ==> standard input <==
+//> line 1
+//> line 2
+//> line 3
+//>
+//> ==> shopping.txt <==
+//> bread
+//> milk
+//> eggs

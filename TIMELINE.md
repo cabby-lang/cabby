@@ -166,6 +166,7 @@ changing for.
 | 1.59.0 | 28 November | Kiln, stages 5 and 6: rigging (bones added and extruded, parts skinned to them with automatic weights, posed) and animation (a timeline, keys, playing); skins and animations in `.glb`, written and read, played by the world library |
 | 1.59.1 | 29 November | Kiln moved to its own repository, [cabby-lang/Kiln](https://github.com/cabby-lang/Kiln), with its history; and `os/facts` allows for memory changing between its reads |
 | 1.60.0 | 29 November | Panels over the world (`add_panel`: boxes, rounded, see-through, in front of what came before), and a text's `width` and `height`: for Kiln's toolbars and their hints |
+| 1.61.0 | 29 November | The Linux tools in Cabby, part 1 (tutorials 149 to 152, Part XX of the manual): `cat`, `head`, `tail` and `wc`; tutorials given files to work on, and standard input |
 
 ---
 
@@ -2570,6 +2571,20 @@ written, to fit a box round it. Moving, coloring or hiding one as it
 already was no longer draws the picture again. `tests/world/panels.cby`
 checks them, drawn by Cabby and by OpenGL. Kiln's toolbars (the modes,
 the tools for each, a hint for each button) are made of them.
+
+*Version 1.61.0, the Linux tools, part 1:* the first of the commands
+used in a terminal every day, made again in Cabby, each a tutorial and a
+chapter in a new Part XX of the manual: `cat` (149: files one after
+another, or standard input; `-n`), `head` (150: the first lines, reading
+no more than that; `-n 3`, `-3`), `tail` (151: the last lines, kept in a
+ring; `-n +20`) and `wc` (152: lines, words, characters and bytes;
+`-lwmc`; columns as GNU's). Each reads its options and names as the real
+one does, says what went wrong on stderr in the real one's words, and
+gives an exit status; and each was checked against GNU's, the same files
+giving the same output, byte for byte. They work on the files in
+`tutorials/tools`: a tutorial's `// files: FOLDER` line runs it in a
+copy of that folder, and `// stdin: FILE` gives it that file as its
+standard input (every tutorial's standard input is otherwise empty).
 
 ## Along the way (dates not recorded)
 
