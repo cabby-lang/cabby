@@ -390,7 +390,9 @@ and z of each in turn, counted from where the shape is; and its
 the side its points go round counterclockwise; it's flat (one way all
 over), and seen from both sides. `set_mesh` gives the shape new points
 and triangles, as it's shown: a program that changes a model, a corner
-at a time, says what it is now.
+at a time, says what it is now. They go to C all at once, not a point at
+a time, so a mesh of a million triangles is quick to make, interpreted
+too.
 
 | Member | What it does |
 |---|---|
@@ -594,7 +596,7 @@ Keys are read in frames, as in a game, by name (`"up"`, `"space"`, `"w"`,
 | `bool key_release const str &Key` | True in the frame it was let go. |
 | `int key_held_for const str &Key` | How long it's been held, in milliseconds. |
 | `void on_key handler h`, `str key` | Calls `h` for each key pressed; `key` says which (`"a"`, `" "`, `"left"`). |
-| `void on_text handler h`, `str typed` | Calls `h` with what's typed, as it's typed: `typed` is it as the keyboard's layout and Shift make it (`"A"`, `"_"`, `"é"`), for a name to be typed in. A held key repeats in `on_key`, not in `key_press`. A script types with `type TEXT`. |
+| `void on_text handler h`, `str typed` | Calls `h` with what's typed, as it's typed: `typed` is it as the keyboard's layout and Shift make it (`"A"`, `"_"`, `"é"`), for a name to be typed in. A held key repeats here, as typing does; not in `on_key`, nor in `key_press` (a held key is `key_hold`, so a program can count frames for its own repeat, as Kiln's file box does with Backspace). A script types with `type TEXT`. |
 | `void on_click handler h`, `void on_mouse_move handler h` | Calls `h` when the window is clicked, or the mouse moves. |
 | `int mouse_x`, `int mouse_y` | Where the mouse is, in pixels from the window's top left. |
 | `bool mouse_on_shape`, `world.shape shape_at_mouse` | Whether there's a shape under the mouse, and which: the nearest. |

@@ -38,6 +38,7 @@
 
 use time
 use bytes
+use addresses
 
 // ---- the C side (runtime/world.c); use the objects below instead
 
@@ -103,6 +104,8 @@ extern long cby_world_add_mesh long win, str color, double x, double y, double z
 extern void cby_world_mesh_clear long shape
 extern void cby_world_mesh_point long shape, double x, double y, double z
 extern void cby_world_mesh_triangle long shape, long a, long b, long c
+extern void cby_world_mesh_points long shape, address double xyz, long n
+extern void cby_world_mesh_triangles long shape, address int abc, long n
 extern void cby_world_mesh_done long shape
 extern void cby_world_shape_lay long shape, double x1, double y1, double z1, double x2, double y2, double z2
 extern double cby_world_screen_x long win, double x, double y, double z
@@ -542,11 +545,11 @@ object world.shape {
 	// from the side it faces), given again: what it is now
 	void set_mesh const list double &Points, const list int &Triangles const {
 		cby_world_mesh_clear Id
-		for I in Points.length / 3 {
-			cby_world_mesh_point Id, Points[3 * I], Points[3 * I + 1], Points[3 * I + 2]
+		if Points.length >= 3 {
+			cby_world_mesh_points Id, addresses.of_items(Points), Points.length     // (all at once)
 		}
-		for I in Triangles.length / 3 {
-			cby_world_mesh_triangle Id, Triangles[3 * I], Triangles[3 * I + 1], Triangles[3 * I + 2]
+		if Triangles.length >= 3 {
+			cby_world_mesh_triangles Id, addresses.of_items(Triangles), Triangles.length
 		}
 		cby_world_mesh_done Id
 	}
@@ -779,8 +782,8 @@ object world.window {
 	// what the last file dialog chose: its full path ("" if cancelled)
 	str chosen_file const {
 		str Path
-		for I in cby_world_chosen_length(Win) {
-			Path += cby_world_text_char(I)
+		for I in cby_world_chosen_length Win {
+			Path += cby_world_text_char I
 		}
 		return Path
 	}
@@ -874,17 +877,17 @@ object world.window {
 	// where a place in the world is in the window, in pixels from its
 	// top left, as the mouse's are (-1, both, behind the camera)
 	double screen_x double X, double Y, double Z const {
-		return cby_world_screen_x(Win, X, Y, Z)
+		return cby_world_screen_x Win, X, Y, Z
 	}
 
 	double screen_y double X, double Y, double Z const {
-		return cby_world_screen_y(Win, X, Y, Z)
+		return cby_world_screen_y Win, X, Y, Z
 	}
 
 	// every shape in a group, in the order they were added ("" for all)
 	list world.shape shapes_in const str &Group const {
 		list world.shape Found
-		int Count = cby_world_find(Win, 0, Group)
+		int Count = cby_world_find Win, 0, Group
 		for i in Count {
 			Found.add world.shape{.Id = cby_world_found(i)}
 		}
@@ -894,7 +897,7 @@ object world.window {
 	// the shapes in a group (or all, "") that this one touches
 	list world.shape touching const world.shape &Shape, const str &Group const {
 		list world.shape Found
-		int Count = cby_world_find(Win, Shape.Id, Group)
+		int Count = cby_world_find Win, Shape.Id, Group
 		for i in Count {
 			Found.add world.shape{.Id = cby_world_found(i)}
 		}

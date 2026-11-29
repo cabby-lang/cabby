@@ -216,6 +216,7 @@ typedef struct Mesh {
 	int nv;
 	uint32_t *ix;
 	int ni;
+	int capv, capi;       /* (room made for: grown by half again, not one at a time) */
 	int two_sided;        /* (a plane: seen from below too) */
 	V3 lo, hi;            /* the box round it */
 	unsigned gl_vao, gl_vbo, gl_ebo;
@@ -229,16 +230,35 @@ enum { MESH_BOX, MESH_BALL, MESH_PLANE, MESH_CYLINDER, MESH_CONE, MESH_WEDGE, NM
 static Mesh *meshes;
 static int nmeshes;
 
+/* how much room to make for n, needing more than cap: half as much again,
+ * so a mesh given a point at a time isn't made again for every one (and
+ * the memory left between isn't too broken up to use) */
+static int room_for(int n, int cap)
+{
+	int64_t r = (int64_t)cap + cap / 2;
+	if (r < n)
+		r = n;
+	if (r < 64)
+		r = 64;
+	return r > INT32_MAX ? INT32_MAX : (int)r;
+}
+
 static void mesh_vertex(Mesh *m, float x, float y, float z, float nx, float ny, float nz, float u, float v)
 {
-	m->v = realloc(m->v, sizeof *m->v * VERT * (size_t)(m->nv + 1));
+	if (m->nv + 1 > m->capv) {
+		m->capv = room_for(m->nv + 1, m->capv);
+		m->v = realloc(m->v, sizeof *m->v * VERT * (size_t)m->capv);
+	}
 	float *p = m->v + VERT * m->nv++;
 	p[0] = x, p[1] = y, p[2] = z, p[3] = nx, p[4] = ny, p[5] = nz, p[6] = u, p[7] = v;
 }
 
 static void mesh_triangle(Mesh *m, uint32_t a, uint32_t b, uint32_t c)
 {
-	m->ix = realloc(m->ix, sizeof *m->ix * (size_t)(m->ni + 3));
+	if (m->ni + 3 > m->capi) {
+		m->capi = room_for(m->ni + 3, m->capi);
+		m->ix = realloc(m->ix, sizeof *m->ix * (size_t)m->capi);
+	}
 	m->ix[m->ni++] = a;
 	m->ix[m->ni++] = b;
 	m->ix[m->ni++] = c;
@@ -439,7 +459,7 @@ typedef struct Shape {
 	int glow;             /* drawn its own color, as bright in the dark as in the sun; casts no shadow */
 	struct Mesh *own;     /* a mesh shape's own triangles (add_mesh); NULL for the rest */
 	float *points;        /* (its points, while they're being given: x y z each) */
-	int npoints;
+	int npoints, cappoints;
 } Shape;
 
 static Shape *shapes;
@@ -830,10 +850,10 @@ void cby_world_shape_remove(int64_t id)
 	if (s->own) {   /* (its triangles: OpenGL's copy goes with the window) */
 		free(s->own->v);
 		free(s->own->ix);
-		s->own->v = NULL, s->own->ix = NULL, s->own->nv = s->own->ni = 0;
+		s->own->v = NULL, s->own->ix = NULL, s->own->nv = s->own->ni = s->own->capv = s->own->capi = 0;
 		s->own = NULL;
 		free(s->points);
-		s->points = NULL, s->npoints = 0;
+		s->points = NULL, s->npoints = s->cappoints = 0;
 	}
 	/* its slot, for the next shape (a model's keeps its pose: not again) */
 	if (s->model < 0) {
@@ -903,7 +923,7 @@ void cby_world_mesh_clear(int64_t id)
 		return;
 	free(s->own->v);
 	free(s->own->ix);
-	s->own->v = NULL, s->own->ix = NULL, s->own->nv = s->own->ni = 0;
+	s->own->v = NULL, s->own->ix = NULL, s->own->nv = s->own->ni = s->own->capv = s->own->capi = 0;
 	s->npoints = 0;
 	s->own->remade = 1;
 }
@@ -913,10 +933,34 @@ void cby_world_mesh_point(int64_t id, double x, double y, double z)
 	Shape *s = mesh_shape(id);
 	if (!s->own)
 		return;
-	s->points = realloc(s->points, sizeof *s->points * 3 * (size_t)(s->npoints + 1));
+	if (s->npoints + 1 > s->cappoints) {
+		s->cappoints = room_for(s->npoints + 1, s->cappoints);
+		s->points = realloc(s->points, sizeof *s->points * 3 * (size_t)s->cappoints);
+	}
 	float *p = s->points + 3 * s->npoints++;
 	p[0] = (float)x, p[1] = (float)y, p[2] = (float)z;
 }
+
+/* all its points at once: n numbers, x, y and z of each in turn (one call
+ * for them all: interpreted, a call for each point was most of the time
+ * a big mesh took) */
+void cby_world_mesh_points(int64_t id, const double *xyz, int64_t n)
+{
+	Shape *s = mesh_shape(id);
+	if (!s->own || n < 3)
+		return;
+	int64_t count = n / 3;
+	if (s->npoints + count > s->cappoints) {
+		s->cappoints = room_for((int)(s->npoints + count), s->cappoints);
+		s->points = realloc(s->points, sizeof *s->points * 3 * (size_t)s->cappoints);
+	}
+	float *p = s->points + 3 * s->npoints;
+	for (int64_t i = 0; i < 3 * count; i++)
+		p[i] = (float)xyz[i];
+	s->npoints += (int)count;
+}
+
+static void mesh_one_triangle(Shape *s, int64_t a, int64_t b, int64_t c);
 
 /* a triangle of three of its points (counted from 0), counterclockwise
  * seen from the side it faces */
@@ -925,6 +969,21 @@ void cby_world_mesh_triangle(int64_t id, int64_t a, int64_t b, int64_t c)
 	Shape *s = mesh_shape(id);
 	if (!s->own)
 		return;
+	mesh_one_triangle(s, a, b, c);
+}
+
+/* all its triangles at once: n numbers, three for each */
+void cby_world_mesh_triangles(int64_t id, const int32_t *abc, int64_t n)
+{
+	Shape *s = mesh_shape(id);
+	if (!s->own)
+		return;
+	for (int64_t i = 0; i + 2 < n; i += 3)
+		mesh_one_triangle(s, abc[i], abc[i + 1], abc[i + 2]);
+}
+
+static void mesh_one_triangle(Shape *s, int64_t a, int64_t b, int64_t c)
+{
 	if (a < 0 || b < 0 || c < 0 || a >= s->npoints || b >= s->npoints || c >= s->npoints) {
 		char msg[200];
 		snprintf(msg, sizeof msg, "a triangle's corners are its points, 0 to %d: %lld, %lld, %lld isn't", s->npoints - 1,
