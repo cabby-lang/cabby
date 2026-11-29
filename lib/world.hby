@@ -178,6 +178,11 @@ extern void cby_world_text_set_color long text, str color
 extern void cby_world_text_set_size long text, double size
 extern void cby_world_text_set_visible long text, int on
 extern void cby_world_text_remove long text
+extern double cby_world_text_width long text
+extern double cby_world_text_height long text
+extern long cby_world_panel_new long win, double x, double y, double w, double h, str color
+extern void cby_world_panel_set_size long panel, double w, double h
+extern void cby_world_panel_set_round long panel, double r
 
 extern void cby_world_move_camera_to long win, double x, double y, double z
 extern void cby_world_move_camera long win, double dx, double dy, double dz
@@ -616,6 +621,49 @@ object world.text {
 	void remove const {
 		cby_world_text_remove Id
 	}
+
+	// how wide it is, and how high, in pixels, as it's written (its
+	// widest line; all its lines): to put a box round it
+	double width const {
+		return cby_world_text_width Id
+	}
+
+	double height const {
+		return cby_world_text_height Id
+	}
+}
+
+// A panel: a box over the world, X, Y pixels from the window's top left
+// corner, Width by Height, as text is: behind what's added after it (a
+// toolbar, a button, the box round a hint)
+object world.panel {
+	long Id
+
+	void move_to double X, double Y const {
+		cby_world_text_move_to Id, X, Y
+	}
+
+	void set_size double Width, double Height const {
+		cby_world_panel_set_size Id, Width, Height
+	}
+
+	// "#202020c0" is a little see-through
+	void set_color const str &Color const {
+		cby_world_text_set_color Id, Color
+	}
+
+	// its corners rounded, this many pixels (0, square, to begin with)
+	void set_round double Pixels const {
+		cby_world_panel_set_round Id, Pixels
+	}
+
+	void set_visible bool On const {
+		cby_world_text_set_visible Id, On
+	}
+
+	void remove const {
+		cby_world_text_remove Id
+	}
 }
 
 // ---- the window
@@ -775,6 +823,14 @@ object world.window {
 	world.text add_text const str &Text, double X, double Y {
 		open
 		return world.text{.Id = cby_world_text_new(Win, Text, X, Y)}
+	}
+
+	// a box over the world, Width by Height, its top left corner X, Y
+	// pixels from the window's; in front of what was added before it, and
+	// behind what's added after
+	world.panel add_panel double X, double Y, double Width, double Height, const str &Color {
+		open
+		return world.panel{.Id = cby_world_panel_new(Win, X, Y, Width, Height, Color)}
 	}
 
 	// ---- light

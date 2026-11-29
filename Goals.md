@@ -166,6 +166,10 @@ newest Cabby and runs its tests).
 - [x] Animation: a timeline, keys, playing; animations in `.glb`. *Done
   (1.59.0): one animation for now; moving the root bone, not only
   turning, still to come.*
+- [x] Toolbars, with hints: every shortcut a button too. *Done (1.60.0:
+  the world library's panels): the modes and saving across the top, each
+  mode's tools down the left, and a hint when the mouse rests on one.*
+  - [ ] *Icons on the buttons; bones drawn in front of the parts.*
 
 ## A third kind of game: open world, and physics
 

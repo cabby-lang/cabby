@@ -113,6 +113,7 @@ seen from above), as a person turns.
 | `list world.shape touching const world.shape &Shape, const str &Group` | Those in a group (`""`: any) that the shape touches. |
 | `world.lamp add_lamp double X, double Y, double Z, const str &Color, double Reach` | A lamp: see [Light](#light). |
 | `world.text add_text const str &Text, double X, double Y` | Text over the world: see [Text over the world](#text-over-the-world). |
+| `world.panel add_panel double X, double Y, double Width, double Height, const str &Color` | A box over the world: see [Panels](#panels). |
 | `int random int From, int To` | A whole number from From to To, both included. |
 
 The light, the camera, keys, the mouse, frames and timers are in their own
@@ -529,9 +530,34 @@ moves: a score, a message, what's being aimed at. A `world.text` has:
 | `void set_color const str &Color` | `"white"` to begin with. |
 | `void set_size double Size` | Its height, in pixels: 20 to begin with. |
 | `void set_visible bool On`, `void remove` | Hides it, or takes it away. |
+| `double width`, `double height` | How wide it is (its widest line) and how high (all its lines), in pixels, as it's written: to put a panel round it. |
 
 It's written in the desktop's bold sans-serif font (as gui finds fonts),
 or with none, Cabby's own.
+
+## Panels
+
+`add_panel 10, 10, 200, 40, "#202024e0"` puts a box over the world, its
+top left corner 10, 10 pixels from the window's, 200 across and 40 high: a
+toolbar, a button, the box behind a hint. Panels and texts are drawn in the
+order they were added, so what's added later is in front: add a panel,
+then the text that goes on it. A `world.panel` has:
+
+| Member | What it does |
+|---|---|
+| `void move_to double X, double Y`, `void set_size double Width, double Height` | Where it is, and how big, in pixels. |
+| `void set_color const str &Color` | Its color: `"#rrggbbaa"` is see-through (`aa` from `00`, not at all, to `ff`, solid). |
+| `void set_round double Pixels` | Its corners rounded, that many pixels (0, square, to begin with). |
+| `void set_visible bool On`, `void remove` | Hides it, or takes it away. |
+
+```cabby
+world.panel Box = add_panel 10, 10, 120, 32, "#303036"
+Box.set_round 6
+world.text Label = add_text "Save", 20, 16
+if mouse_x >= 10 && mouse_x < 130 && mouse_y >= 10 && mouse_y < 42 {
+	Box.set_color "#4a4a52"         // the mouse is on it
+}
+```
 
 ## Keys and the mouse
 
