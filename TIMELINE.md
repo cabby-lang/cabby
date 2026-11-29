@@ -167,6 +167,7 @@ changing for.
 | 1.59.1 | 29 November | Kiln moved to its own repository, [cabby-lang/Kiln](https://github.com/cabby-lang/Kiln), with its history; and `os/facts` allows for memory changing between its reads |
 | 1.60.0 | 29 November | Panels over the world (`add_panel`: boxes, rounded, see-through, in front of what came before), and a text's `width` and `height`: for Kiln's toolbars and their hints |
 | 1.61.0 | 29 November | The Linux tools in Cabby, part 1 (tutorials 149 to 152, Part XX of the manual): `cat`, `head`, `tail` and `wc`; tutorials given files to work on, and standard input |
+| 1.62.0 | 29 November | The Linux tools, part 2: `grep` (tutorial 153), with `-ivncwloFr`; and `patterns.problem`, what's wrong with a pattern, without a panic |
 
 ---
 
@@ -2585,6 +2586,18 @@ giving the same output, byte for byte. They work on the files in
 `tutorials/tools`: a tutorial's `// files: FOLDER` line runs it in a
 copy of that folder, and `// stdin: FILE` gives it that file as its
 standard input (every tutorial's standard input is otherwise empty).
+
+*Version 1.62.0, the Linux tools, part 2:* `grep` (tutorial 153): the
+lines that match a pattern, in files, folders (`-r`) or standard input,
+with `-i`, `-v`, `-n`, `-c`, `-l`, `-w`, `-o` and `-F`, and grep's three
+exit statuses (0 found, 1 not, 2 something wrong) put together across
+files. Its patterns are the patterns library's, read as `grep -E` reads
+them, and it was checked against `grep -E` on the same files. A pattern
+typed by whoever runs it shouldn't be a panic when it can't be used, so
+the patterns library has `patterns.problem`: what's wrong with one, in
+the words `make`'s panic would use, or `""`. It reads the pattern as
+`make` does, but jumps back where the panic would be (and frees what was
+read).
 
 ## Along the way (dates not recorded)
 
