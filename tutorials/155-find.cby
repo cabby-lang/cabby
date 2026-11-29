@@ -1,0 +1,231 @@
+// Tutorial 155: find — everything below a folder, that's like this
+//
+// Run it:      cabby 155-find.cby . -name "*.txt"   (in tools/)
+// Or compile:  cabby -c 155-find.cby -o find && ./find .. -name "*grep*"
+//
+// find goes down through each folder it's given (the one it's in, given
+// none), into every folder inside, and every folder inside those, and
+// writes out the path of each thing it finds there that passes its tests:
+//
+//   -name "*.txt"   its name is like that ("*": anything, "?": one letter,
+//                   "[abc]": one of those), as the shell's names are
+//   -iname "*.TXT"  the same, big and small letters alike
+//   -type f         a file (d: a directory, l: a link)
+//   -maxdepth 1     no further down than that (0: just what's given)
+//   -mindepth 1     no nearer than that (1: not what's given itself)
+//
+// With no tests, it writes out everything. Each test has to pass.
+//
+// Going down through folders inside folders, to any depth, is recursion:
+// a function that, for each folder it finds, calls itself on it. And a
+// shell-style name ("*.txt") is turned into a pattern ("^.*\.txt$") once,
+// at the start, and the patterns library does the rest.
+
+use files
+use directories
+use patterns
+
+// files: tools
+// args: . -name *.txt
+
+// what to look for
+object tests {
+	bool ByName
+	patterns.pattern Name
+	str Kind                    // "", or "f", "d", "l"
+	bool Limited                // -maxdepth given
+	int MaxDepth
+	int MinDepth
+
+	// whether something at Depth passes every test
+	bool pass const directory &In, const str &Called, int Depth const {
+		if Depth < MinDepth {
+			return false
+		} else if ByName && !Name.matches(Called) {
+			return false
+		} else if Kind == "l" {
+			return In.is_link Called
+		} else if Kind == "d" {
+			return In.is_directory(Called) && !In.is_link(Called)
+		} else if Kind == "f" {
+			return In.is_file(Called) && !In.is_link(Called)
+		}
+		return true
+	}
+}
+
+int usage const str &Why {
+	stderr println "find: " + Why
+	stderr println "usage: find [PATH]... [-name GLOB] [-iname GLOB] [-type f|d|l] [-maxdepth N] [-mindepth N]"
+	return 1
+}
+
+// a shell's name pattern as a pattern: * is anything, ? one letter, [...]
+// as it is ([!...] is [^...]); every other letter only itself
+str glob_pattern const str &Glob {
+	str Out = "^"
+	bool InSet = false
+	long I = 0
+	while I < Glob.length {
+		char C = Glob[I]
+		if InSet {
+			if C == ']' {
+				InSet = false
+			}
+			if C == '\\' {
+				Out += "\\"
+			}
+			Out += C
+		} else if C == '*' {
+			Out += ".*"
+		} else if C == '?' {
+			Out += "."
+		} else if C == '[' {
+			InSet = true
+			Out += "["
+			if I + 1 < Glob.length && Glob[I + 1] == '!' {
+				Out += "^"
+				I++
+			}
+		} else if "\\^$.|+(){}".contains C {
+			Out += "\\" + C.text
+		} else {
+			Out += C
+		}
+		I++
+	}
+	return Out + "$"
+}
+
+// a path and a name in it, joined ("." and "notes": "./notes")
+str joined const str &Path, const str &Name {
+	if Path.ends_with "/" {
+		return Path + Name
+	}
+	return Path + "/" + Name
+}
+
+// everything in the folder at Path (Depth down from where it began), and
+// in the folders in it, and theirs: written out if it passes
+void go_down const str &Path, int Depth, const tests &T {
+	if T.Limited && Depth > T.MaxDepth {
+		return
+	}
+	directory D = directories.open Path
+	for Name in D.names {
+		if T.pass D, Name, Depth {
+			println joined(Path, Name)
+		}
+		if D.is_directory(Name) && !D.is_link(Name) {
+			go_down joined(Path, Name), Depth + 1, T     // (the same again, a level down)
+		}
+	}
+}
+
+// one place to begin: itself (depth 0), then everything below it
+bool find_in const str &Start, const tests &T {
+	if !directories.exists(Start) && !files.exists(Start) {
+		stderr println "find: '" + Start + "': No such file or directory"
+		return false
+	}
+	// (itself is looked at from the folder it's in, as its name there)
+	str Folder = "."
+	str Name = Start.copy
+	long Slash = Start.length - 1
+	while Slash > 0 && Start[Slash] == '/' {
+		Slash--                     // ("notes/" is "notes")
+	}
+	str Trimmed = Start[0 to Slash]
+	long Cut = Trimmed.length - 1
+	while Cut >= 0 && Trimmed[Cut] != '/' {
+		Cut--
+	}
+	if Cut >= 0 {
+		Folder = Trimmed[0 to Cut]
+		Name = Trimmed[Cut + 1 to Trimmed.length - 1]
+	} else {
+		Name = Trimmed.copy
+	}
+	bool Shown = false
+	if Name == "." || Name == ".." || Name == "" {
+		Shown = T.MinDepth == 0 && (T.Kind == "" || T.Kind == "d") && (!T.ByName || T.Name.matches(Name))
+	} else {
+		directory Above = directories.open Folder
+		Shown = T.pass Above, Name, 0
+	}
+	if Shown {
+		println Start
+	}
+	if directories.exists(Start) && !(T.Limited && T.MaxDepth == 0) {
+		go_down Start, 1, T
+	}
+	return true
+}
+
+int main int Argc, str Argv[] {
+	tests T
+	list str Starts
+	int I = 1
+	while I < Argc && !Argv[I].starts_with("-") {
+		Starts.add Argv[I].copy     // (the places to begin come first)
+		I++
+	}
+	while I < Argc {
+		str Test = Argv[I].copy
+		if I + 1 >= Argc {
+			return usage Test + " needs something after it"
+		}
+		str Given = Argv[I + 1].copy
+		if Test == "-name" || Test == "-iname" {
+			T.ByName = true
+			if Test == "-iname" {
+				T.Name = patterns.make_ignoring_case glob_pattern(Given)
+			} else {
+				T.Name = patterns.make glob_pattern(Given)
+			}
+		} else if Test == "-type" {
+			if Given != "f" && Given != "d" && Given != "l" {
+				return usage "-type is f (a file), d (a directory) or l (a link), not " + Given
+			}
+			T.Kind = Given.copy
+		} else if Test == "-maxdepth" || Test == "-mindepth" {
+			if !Given.is_int || Given.to_int < 0 {
+				return usage Test + " needs a number, 0 or more, not " + Given
+			}
+			if Test == "-maxdepth" {
+				T.Limited = true
+				T.MaxDepth = (int)Given.to_int
+			} else {
+				T.MinDepth = (int)Given.to_int
+			}
+		} else {
+			return usage "there's no test " + Test
+		}
+		I += 2
+	}
+	if Starts.length == 0 {
+		Starts.add "."
+	}
+	int Status = 0
+	for Start in Starts {
+		if !find_in(Start, T) {
+			Status = 1
+		}
+	}
+	return Status
+}
+
+// Try this:
+//  - `cabby 155-find.cby .. -name "*quest-3d*" -maxdepth 1`: the 3D
+//    quest's tutorials.
+//  - `cabby 155-find.cby -type d`: only the folders.
+//  - Add -size +1k (bigger than a kilobyte), and -newer poem.txt (changed
+//    after it was).
+//  - Add -exec: run a program on each path found (shell.program_status).
+
+// ---------------------------------------------------------------- output
+//> ./.hidden.txt
+//> ./notes/todo.txt
+//> ./numbers.txt
+//> ./poem.txt
+//> ./shopping.txt

@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.62.0 (2026-11-29).*
+*For Cabby 1.63.0 (2026-11-29).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -262,6 +262,8 @@ int main {
 151. [tail](#chapter-151-tail): a ring, holding only the last few
 152. [wc](#chapter-152-wc): a walk along the text, a byte at a time; characters in UTF-8; columns that line up
 153. [grep](#chapter-153-grep): options kept in an object; a pattern from outside, checked first (`patterns.problem`); three exit statuses
+154. [ls](#chapter-154-ls): what a directory knows of each thing in it (mode, links, owner, size, when); sorted as they come; columns, to a terminal
+155. [find](#chapter-155-find): recursion, through folders in folders; a shell's names as a pattern; tests kept together
 
 **[Appendices](#appendices)**
 
@@ -20044,7 +20046,161 @@ none did, and 2 if something went wrong. A script uses the first two
 * Add `-q`: nothing written, only the exit status.
 * Add `-A 2`: the two lines after each line that matched, too.
 
-[← Chapter 152](#chapter-152-wc) · [Contents](#contents) · [Appendices →](#appendices)
+[← Chapter 152](#chapter-152-wc) · [Contents](#contents) · [Chapter 154 →](#chapter-154-ls)
+
+---
+
+### Chapter 154: ls
+
+*Program: `154-ls.cby`, what's in a folder. Libraries: `use directories`, `use files`, `use os`, `use dates`, `use math`.*
+
+`ls` lists what's in each folder it's given, sorted by name, and the
+names of any files it's given. Names that start with `.` are hidden
+unless it's asked for them (`-a`, or `-A` without `.` and `..`):
+
+```text
+$ cabby ../154-ls.cby -l
+total 16
+drwxr-xr-x 2 tom tom 4096 Nov 29 15:21 notes
+-rw-r--r-- 1 tom tom  191 Nov 29 14:14 numbers.txt
+-rw-r--r-- 1 tom tom  287 Nov 29 14:14 poem.txt
+-rw-r--r-- 1 tom tom   46 Nov 29 14:14 shopping.txt
+```
+
+`-t` sorts newest first, `-S` biggest first, and `-r` turns any order
+round. `-h` writes sizes the human way (`4.0K`, `1.5M`), and `-1` puts
+one name a line.
+
+#### What a directory knows
+
+Everything in a `-l` line comes from the `directory` the name is in:
+
+| | |
+|---|---|
+| `D.mode Name` | `"-rw-r--r--"`: what it is (`-` a file, `d` a directory, `l` a link), then read, write and run, for its owner, its group and everyone else |
+| `D.links Name` | how many names it has: 1 for a file; a directory has two, and on Linux one more for each directory in it (each one's `..`), on a Mac one more for each thing in it |
+| `D.owner Name`, `D.group Name` | who owns it, and its group |
+| `D.size Name`, `D.changed Name` | its size in bytes, and when it last changed, in seconds since 1970 |
+| `D.disk_size Name` | the disk it takes, in whole blocks: the `total` line adds these up, in kilobytes |
+| `D.is_link Name`, `D.link_target Name` | a link, and where it points (`l -> a`) |
+
+A link is looked at as itself, not what it points to: its mode starts
+with `l`, and its size is how long the path in it is. `.` and `..` can be
+looked at too, as the directory itself and the one it's in.
+
+When it changed is written as `ls` writes it: `Nov 29 14:14` for this
+half-year, and `Nov 29  2025`, with the year in place of the time, for
+before that. The seconds become a `moment`, and the moment a local
+`date_time` (`.local`), whose `.format "hh:mm"` gives the time.
+
+#### Sorted as they come
+
+Objects can't be copied, so a list of them can't be sorted by swapping
+two round. But a new one can be given to a list, at any place in it
+(`.insert`), so each `item` goes in where it belongs, as it's made
+(`add_sorted`): the list is always sorted. `item.before` says which of two
+goes first, by name, time or size, and the other way round for `-r`.
+
+#### Columns, to a terminal
+
+Written to a terminal, the names go in columns, down then across, as many
+as fit its width; written into a pipe or a file, they go one a line, so
+the next program gets a name a line. `os.to_terminal` says which, and
+`os.terminal_width` how wide. The columns are worked out as GNU's `ls`
+does: from as many as there are names, down to one, the first that fits,
+each column as wide as its widest name and two spaces more. Side by side
+with the real `ls` at any width, the names land in the same places.
+
+Each column of a `-l` line is as wide as the widest in it, too, so the
+sizes line up on the right and the names on the left.
+
+#### Try this
+
+* `cabby ../154-ls.cby -lSh ..`: the tutorials, biggest first.
+* Add `-R`: each directory inside, listed after, under its path.
+* Add `-F`: a `/` after each directory's name, an `@` after a link's.
+
+(Two things differ from GNU's `ls`. Names are sorted by their bytes, as
+`LC_ALL=C ls` sorts them, where `ls` in your language may put `a` and `A`
+together. And `-t` knows times to the second, so two files changed in the
+same second are sorted by name.)
+
+[← Chapter 153](#chapter-153-grep) · [Contents](#contents) · [Chapter 155 →](#chapter-155-find)
+
+---
+
+### Chapter 155: find
+
+*Program: `155-find.cby`, everything below a folder that's like this. Libraries: `use files`, `use directories`, `use patterns`.*
+
+`find` goes down through each folder it's given, and every folder inside,
+to any depth, writing out each path that passes its tests:
+
+```text
+$ cabby ../155-find.cby . -name "*.txt"
+./.hidden.txt
+./notes/todo.txt
+./numbers.txt
+./poem.txt
+./shopping.txt
+```
+
+| Test | passes for |
+|---|---|
+| `-name "*.txt"` | names like that: `*` anything, `?` one letter, `[abc]` one of those, `[!abc]` none of them |
+| `-iname "*.TXT"` | the same, big and small letters alike |
+| `-type f` | files (`d`: directories, `l`: links) |
+| `-maxdepth 1` | no further down than that (`0`: just the places given) |
+| `-mindepth 1` | no nearer than that (`1`: not the places given) |
+
+With no tests, everything passes; with several, each must.
+
+#### Recursion
+
+A folder can have folders in it, and they can too, to any depth. One
+function deals with them all: `go_down` goes through the names in a
+folder, and for each one that's a folder, calls itself, a level down.
+Each call has its own `D` and its own `Depth`, and when one ends, the
+one that called it carries on where it was. The folders are gone down
+through as they're found, so a folder's path is written out just before
+what's in it.
+
+A link to a folder isn't followed: a link can point back up, to a folder
+already being gone through, and following it would go round for ever.
+
+#### A shell's names, as a pattern
+
+`*.txt` is how a shell writes "every name ending in .txt": a glob. A
+glob becomes a pattern once, at the start (`glob_pattern`): `*` becomes
+`.*`, `?` becomes `.`, a dot becomes `\.`, and the whole is held between
+`^` and `$`, so it has to match all of the name, not just part:
+
+```text
+*.txt     ^.*\.txt$
+15?-*     ^15.-.*$
+[!ps]*    ^[^ps].*$
+```
+
+#### Tests, kept together
+
+Each test is a field of a `tests` object (whether there's a name to
+match, and the pattern; the kind; the depths), and `pass` tries them all
+on one name in one folder. A field can't start at anything but zero, so
+whether `-maxdepth` was given at all is a field of its own, `Limited`:
+`MaxDepth` being 0 would be a limit too.
+
+#### Try this
+
+* `cabby ../155-find.cby .. -name "*quest-3d*" -maxdepth 1`: the 3D
+  quest's tutorials.
+* Add `-size +1k` (bigger than a kilobyte), and `-newer poem.txt`.
+* Add `-exec`: run a program on each path found.
+
+(GNU's `find` goes through each folder in the order the disk keeps its
+names in, which is no order at all; this one sorts them. What's found is
+the same.)
+
+[← Chapter 154](#chapter-154-ls) · [Contents](#contents) · [Appendices →](#appendices)
 
 ---
 
@@ -20105,7 +20261,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.62.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.63.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b

@@ -26,6 +26,8 @@ use addresses
 // ---- the C side (runtime/os.c); use what's below instead
 
 extern void cby_os_take address char dst
+extern int cby_os_to_terminal void
+extern long cby_os_terminal_width void
 extern long cby_os_watcher_new void
 extern void cby_os_watch long id, str path, int all
 extern void cby_os_watcher_on_change long id, handler h
@@ -471,4 +473,18 @@ list os.program os.programs_named const str &Name {
 // whether a program with that number is running
 bool os.running long Pid {
 	return cby_os_running(Pid) != 0
+}
+
+// ---- the terminal
+
+// whether what's printed goes to a terminal, to be read there, and not
+// into a file or a pipe (`ls` writes columns to a terminal, but a name a
+// line into a pipe)
+bool os.to_terminal {
+	return cby_os_to_terminal() != 0
+}
+
+// how many characters wide the terminal is (80 if it can't be known)
+int os.terminal_width {
+	return (int)cby_os_terminal_width()
 }

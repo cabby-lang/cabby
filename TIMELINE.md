@@ -168,6 +168,7 @@ changing for.
 | 1.60.0 | 29 November | Panels over the world (`add_panel`: boxes, rounded, see-through, in front of what came before), and a text's `width` and `height`: for Kiln's toolbars and their hints |
 | 1.61.0 | 29 November | The Linux tools in Cabby, part 1 (tutorials 149 to 152, Part XX of the manual): `cat`, `head`, `tail` and `wc`; tutorials given files to work on, and standard input |
 | 1.62.0 | 29 November | The Linux tools, part 2: `grep` (tutorial 153), with `-ivncwloFr`; and `patterns.problem`, what's wrong with a pattern, without a panic |
+| 1.63.0 | 29 November | The Linux tools, part 3: `ls` (154) and `find` (155); a directory's modes, owners, links, link targets and disk sizes; `os.to_terminal` and `os.terminal_width` |
 
 ---
 
@@ -2598,6 +2599,21 @@ the patterns library has `patterns.problem`: what's wrong with one, in
 the words `make`'s panic would use, or `""`. It reads the pattern as
 `make` does, but jumps back where the panic would be (and frees what was
 read).
+
+*Version 1.63.0, the Linux tools, part 3:* `ls` (tutorial 154: `-aAlh1rtS`;
+`-l` lines as GNU's, with `total`; columns to a terminal, down then
+across, laid out as GNU's are, the same at every width; a name a line
+into a pipe) and `find` (155: `-name`, `-iname`, `-type`, `-maxdepth`,
+`-mindepth`; folders gone down through by recursion, links not followed;
+a shell's globs turned into patterns). Both were checked against GNU's on
+the same folders. For `ls -l`, a `directory` now says what `ls` shows of
+each thing in it: `mode` ("-rw-r--r--", setuid, setgid and sticky too),
+`permissions`, `owner`, `group`, `links`, `is_link`, `link_target` and
+`disk_size`, looking at a link itself, not what it points to; and the
+ones that only look take "." and ".." as names. And the os library says
+whether output goes to a terminal (`os.to_terminal`), and how wide it is
+(`os.terminal_width`). The tools folder has a folder of notes in it now,
+and a hidden file.
 
 ## Along the way (dates not recorded)
 
