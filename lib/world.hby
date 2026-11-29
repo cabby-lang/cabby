@@ -783,7 +783,7 @@ object world.window {
 	str chosen_file const {
 		str Path
 		for I in cby_world_chosen_length Win {
-			Path += cby_world_text_char(I)
+			Path += cby_world_text_char I
 		}
 		return Path
 	}
@@ -877,17 +877,17 @@ object world.window {
 	// where a place in the world is in the window, in pixels from its
 	// top left, as the mouse's are (-1, both, behind the camera)
 	double screen_x double X, double Y, double Z const {
-		return cby_world_screen_x(Win, X, Y, Z)
+		return cby_world_screen_x Win, X, Y, Z
 	}
 
 	double screen_y double X, double Y, double Z const {
-		return cby_world_screen_y(Win, X, Y, Z)
+		return cby_world_screen_y Win, X, Y, Z
 	}
 
 	// every shape in a group, in the order they were added ("" for all)
 	list world.shape shapes_in const str &Group const {
 		list world.shape Found
-		int Count = cby_world_find(Win, 0, Group)
+		int Count = cby_world_find Win, 0, Group
 		for i in Count {
 			Found.add world.shape{.Id = cby_world_found(i)}
 		}
@@ -897,7 +897,7 @@ object world.window {
 	// the shapes in a group (or all, "") that this one touches
 	list world.shape touching const world.shape &Shape, const str &Group const {
 		list world.shape Found
-		int Count = cby_world_find(Win, Shape.Id, Group)
+		int Count = cby_world_find Win, Shape.Id, Group
 		for i in Count {
 			Found.add world.shape{.Id = cby_world_found(i)}
 		}
