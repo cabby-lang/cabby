@@ -56,6 +56,8 @@ extern void cby_world_on_frame long win, handler h
 extern void cby_world_on_click long win, handler h
 extern void cby_world_on_mouse_move long win, handler h
 extern void cby_world_on_key long win, handler h
+extern void cby_world_on_text long win, handler h
+extern long cby_world_typed_length long win
 extern long cby_world_key_length long win
 extern long cby_world_frame long win
 extern void cby_world_set_paused long win, int on
@@ -306,7 +308,8 @@ object world.shape {
 		cby_world_shape_set_size Id, Width, Height, Depth
 	}
 
-	// a color: "orange", "#336699"
+	// a color: "orange", "#336699"; "#33669980" is see-through (80: half,
+	// ff: solid), blended over what's behind it, which it hides nothing of
 	void set_color const str &Color const {
 		cby_world_shape_set_color Id, Color
 	}
@@ -1147,6 +1150,22 @@ object world.window {
 	str key const {
 		str s
 		for i in cby_world_key_length Win {
+			s += cby_world_text_char i
+		}
+		return s
+	}
+
+	// calls h with what's typed, as it's typed: `typed` is it ("A" with
+	// Shift, "_", "é"), as the keyboard's layout makes it; for a name to
+	// be typed in (on_key and key_press give keys, not letters)
+	void on_text handler h {
+		open
+		cby_world_on_text Win, h
+	}
+
+	str typed const {
+		str s
+		for i in cby_world_typed_length Win {
 			s += cby_world_text_char i
 		}
 		return s

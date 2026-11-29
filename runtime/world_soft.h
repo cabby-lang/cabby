@@ -64,13 +64,17 @@ static void soft_pixel(Frame *f, int x, int y, float z, const SoftShape *s, V3 p
 	if (!s->glow)
 		light_at(s->lit, p, v_norm(n), light);
 	unsigned char *o = f->rgba + ((size_t)y * f->w + x) * 4;
+	float a = s->base[3];
 	for (int k = 0; k < 3; k++) {
 		float c = col[k] * light[k];
 		c = c < 0 ? 0 : c > 1 ? 1 : c;
+		if (a < 0.999f)
+			c = c * a + o[k] / 255.0f * (1 - a);   /* (see-through: over what's there) */
 		o[k] = (unsigned char)(c * 255.0f + 0.5f);
 	}
 	o[3] = 255;
-	f->depth[(size_t)y * f->w + x] = z;
+	if (a >= 0.999f)
+		f->depth[(size_t)y * f->w + x] = z;   /* (a see-through one hides nothing) */
 }
 
 static void soft_triangle(Frame *f, const SoftShape *s, const SoftV *a, const SoftV *b, const SoftV *c)
@@ -291,6 +295,8 @@ static void soft_draw(int64_t id, Frame *f, int w, int h)
 	M4 vp = m_mul(lens_of(wo, (float)w / (float)h), view_of(wo));
 	SoftV *vs = NULL;
 	int cap = 0;
+	/* (the solid shapes first; then the see-through ones, over them) */
+	for (int pass = 0; pass < 2; pass++)
 	for (int i = 0; i < nshapes; i++) {
 		Shape *sh = &shapes[i];
 		if (sh->world != id || !shown(sh))
@@ -300,6 +306,8 @@ static void soft_draw(int64_t id, Frame *f, int w, int h)
 			Part *pt = &parts[pi];
 			const Mesh *me = pt->mesh;
 			if (!me || !me->nv)
+				continue;
+			if ((pt->color[3] < 0.999f) != (pass == 1))
 				continue;
 			M4 model = pt->model;
 			M4 mvp = m_mul(vp, model);
