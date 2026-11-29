@@ -212,7 +212,8 @@ object directory {
 	}
 
 	// how many names it has (hard links): 1 for most files; a directory has
-	// one more for each directory in it
+	// two, and one more for each directory in it (on a Mac, for each thing
+	// in it)
 	long links const str &Name const {
 		return cby_dir_links Id, Name
 	}

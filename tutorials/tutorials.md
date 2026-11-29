@@ -20078,7 +20078,7 @@ Everything in a `-l` line comes from the `directory` the name is in:
 | | |
 |---|---|
 | `D.mode Name` | `"-rw-r--r--"`: what it is (`-` a file, `d` a directory, `l` a link), then read, write and run, for its owner, its group and everyone else |
-| `D.links Name` | how many names it has: 1 for a file, and a directory has one more for each directory in it (each one's `..`) |
+| `D.links Name` | how many names it has: 1 for a file; a directory has two, and on Linux one more for each directory in it (each one's `..`), on a Mac one more for each thing in it |
 | `D.owner Name`, `D.group Name` | who owns it, and its group |
 | `D.size Name`, `D.changed Name` | its size in bytes, and when it last changed, in seconds since 1970 |
 | `D.disk_size Name` | the disk it takes, in whole blocks: the `total` line adds these up, in kilobytes |
