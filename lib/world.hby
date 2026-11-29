@@ -38,6 +38,7 @@
 
 use time
 use bytes
+use addresses
 
 // ---- the C side (runtime/world.c); use the objects below instead
 
@@ -103,6 +104,8 @@ extern long cby_world_add_mesh long win, str color, double x, double y, double z
 extern void cby_world_mesh_clear long shape
 extern void cby_world_mesh_point long shape, double x, double y, double z
 extern void cby_world_mesh_triangle long shape, long a, long b, long c
+extern void cby_world_mesh_points long shape, address double xyz, long n
+extern void cby_world_mesh_triangles long shape, address int abc, long n
 extern void cby_world_mesh_done long shape
 extern void cby_world_shape_lay long shape, double x1, double y1, double z1, double x2, double y2, double z2
 extern double cby_world_screen_x long win, double x, double y, double z
@@ -542,11 +545,11 @@ object world.shape {
 	// from the side it faces), given again: what it is now
 	void set_mesh const list double &Points, const list int &Triangles const {
 		cby_world_mesh_clear Id
-		for I in Points.length / 3 {
-			cby_world_mesh_point Id, Points[3 * I], Points[3 * I + 1], Points[3 * I + 2]
+		if Points.length >= 3 {
+			cby_world_mesh_points Id, addresses.of_items(Points), Points.length     // (all at once)
 		}
-		for I in Triangles.length / 3 {
-			cby_world_mesh_triangle Id, Triangles[3 * I], Triangles[3 * I + 1], Triangles[3 * I + 2]
+		if Triangles.length >= 3 {
+			cby_world_mesh_triangles Id, addresses.of_items(Triangles), Triangles.length
 		}
 		cby_world_mesh_done Id
 	}
@@ -779,7 +782,7 @@ object world.window {
 	// what the last file dialog chose: its full path ("" if cancelled)
 	str chosen_file const {
 		str Path
-		for I in cby_world_chosen_length(Win) {
+		for I in cby_world_chosen_length Win {
 			Path += cby_world_text_char(I)
 		}
 		return Path

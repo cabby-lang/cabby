@@ -173,6 +173,7 @@ changing for.
 | 1.65.0 | 29 November | The world library: a window's size as it is now (so a tiling window manager's resizing is followed); an orthographic camera; pictures over the world, from a file or from bytes; the number pad's keys. `bytes` in base64 |
 | 1.66.0 | 29 November | File dialogs in the world library: where to save, and a file to open, the desktop's own, answered a frame at a time |
 | 1.67.0 | 29 November | See-through shapes in the world library: a color with a fourth pair (`#33669980`), blended over what's behind it; and what's typed (`on_text`, `typed`) |
+| 1.68.0 | 30 November | Big meshes, quick: `set_mesh` gives C a mesh's points and triangles all at once, and the world library's meshes grow by half again, not a point at a time |
 
 ---
 
@@ -2671,6 +2672,17 @@ text input, so `"A"` with Shift, `"_"`, `"é"`, as the keyboard's layout
 makes them), for Kiln's own file box, drawn in its window (a dialog
 that's another program is a window of its own, which a tiling window
 manager such as Sway tiles); a script types with `type TEXT`.
+
+*Version 1.68.0, big meshes, quick:* `add_mesh` and `set_mesh` gave C a
+mesh a point at a time, and a triangle at a time: a call for each, and,
+interpreted, each call's working memory. For a model Kiln opened, of
+thirty thousand corners, its edges drawn as one mesh of seven hundred
+thousand triangles took gigabytes, and seconds, interpreted. Now the
+points go to C in one call, and the triangles in another (each a list's
+items, with `addresses.of_items`). And the world library's own meshes
+grew one point at a time, made again each time (`realloc`, the memory
+left between them too broken up to use again): now they grow by half
+again. The same mesh: under 300 megabytes, and quick.
 
 ## Along the way (dates not recorded)
 
