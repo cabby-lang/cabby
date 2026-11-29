@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.60.0 (2026-11-29).*
+*For Cabby 1.61.0 (2026-11-29).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -254,6 +254,13 @@ int main {
 146. [The hollow](#chapter-146-the-hollow): a way that goes only one way; a map changed by its own file, for the new parts only
 147. [The isle](#chapter-147-the-isle): one journey's way of doing things used for another; a line in one area's file found from another's
 148. [The forester](#chapter-148-the-forester): a story in stages, kept in one answer; who's where, by the story; a shop
+
+**[Part XX: The Linux tools](#part-xx-the-linux-tools)**
+
+149. [cat](#chapter-149-cat): a tool's three parts (its options, its work, what goes wrong); standard input; exit statuses
+150. [head](#chapter-150-head): reading only what's needed; an option with a number
+151. [tail](#chapter-151-tail): a ring, holding only the last few
+152. [wc](#chapter-152-wc): a walk along the text, a byte at a time; characters in UTF-8; columns that line up
 
 **[Appendices](#appendices)**
 
@@ -19721,9 +19728,240 @@ to spend them on besides the train.
 * Make him follow the hero home, as Ember does, instead of hurrying off.
 * Give the store a counter inside, and the forester behind it.
 
-[← Chapter 147](#chapter-147-the-isle) · [Contents](#contents) · [Appendices →](#appendices)
+[← Chapter 147](#chapter-147-the-isle) · [Contents](#contents) · [Chapter 149 →](#chapter-149-cat)
 
 ---
+## Part XX: The Linux tools
+
+The commands a Linux terminal is used with every day, `cat`, `head`,
+`grep`, `ls`, `cp` and the rest, made again in Cabby: each one a small
+program that does what the real one does, with its most used options,
+and nothing it doesn't need. Each one reads its arguments as the real one
+does, writes what it finds to standard output, tells what went wrong on
+standard error, and says by its exit status whether anything did, so it
+works in a pipe and in a script, as the real ones do.
+
+They run in the `tools` folder beside the tutorials, which has a few
+files to work on: `poem.txt`, `shopping.txt` and `numbers.txt`.
+
+```text
+cd tools
+cabby ../149-cat.cby -n poem.txt
+```
+
+Compiled (`cabby -c 149-cat.cby -o cat`), each is a program like any
+other on the computer. Keep it out of the way of the real one: run it as
+`./cat`, or put it in a folder of your own on the PATH under another
+name.
+
+### Chapter 149: cat
+
+*Program: `149-cat.cby`, files written out one after another. Libraries: `use files`, `use directories`.*
+
+`cat` writes out each file it's given, in turn, as it is:
+
+```text
+$ cabby ../149-cat.cby poem.txt shopping.txt
+The night bus hums along the hill,
+...
+bread
+milk
+...
+```
+
+With no files, or `-` for one, it writes out its standard input
+instead, which is how it fits in a pipe (`ls | cabby ../149-cat.cby -n`).
+`-n` numbers the lines, all the way through, not starting again for each
+file.
+
+#### A tool's three parts
+
+Every tool in this part is made the same way:
+
+1. **The options**, picked out of the arguments: those starting with `-`
+   are options (`-n`), the rest are names. `--` ends the options, so a
+   file called `-n` can still be named (`cat -- -n`). A bare `-` isn't an
+   option either: it means standard input.
+2. **The work**, done for each name in turn.
+3. **What goes wrong**, said on standard error (`stderr println`), the
+   way Linux tools say it, `cat: nope.txt: No such file or directory`, so
+   it's seen even when standard output is going into a file. One file
+   that can't be read doesn't stop the rest; but the exit status is 1, not
+   0, so a script can tell something went wrong. An option that isn't
+   there is 2, with how to use it (`usage`).
+
+#### Writing out exactly what's there
+
+Without `-n`, a file is written out as it was read, with `print`, not
+`println`: `files.read` keeps every line end, the last line's too if it
+has one, so nothing is added and nothing is lost. The output is the
+same, byte for byte, as `/bin/cat`'s.
+
+With `-n`, the text is split into lines (`.split "\n"`), and each gets
+its number, six wide, then a tab, as GNU's `cat` does it
+(`LineNumber.text.pad_left(6) + "\t"`). A text that ends with a line end
+splits into one empty piece more, after it: that's not a line, so it's
+left out.
+
+Standard input is read a line at a time (`read_line`, until
+`end_of_input`), and each line gets its line end back. A last line
+typed without one gets one too: `read_line` can't say whether it had one.
+
+#### Try this
+
+* Name a file that isn't there between two that are, and look at `echo $?`
+  afterwards.
+* Add `-b`, which numbers only the lines that aren't empty, and `-s`,
+  which squeezes runs of empty lines into one.
+
+[← Chapter 148](#chapter-148-the-forester) · [Contents](#contents) · [Chapter 150 →](#chapter-150-head)
+
+---
+
+### Chapter 150: head
+
+*Program: `150-head.cby`, the first lines of files. Libraries: `use files`, `use directories`.*
+
+`head` writes out the first ten lines of each file: `-n 3` for three
+(and `-3`, the old way, is the same). Given more than one file, it puts
+each one's name over its lines:
+
+```text
+$ cabby ../150-head.cby -n 2 poem.txt shopping.txt
+==> poem.txt <==
+The night bus hums along the hill,
+its windows warm, its seats half filled.
+
+==> shopping.txt <==
+bread
+milk
+```
+
+#### Reading only what's needed
+
+`files.read` would read the whole file, to throw nearly all of it away.
+Instead the file is opened (`files.open`) and read a line at a time
+(`F.read_line`), stopping at the last line wanted, or the file's end
+(`F.at_end`), whichever comes first. The first lines of a file of a
+million come as quickly as those of a file of ten. Standard input is the
+same: `read_line` as many times as are wanted, and no more, so
+`yes | cabby ../150-head.cby -n 3` ends, though `yes` never does.
+
+#### An option with a number
+
+`-n` takes the next argument as its number, so the loop over the
+arguments is a `while`, not a `for`: it moves on one more for `-n`'s
+number. The number is checked before it's used: there must be one
+(`head -n` alone is an error), and it must be a whole number, not
+below 0 (`.is_int`, then `.to_int`). Each mistake says what was wrong,
+as GNU's `head` does: `invalid number of lines: 'many'`.
+
+#### Try this
+
+* Add `-q`, which never puts the names over the lines, and `-v`, which
+  always does.
+* Add `-c 20`: the first 20 bytes, not lines (`F.read_bytes`).
+
+[← Chapter 149](#chapter-149-cat) · [Contents](#contents) · [Chapter 151 →](#chapter-151-tail)
+
+---
+
+### Chapter 151: tail
+
+*Program: `151-tail.cby`, the last lines of files. Libraries: `use files`, `use directories`.*
+
+`tail` is `head`'s other end: the last ten lines of each file, or
+`-n 3`, or `-3`. And `-n +20` is everything from the 20th line on.
+
+#### A ring
+
+The last lines can't be known until the end, so `tail` has to read every
+line; but it needn't keep them all. It keeps the last `Wanted` in a
+**ring**: a list of `Wanted` places, filled from the start, then round
+again, each new line written over the oldest:
+
+```cabby
+void add const str &Line {
+	if Lines.length < Wanted {
+		Lines.add Line.copy
+	} else if Wanted > 0 {
+		Lines[Seen % Wanted] = Line.copy
+	}
+	Seen++
+}
+```
+
+`Seen % Wanted` goes 0, 1, 2, 0, 1, 2 ... for `Wanted` 3, so the newest
+always lands on the oldest. At the end, the oldest left is the one after
+the newest, at `Seen % Wanted`, and they're written out from there, round
+to where they started (`Lines[(Seen + I) % Wanted]`). However long the
+file, no more than `Wanted` lines are ever held. A list holding every
+line would give the same answer, but a file of a gigabyte would need a
+gigabyte.
+
+`-n +20` needs no ring at all: each line is written out as it's read,
+once its number reaches 20.
+
+#### Try this
+
+* Add `-f`: after the end, keep the file open, and every half a second
+  write out whatever's been added to it (from where the last read
+  ended, `F.position`), as `tail -f` follows a log.
+
+[← Chapter 150](#chapter-150-head) · [Contents](#contents) · [Chapter 152 →](#chapter-152-wc)
+
+---
+
+### Chapter 152: wc
+
+*Program: `152-wc.cby`, lines, words, characters and bytes, counted. Libraries: `use files`, `use directories`.*
+
+`wc` counts each file's lines, words and bytes, and with more than one,
+their totals:
+
+```text
+$ cabby ../152-wc.cby poem.txt shopping.txt
+  9  53 287 poem.txt
+  8   8  46 shopping.txt
+ 17  61 333 total
+```
+
+`-l`, `-w`, `-c` ask for just lines, words or bytes, and `-m` for
+characters. Options can go together, as `-lw`: the letters after a `-`
+are each an option, looked at in turn.
+
+#### A walk along the text
+
+The counting is one walk, a byte at a time:
+
+* every line end (`'\n'`) is a line;
+* a word starts wherever something that isn't a space comes after a
+  space, or at the start;
+* a character starts at every byte that isn't the middle of one. In
+  UTF-8 a character is one byte or several, and the bytes after the first
+  are all `10xxxxxx` in binary: `((int)B & 0xc0) != 0x80` is true for
+  every byte that starts one. `é` is two bytes, one character.
+
+#### Columns that line up
+
+The numbers are written in columns, as wide as the biggest needs, so they
+line up whatever the counts are. So every file is counted first, and only
+then are they shown. The width is GNU's: as many digits as the total of
+bytes has (the biggest number there can be), except that one number on
+its own is written as it is. (GNU's `wc` makes the columns 7 wide for a
+pipe, whose size it can't know before reading it. This one reads
+everything first, so it always knows.)
+
+#### Try this
+
+* Add `-L`: the length of the longest line.
+* Count a gigabyte without one `str` that big: a line at a time, with
+  `files.open`, adding each line's counts (and one for its line end).
+
+[← Chapter 151](#chapter-151-tail) · [Contents](#contents) · [Appendices →](#appendices)
+
+---
+
 ## Appendices
 
 Reference material, for looking things up once you know the language.
@@ -19781,7 +20019,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.60.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.61.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b

@@ -1,0 +1,198 @@
+// Tutorial 152: wc — counting lines, words and bytes
+//
+// Run it:      cabby 152-wc.cby poem.txt shopping.txt   (in tools/)
+// Or compile:  cabby -c 152-wc.cby -o wc && ./wc -l numbers.txt
+//
+// wc ("word count") counts each file's lines, words and bytes, and with
+// more than one, the totals. -l, -w and -c ask for just lines, words or
+// bytes; -m for characters, which aren't always bytes: "é" is one
+// character, two bytes. They can go together, as -lw. With no files, or
+// "-", it counts its standard input.
+//
+// Counting is a walk along the text, a byte at a time: a line end is a
+// line; a word starts wherever something that isn't a space comes after a
+// space (or at the start); and a character starts at every byte that
+// isn't the middle of one (UTF-8 marks those: they're 10xxxxxx). Then the
+// numbers are put in columns, as wide as the biggest needs, so they line
+// up.
+
+use files
+use directories
+
+// files: tools
+// args: poem.txt - shopping.txt
+// stdin: numbers.txt
+
+bool Lines                      // which counts are shown
+bool Words
+bool Chars
+bool Bytes
+
+object counts {
+	long Lines
+	long Words
+	long Chars
+	long Bytes
+
+	void add const counts &More {
+		Lines += More.Lines
+		Words += More.Words
+		Chars += More.Chars
+		Bytes += More.Bytes
+	}
+}
+
+int usage const str &Why {
+	stderr println "wc: " + Why
+	stderr println "usage: wc [-lwmc] [FILE]...   (no FILE, or -: standard input)"
+	return 2
+}
+
+// a text's counts, a byte at a time
+counts count const str &Text {
+	counts C
+	bool InWord = false
+	for I in Text.length {
+		char B = Text[I]
+		if B == '\n' {
+			C.Lines++
+		}
+		bool Space = B == ' ' || B == '\n' || B == '\t' || B == '\r' || B == '\v' || B == '\f'
+		if !Space && !InWord {
+			C.Words++
+		}
+		InWord = !Space
+		if ((int)B & 0xc0) != 0x80 {
+			C.Chars++               // (not the middle of a character)
+		}
+	}
+	C.Bytes = (long)Text.length
+	return C
+}
+
+str standard_input {
+	str Text
+	str Line = read_line
+	while !end_of_input {
+		Text += Line + "\n"
+		Line = read_line
+	}
+	return Text
+}
+
+// the counts asked for, in columns Width wide, and the name
+void show const counts &C, int Width, const str &Name {
+	list str Columns
+	if Lines {
+		Columns.add C.Lines.text.pad_left(Width)
+	}
+	if Words {
+		Columns.add C.Words.text.pad_left(Width)
+	}
+	if Chars {
+		Columns.add C.Chars.text.pad_left(Width)
+	}
+	if Bytes {
+		Columns.add C.Bytes.text.pad_left(Width)
+	}
+	str Line = Columns.join " "
+	if Name != "" {
+		Line += " " + Name
+	}
+	println Line
+}
+
+int main int Argc, str Argv[] {
+	list str Names
+	bool Options = true
+	for I in 1 to Argc - 1 {
+		str Arg = Argv[I].copy
+		if Options && Arg == "--" {
+			Options = false
+		} else if Options && Arg.length > 1 && Arg[0] == '-' {
+			for J in 1 to Arg.length - 1 {
+				char Letter = Arg[J]
+				if Letter == 'l' {
+					Lines = true
+				} else if Letter == 'w' {
+					Words = true
+				} else if Letter == 'm' {
+					Chars = true
+				} else if Letter == 'c' {
+					Bytes = true
+				} else {
+					return usage "there's no option -" + Letter
+				}
+			}
+		} else {
+			Names.add Arg
+		}
+	}
+	if !Lines && !Words && !Chars && !Bytes {
+		Lines = true                // (none asked for: lines, words and bytes)
+		Words = true
+		Bytes = true
+	}
+	if Names.length == 0 {
+		Names.add "-"
+	}
+
+	// counted first, then shown: the columns' width needs every number
+	list counts Each
+	list str Shown
+	counts Total
+	int Status = 0
+	for Name in Names {
+		if Name == "-" {
+			Each.add count(standard_input)
+			Shown.add ""
+		} else if directories.exists Name {
+			stderr println "wc: " + Name + ": Is a directory"
+			Status = 1
+			continue
+		} else if !files.exists Name {
+			stderr println "wc: " + Name + ": No such file or directory"
+			Status = 1
+			continue
+		} else {
+			Each.add count(files.read(Name))
+			Shown.add Name.copy
+		}
+		Total.add Each[Each.length - 1]
+	}
+	if Names.length > 1 {
+		for I in Shown.length {
+			if Shown[I] == "" {
+				Shown[I] = "-"      // (among others, standard input is named)
+			}
+		}
+	}
+
+	// as GNU's wc does: as wide as the total of bytes needs; and no wider
+	// than the number, if there's only one number to show
+	int Width = (int)Total.Bytes.text.length
+	int Asked = (int)Lines + (int)Words + (int)Chars + (int)Bytes
+	if Asked == 1 && Each.length == 1 {
+		Width = 1
+	}
+	for I in Each.length {
+		show Each[I], Width, Shown[I]
+	}
+	if Names.length > 1 {
+		show Total, Width, "total"
+	}
+	return Status
+}
+
+// Try this:
+//  - `cabby 152-wc.cby -lw poem.txt` and `cabby 152-wc.cby -m` with "café"
+//    typed in (then Ctrl-D): one more byte than characters.
+//  - Add -L: the length of the longest line.
+//  - Make it count a file of a gigabyte without reading it all into one
+//    str: a line at a time (files.open), adding each line's counts.
+
+// ---------------------------------------------------------------- output
+//>   9  53 287 poem.txt
+//>  25  50 191 -
+//>   8   8  46 shopping.txt
+//>  42 111 524 total

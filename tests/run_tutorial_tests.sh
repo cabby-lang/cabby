@@ -51,6 +51,19 @@ for f in "$DIR"/*.cby; do
 		mkdir -p "$CABBY_SAVE_FOLDERS/${saved#* }"
 		cp "$DIR/${saved%% *}" "$CABBY_SAVE_FOLDERS/${saved#* }/saved.json"
 	fi
+	# a tool that works on files (a `// files: FOLDER` line) runs in a
+	# folder of its own, with a copy of what's in FOLDER, beside the
+	# tutorials; and `// stdin: FILE` is what it reads, from that folder
+	files=$(sed -n 's/^\/\/ files: //p' "$f" | head -1)
+	if [[ -n "$files" ]]; then
+		rundir="$TMP/run-$name"
+		rm -rf "$rundir"
+		mkdir -p "$rundir"
+		cp -R "$DIR/$files/." "$rundir/"
+	fi
+	stdin=$(sed -n 's/^\/\/ stdin: //p' "$f" | head -1)
+	input=/dev/null
+	[[ -n "$stdin" ]] && input="$rundir/$stdin"
 	sed -n 's/^\/\/> \{0,1\}//p' "$f" > "$TMP/want"
 	want_exit=$(sed -n 's/^\/\/ exit: //p' "$f" | head -1)
 	read -r -a args <<< "$(sed -n 's/^\/\/ args: //p' "$f" | head -1)"
@@ -58,9 +71,9 @@ for f in "$DIR"/*.cby; do
 		if ! (cd "$DIR" && "$CLI" -c "$f" -o "$TMP/$name") > "$TMP/err" 2>&1; then
 			fail=$((fail+1)); echo "FAIL $name (compile)"; head -20 "$TMP/err" | sed 's/^/  | /'; continue
 		fi
-		(cd "$rundir" && timeout $limit ${runner[@]+"${runner[@]}"} "$TMP/$name" ${args[@]+"${args[@]}"}) > "$TMP/got" 2> "$TMP/err.raw"; rc=$?
+		(cd "$rundir" && timeout $limit ${runner[@]+"${runner[@]}"} "$TMP/$name" ${args[@]+"${args[@]}"}) < "$input" > "$TMP/got" 2> "$TMP/err.raw"; rc=$?
 	else
-		(cd "$rundir" && timeout $limit ${runner[@]+"${runner[@]}"} "$CLI" "$f" ${args[@]+"${args[@]}"}) > "$TMP/got" 2> "$TMP/err.raw"; rc=$?
+		(cd "$rundir" && timeout $limit ${runner[@]+"${runner[@]}"} "$CLI" "$f" ${args[@]+"${args[@]}"}) < "$input" > "$TMP/got" 2> "$TMP/err.raw"; rc=$?
 	fi
 	# what a window tutorial saves next to itself (a `// leaves:` line) is
 	# the test's to tidy away
