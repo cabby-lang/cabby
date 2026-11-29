@@ -132,7 +132,7 @@ the rest) take `"."`, the directory itself, and `".."`, the one it's in,
 as names too, as `ls -a` shows them.
 | `D.path_of Name` | Its path, from where the directory is now. |
 | `D.read Name`, `D.write Name, Text`, `D.add_to Name, Text` | A file in it, read whole, written, or added to. |
-| `D.make Name`, `D.remove Name`, `D.rename From, To` | A directory made in it; a file or empty directory removed; something in it renamed. |
+| `D.make Name`, `D.remove Name`, `D.rename From, To` | A directory made in it; a file or empty directory removed (a link is removed itself, whatever it points to); something in it renamed. |
 | `D.open_inside Name` | A directory in it, held as one of its own. |
 
 A name is just a name in the directory: `"notes.txt"`, not a path such as

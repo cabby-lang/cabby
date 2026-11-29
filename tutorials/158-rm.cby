@@ -1,0 +1,192 @@
+// Tutorial 158: rm — removing, carefully
+//
+// Run it:      cabby 158-rm.cby -v copy.txt   (in tools/: something you
+//              can do without!)
+// Or compile:  cabby -c 158-rm.cby -o rm && ./rm -r old-folder
+//
+// rm removes files. There's no bin it goes to, and no undo: what it
+// removes is gone. So it's the most careful of the tools.
+//
+//   -r   folders too, and everything in them (without it, a folder is
+//        left, and said so)
+//   -d   empty folders (without -r)
+//   -f   no error for what isn't there, and nothing said
+//   -v   say what's removed, as it's removed
+//
+// A folder can only be removed when it's empty, so rm -r removes what's
+// in it first, and what's in the folders in it, all the way down
+// (recursion, again), then the folder. A link is removed itself, never
+// followed: following a link to a folder elsewhere would remove what's
+// there instead. And it won't remove "." or "..", or "/".
+
+use files
+use directories
+
+// files: tools
+// args: -rv notes poem.txt
+
+bool Into                       // -r
+bool EmptyFolders               // -d
+bool Force                      // -f
+bool Verbose                    // -v
+
+int usage const str &Why {
+	stderr println "rm: " + Why
+	stderr println "usage: rm [-rdfv] FILE..."
+	return 1
+}
+
+str joined const str &Path, const str &Name {
+	if Path.ends_with "/" {
+		return Path + Name
+	}
+	return Path + "/" + Name
+}
+
+str trimmed const str &Path {
+	str Out = Path.copy
+	while Out.length > 1 && Out.ends_with("/") {
+		Out = Out[0 to Out.length - 2]
+	}
+	return Out
+}
+
+str base_name const str &Path {
+	str Trimmed = trimmed Path
+	long At = Trimmed.length - 1
+	while At >= 0 && Trimmed[At] != '/' {
+		At--
+	}
+	return Trimmed[At + 1 to Trimmed.length - 1]
+}
+
+str folder_of const str &Path {
+	str Trimmed = trimmed Path
+	str Folder = Trimmed[0 to Trimmed.length - base_name(Trimmed).length - 1]
+	while Folder.length > 1 && Folder.ends_with("/") {
+		Folder = Folder[0 to Folder.length - 2]
+	}
+	if Folder == "" {
+		return "."
+	}
+	return Folder
+}
+
+// a folder's insides, then the folder: what's in it first, each removed
+// (a folder in it the same way, a level down); then, empty, itself
+void remove_folder const str &Path {
+	directory D = directories.open Path
+	for Name in D.names {
+		str Inside = joined Path, Name
+		if D.is_directory(Name) && !D.is_link(Name) {
+			remove_folder Inside
+		} else {
+			D.remove Name
+			if Verbose {
+				println "removed '" + Inside + "'"
+			}
+		}
+	}
+	directories.remove Path
+	if Verbose {
+		println "removed directory '" + Path + "'"
+	}
+}
+
+// one name: true if it's gone (or -f, and it wasn't there)
+bool remove_one const str &Path {
+	str Name = base_name Path
+	if Name == "." || Name == ".." {
+		stderr println "rm: refusing to remove '.' or '..' directory: skipping '" + Path + "'"
+		return false
+	} else if trimmed(Path) == "/" {
+		stderr println "rm: it is dangerous to operate recursively on '/'"
+		return false
+	}
+	str Folder = folder_of Path
+	if !directories.exists Folder {
+		return missing Path
+	}
+	directory Above = directories.open Folder
+	if !Above.has(Name) && !Above.is_link(Name) {
+		return missing Path
+	} else if Above.is_directory(Name) && !Above.is_link(Name) {
+		if Into {
+			remove_folder Path
+			return true
+		} else if EmptyFolders && directories.list(Path).length == 0 {
+			Above.remove Name
+			if Verbose {
+				println "removed directory '" + Path + "'"
+			}
+			return true
+		}
+		stderr println "rm: cannot remove '" + Path + "': Is a directory"
+		return false
+	}
+	Above.remove Name               // (a file, or a link itself)
+	if Verbose {
+		println "removed '" + Path + "'"
+	}
+	return true
+}
+
+// what isn't there: an error, unless -f
+bool missing const str &Path {
+	if Force {
+		return true
+	}
+	stderr println "rm: cannot remove '" + Path + "': No such file or directory"
+	return false
+}
+
+int main int Argc, str Argv[] {
+	list str Names
+	bool Options = true
+	for I in 1 to Argc - 1 {
+		str Arg = Argv[I].copy
+		if Options && Arg == "--" {
+			Options = false
+		} else if Options && Arg.length > 1 && Arg[0] == '-' {
+			for J in 1 to Arg.length - 1 {
+				char Letter = Arg[J]
+				if Letter == 'r' || Letter == 'R' {
+					Into = true
+				} else if Letter == 'd' {
+					EmptyFolders = true
+				} else if Letter == 'f' {
+					Force = true
+				} else if Letter == 'v' {
+					Verbose = true
+				} else {
+					return usage "there's no option -" + Letter
+				}
+			}
+		} else {
+			Names.add Arg
+		}
+	}
+	if Names.length == 0 && !Force {
+		return usage "it needs something to remove"
+	}
+	int Status = 0
+	for Name in Names {
+		if !remove_one(Name) {
+			Status = 1
+		}
+	}
+	return Status
+}
+
+// Try this:
+//  - `cabby 158-rm.cby notes`: a folder, without -r.
+//  - `cabby 158-rm.cby nope.txt`, then `cabby 158-rm.cby -f nope.txt`.
+//  - Add -i: ask before each one (read_line), as `rm -i` does.
+//  - Make a bin: move what's removed to a folder of its own instead
+//    (files.rename), so it can be had back.
+
+// ---------------------------------------------------------------- output
+//> removed 'notes/ideas.md'
+//> removed 'notes/todo.txt'
+//> removed directory 'notes'
+//> removed 'poem.txt'

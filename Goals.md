@@ -213,7 +213,9 @@ newest Cabby and runs its tests).
     152, Part XX of the manual).*
   - [x] *`grep`. Done (1.62.0, tutorial 153).*
   - [x] *`ls` and `find`. Done (1.63.0, tutorials 154 and 155).*
-  - [ ] *`cp`, `mv` and `rm`; then `scp`.*
+  - [x] *`cp`, `mv` and `rm`. Done (1.64.0, tutorials 156 to 158).*
+  - [ ] *`scp`, copying over SSH: it needs SSH first (a library, or
+    `ssh` itself run as a process).*
 - [ ] A terminal emulator: a window that runs a shell (through a
   pseudo-terminal), with the colors, cursor movement and screen-clearing
   a terminal program expects; in a gui window, and with `use tui` inside

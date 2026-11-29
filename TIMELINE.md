@@ -169,6 +169,7 @@ changing for.
 | 1.61.0 | 29 November | The Linux tools in Cabby, part 1 (tutorials 149 to 152, Part XX of the manual): `cat`, `head`, `tail` and `wc`; tutorials given files to work on, and standard input |
 | 1.62.0 | 29 November | The Linux tools, part 2: `grep` (tutorial 153), with `-ivncwloFr`; and `patterns.problem`, what's wrong with a pattern, without a panic |
 | 1.63.0 | 29 November | The Linux tools, part 3: `ls` (154) and `find` (155); a directory's modes, owners, links, link targets and disk sizes; `os.to_terminal` and `os.terminal_width` |
+| 1.64.0 | 29 November | The Linux tools, part 4: `cp` (156), `mv` (157) and `rm` (158); a directory removes a link as itself |
 
 ---
 
@@ -2614,6 +2615,18 @@ ones that only look take "." and ".." as names. And the os library says
 whether output goes to a terminal (`os.to_terminal`), and how wide it is
 (`os.terminal_width`). The tools folder has a folder of notes in it now,
 and a hidden file.
+
+*Version 1.64.0, the Linux tools, part 4:* the tools that change things:
+`cp` (tutorial 156: `-rnv`; never a file onto itself, compared by full
+paths, or a folder into itself, which would never end), `mv` (157:
+`-nv`; a new name, or place, for the same file) and `rm` (158: `-rdfv`;
+a folder emptied from the inside out, by recursion; links removed, never
+followed; `.`, `..` and `/` refused). Each says what can't be done in
+GNU's words, does the rest, and gives the exit status; each was tried
+against GNU's on the same files. `directory.remove` now removes a link
+as itself, whatever it points to (a link to a folder was taken for the
+folder, and a link to nothing for nothing there), and won't take "." or
+"..".
 
 ## Along the way (dates not recorded)
 
