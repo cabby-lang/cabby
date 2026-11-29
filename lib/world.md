@@ -136,7 +136,7 @@ sections below.
 | `double roll`, `void set_roll double Degrees`, `void roll_by double Degrees` | Leaning over sideways. |
 | `void set_size double Width, double Height, double Depth` | Its size, in metres. |
 | `double scale`, `void set_scale double Scale` | Bigger or smaller, all ways: 2 is twice the size. |
-| `void set_color const str &Color` | Its color: `"orange"`, `"#336699"`. |
+| `void set_color const str &Color` | Its color: `"orange"`, `"#336699"`. With a fourth pair, `"#33669980"`, it's see-through (`80`: half; `ff`: solid): what's behind it shows through, blended, and it hides nothing, as glass, water or a ghost. |
 | `void set_picture const str &Picture` | A picture on it (PNG, JPEG, BMP or GIF): on each side of a box, round a ball or cylinder, over a plane. Its color tints the picture: `"white"` for none. Where the picture is see-through, so is the shape. |
 | `void set_picture_size double Metres` | The picture repeated, each copy that many metres across: grass on a field, tiles on a floor. 0: once, stretched. |
 | `bool visible`, `void set_visible bool On` | Hidden shapes aren't drawn (and can't be clicked). |

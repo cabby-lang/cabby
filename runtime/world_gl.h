@@ -49,6 +49,10 @@ typedef unsigned int GLbitfield;
 #define GL_FALSE 0
 #define GL_PACK_ALIGNMENT 0x0D05
 #define GL_BLEND 0x0BE2
+#ifndef GL_TRUE
+#define GL_TRUE 1
+#define GL_FALSE 0
+#endif
 #define GL_SRC_ALPHA 0x0302
 #define GL_ONE_MINUS_SRC_ALPHA 0x0303
 #define GL_NEAREST 0x2600
@@ -118,6 +122,7 @@ typedef unsigned int GLbitfield;
 	X(void, glReadPixels, (GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *)) \
 	X(void, glFinish, (void)) \
 	X(void, glBlendFunc, (GLenum, GLenum)) \
+	X(void, glDepthMask, (GLboolean)) \
 	X(void, glDrawArrays, (GLenum, GLint, GLsizei)) \
 	X(void, glGenFramebuffers, (GLsizei, GLuint *)) \
 	X(void, glDeleteFramebuffers, (GLsizei, const GLuint *)) \
@@ -192,7 +197,7 @@ static const char *gl_fragment_shader =
 	"		if (t.a < 0.5) discard;\n"
 	"		base *= t.rgb;\n"
 	"	}\n"
-	"	if (uGlow != 0) { outColor = vec4(clamp(base, 0.0, 1.0), 1.0); return; }\n"
+	"	if (uGlow != 0) { outColor = vec4(clamp(base, 0.0, 1.0), uColor.a); return; }\n"
 	"	vec3 n = normalize(vNormal);\n"
 	"	if (!gl_FrontFacing) n = -n;\n"
 	"	float sd = max(dot(n, uSun), 0.0);\n"
@@ -207,7 +212,7 @@ static const char *gl_fragment_shader =
 	"		if (f <= 0.0) continue;\n"
 	"		light += uLampColor[i] * fall * fall * f;\n"
 	"	}\n"
-	"	outColor = vec4(clamp(base * light, 0.0, 1.0), 1.0);\n"
+	"	outColor = vec4(clamp(base * light, 0.0, 1.0), uColor.a);\n"
 	"}\n";
 
 /* the world as the sun sees it, for the shadows: only how far each texel
@@ -583,6 +588,14 @@ static void gl_draw(int64_t id, int w, int h, float k)
 	glUniform1i(u_picture, 0);
 	glActiveTexture(GL_TEXTURE0);
 	M4 vp = m_mul(lens_of(wo, (float)w / (float)h), view_of(wo));
+	/* (the solid shapes first; then the see-through ones, over them,
+	 * blended, and hiding nothing behind them) */
+	for (int pass = 0; pass < 2; pass++) {
+	if (pass == 1) {
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glDepthMask(GL_FALSE);
+	}
 	for (int i = 0; i < nshapes; i++) {
 		Shape *sh = &shapes[i];
 		if (sh->world != id || !shown(sh))
@@ -592,6 +605,8 @@ static void gl_draw(int64_t id, int w, int h, float k)
 			Part *pt = &parts[pi];
 			Mesh *me = pt->mesh;
 			if (!me || !me->nv || !me->ni)
+				continue;
+			if ((pt->color[3] < 0.999f) != (pass == 1))
 				continue;
 			gl_mesh(me);
 			M4 model = pt->model;
@@ -618,6 +633,9 @@ static void gl_draw(int64_t id, int w, int h, float k)
 			glDrawElements(GL_TRIANGLES, me->ni, GL_UNSIGNED_INT, (void *)0);
 		}
 	}
+	}
+	glDepthMask(GL_TRUE);
+	glDisable(GL_BLEND);
 	gl_overlay(id, w, h, k);
 }
 

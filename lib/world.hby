@@ -306,7 +306,8 @@ object world.shape {
 		cby_world_shape_set_size Id, Width, Height, Depth
 	}
 
-	// a color: "orange", "#336699"
+	// a color: "orange", "#336699"; "#33669980" is see-through (80: half,
+	// ff: solid), blended over what's behind it, which it hides nothing of
 	void set_color const str &Color const {
 		cby_world_shape_set_color Id, Color
 	}

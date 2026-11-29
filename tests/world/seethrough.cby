@@ -1,0 +1,38 @@
+// See-through shapes, for run_world_tests.sh: a red box, half see-through
+// ("#ff000080"), in front of a blue one: where they meet, both, blended;
+// the blue one still drawn behind it (a see-through shape hides
+// nothing); then the red one solid again. The colors drawn
+// (seethrough.pixels) must be the same by Cabby and by OpenGL.
+//> see-through
+//> solid
+// script: frames 2; pixel 100 100; pixel 126 100; pixel 60 100; pixel 100 20; tap space; frames 2; pixel 100 100; close
+use world
+
+object tester : world.window {
+	world.shape Front
+
+	void build {
+		set_size 200, 200
+		set_background "#202020"
+		set_shadows false
+		add_box 1.2, 1.2, 0.2, "#0000ff", 0.6, 0, -2
+		Front = add_box 1.2, 1.2, 0.2, "#ff000080", -0.3, 0, 0
+		Front.set_glow true
+		move_camera_to 0, 0, 4
+		point_camera_at 0, 0, 0
+		println "see-through"
+		on_frame step
+	}
+
+	void step {
+		if key_press "space" {
+			Front.set_color "#ff0000"
+			println "solid"
+		}
+	}
+}
+
+int main {
+	tester T
+	T.run
+}
