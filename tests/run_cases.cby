@@ -2024,6 +2024,33 @@ int main {
 	return 0
 }
 
+### directory_removes_a_link
+// (a link is removed as itself: one to a folder, which is left as it was,
+// and one to nothing at all)
+//> true true
+//> [real] [keep]
+use directories
+use files
+use shell
+
+int main {
+	directories.make "cabby-rm/real"
+	files.write "cabby-rm/real/keep", "kept"
+	list str ToFolder = {"ln", "-s", "real", "cabby-rm/link"}
+	list str ToNothing = {"ln", "-s", "nowhere", "cabby-rm/broken"}
+	shell.program_status ToFolder
+	shell.program_status ToNothing
+	directory D = directories.open "cabby-rm"
+	println D.is_link("link"), D.is_link("broken")
+	D.remove "link"
+	D.remove "broken"
+	println D.names, directories.list("cabby-rm/real")
+	files.delete "cabby-rm/real/keep"
+	D.remove "real"
+	directories.remove "cabby-rm"
+	return 0
+}
+
 ### else_catches_panics
 // (a panic in a statement with an else is caught: in a library, deep in
 // the program's own calls, a list's position, text that isn't a number,

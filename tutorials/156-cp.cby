@@ -1,0 +1,208 @@
+// Tutorial 156: cp — copies of files, and of folders
+//
+// Run it:      cabby 156-cp.cby -v poem.txt copy.txt   (in tools/)
+// Or compile:  cabby -c 156-cp.cby -o cp && ./cp -r notes backup
+//
+// cp makes a copy of a file: `cp poem.txt copy.txt`. Given a folder as
+// the last name, it copies into that, keeping the names: `cp poem.txt
+// shopping.txt notes` makes notes/poem.txt and notes/shopping.txt.
+//
+//   -r   folders too, and everything in them (without it, a folder is
+//        left out, and said so)
+//   -n   never over a file that's already there
+//   -v   say what's copied, as it's copied
+//
+// The tools before this one only looked. cp changes things, so it's
+// careful: it won't copy a folder into itself (it would never end), or a
+// file onto itself (it would be emptied first); and every copy that
+// can't be made is said, while the rest are still made.
+
+use files
+use directories
+
+// files: tools
+// args: -rv notes notes-copy
+
+bool Into                       // -r
+bool NoClobber                  // -n
+bool Verbose                    // -v
+
+int usage const str &Why {
+	stderr println "cp: " + Why
+	stderr println "usage: cp [-rnv] SOURCE DEST   or   cp [-rnv] SOURCE... FOLDER"
+	return 1
+}
+
+// a path and a name in it, joined
+str joined const str &Path, const str &Name {
+	if Path.ends_with "/" {
+		return Path + Name
+	}
+	return Path + "/" + Name
+}
+
+// the last part of a path: "notes/todo.txt" is "todo.txt"; "notes/" is "notes"
+str base_name const str &Path {
+	str Trimmed = Path.copy
+	while Trimmed.length > 1 && Trimmed.ends_with("/") {
+		Trimmed = Trimmed[0 to Trimmed.length - 2]
+	}
+	long At = Trimmed.length - 1
+	while At >= 0 && Trimmed[At] != '/' {
+		At--
+	}
+	return Trimmed[At + 1 to Trimmed.length - 1]
+}
+
+// the folder a path is in: "notes/todo.txt" is in "notes", "poem.txt" in "."
+str folder_of const str &Path {
+	str Trimmed = Path.copy
+	while Trimmed.length > 1 && Trimmed.ends_with("/") {
+		Trimmed = Trimmed[0 to Trimmed.length - 2]
+	}
+	str Name = base_name Trimmed
+	str Folder = Trimmed[0 to Trimmed.length - Name.length - 1]
+	while Folder.length > 1 && Folder.ends_with("/") {
+		Folder = Folder[0 to Folder.length - 2]
+	}
+	if Folder == "" {
+		return "."
+	}
+	return Folder
+}
+
+// a file's full path, from the root: two paths that are the same file
+// look different ("poem.txt", "./poem.txt", "../tools/poem.txt") until
+// they're both made full
+str full_path const str &Path {
+	return directories.open(folder_of(Path)).path_of base_name(Path)
+}
+
+// whether Inner is Outer, or somewhere inside it (by their full paths)
+bool inside const str &Inner, const str &Outer {
+	str A = directories.open(Inner).path
+	str B = directories.open(Outer).path
+	return A == B || A.starts_with(B + "/")
+}
+
+// one file copied to To: true if it was
+bool copy_file const str &From, const str &To {
+	if files.exists(To) && NoClobber {
+		return true                 // (-n: left as it is, and that's fine)
+	}
+	if files.exists(To) && full_path(From) == full_path(To) {
+		stderr println "cp: '" + From + "' and '" + To + "' are the same file"
+		return false
+	}
+	files.copy From, To
+	if Verbose {
+		println "'" + From + "' -> '" + To + "'"
+	}
+	return true
+}
+
+// a folder copied to To, and everything in it: a folder in it is the
+// same again, a level down (recursion, as find's)
+bool copy_folder const str &From, const str &To {
+	if inside folder_of(To), From {     // (where it would go is inside it: it would never end)
+		stderr println "cp: cannot copy a directory, '" + From + "', into itself, '" + To + "'"
+		return false
+	}
+	if !directories.exists(To) {
+		directories.make To
+		if Verbose {
+			println "'" + From + "' -> '" + To + "'"
+		}
+	}
+	bool Ok = true
+	directory D = directories.open From
+	for Name in D.names {
+		if D.is_directory Name {
+			Ok = copy_folder(joined(From, Name), joined(To, Name)) && Ok
+		} else {
+			Ok = copy_file(joined(From, Name), joined(To, Name)) && Ok
+		}
+	}
+	return Ok
+}
+
+// one thing copied, to To: a file, or (-r) a folder
+bool copy_one const str &From, const str &To {
+	if !directories.exists(folder_of(To)) {
+		stderr println "cp: cannot create '" + To + "': No such file or directory"
+		return false
+	}
+	if directories.exists From {
+		if !Into {
+			stderr println "cp: -r not specified; omitting directory '" + From + "'"
+			return false
+		}
+		return copy_folder From, To
+	} else if !files.exists From {
+		stderr println "cp: cannot stat '" + From + "': No such file or directory"
+		return false
+	}
+	if directories.exists To {
+		stderr println "cp: cannot overwrite directory '" + To + "' with non-directory '" + From + "'"
+		return false
+	}
+	return copy_file From, To
+}
+
+int main int Argc, str Argv[] {
+	list str Names
+	bool Options = true
+	for I in 1 to Argc - 1 {
+		str Arg = Argv[I].copy
+		if Options && Arg == "--" {
+			Options = false
+		} else if Options && Arg.length > 1 && Arg[0] == '-' {
+			for J in 1 to Arg.length - 1 {
+				char Letter = Arg[J]
+				if Letter == 'r' || Letter == 'R' {
+					Into = true
+				} else if Letter == 'n' {
+					NoClobber = true
+				} else if Letter == 'v' {
+					Verbose = true
+				} else {
+					return usage "there's no option -" + Letter
+				}
+			}
+		} else {
+			Names.add Arg
+		}
+	}
+	if Names.length < 2 {
+		return usage "it needs something to copy, and where to"
+	}
+	str Dest = Names.take_last
+	bool ToFolder = directories.exists Dest
+	if Names.length > 1 && !ToFolder {
+		stderr println "cp: target '" + Dest + "' is not a directory"
+		return 1
+	}
+	int Status = 0
+	for From in Names {
+		str To = Dest.copy
+		if ToFolder {
+			To = joined Dest, base_name(From)     // (into it, by its own name)
+		}
+		if !copy_one(From, To) {
+			Status = 1
+		}
+	}
+	return Status
+}
+
+// Try this:
+//  - `mkdir backup`, then the same again: notes and the poem copied into
+//    it, each said as it's copied.
+//  - `cabby 156-cp.cby notes elsewhere`: no -r, so the folder's left out.
+//  - `cabby 156-cp.cby -r notes notes/deeper`: a folder into itself.
+//  - Add -i: ask before copying over a file that's there (read_line).
+
+// ---------------------------------------------------------------- output
+//> 'notes' -> 'notes-copy'
+//> 'notes/ideas.md' -> 'notes-copy/ideas.md'
+//> 'notes/todo.txt' -> 'notes-copy/todo.txt'

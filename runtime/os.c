@@ -1879,10 +1879,12 @@ void cby_dir_make(int64_t id, const char *name)
 void cby_dir_remove(int64_t id, const char *name)
 {
 	int fd = held_dir(id)->fd;
-	int kind = cby_dir_kind(id, name);
-	if (kind == 0)
+	struct stat st;
+	/* (a link is removed itself, whatever it points to, or if it points
+	 * to nothing) */
+	if (fstatat(fd, entry(name, "remove"), &st, AT_SYMLINK_NOFOLLOW) != 0)
 		rt_panic(NULL, 0, 0, "can't remove '%s': it isn't there", name);
-	if (unlinkat(fd, name, kind == 2 ? AT_REMOVEDIR : 0) != 0)
+	if (unlinkat(fd, name, S_ISDIR(st.st_mode) ? AT_REMOVEDIR : 0) != 0)
 		rt_panic(NULL, 0, 0, "can't remove '%s': %s", name,
 			 errno == ENOTEMPTY || errno == EEXIST ? "it isn't empty (remove what's in it first)" : strerror(errno));
 }

@@ -1,0 +1,165 @@
+// Tutorial 157: mv — moving, and renaming
+//
+// Run it:      cabby 157-mv.cby -v poem.txt notes   (in tools/)
+// Or compile:  cabby -c 157-mv.cby -o mv && ./mv old.txt new.txt
+//
+// mv gives a file or a folder a new name, or a new place: `mv a.txt
+// b.txt` renames it, and `mv poem.txt shopping.txt notes` moves both into
+// notes (the last name, a folder, is where they go). Unlike cp, a folder
+// needs no -r: it's moved whole, as it is.
+//
+//   -n   never over something that's already there
+//   -v   say what's moved, as it's moved
+//
+// Moving within a disk is only a new name for the same file, however big
+// it is: nothing is copied. (files.rename copies and deletes when it has
+// to go to another disk.) What mv has to be careful of is where things
+// go: not a folder into itself, and not a file over a folder.
+
+use files
+use directories
+
+// files: tools
+// args: -v poem.txt shopping.txt notes
+
+bool NoClobber                  // -n
+bool Verbose                    // -v
+
+int usage const str &Why {
+	stderr println "mv: " + Why
+	stderr println "usage: mv [-nv] SOURCE DEST   or   mv [-nv] SOURCE... FOLDER"
+	return 1
+}
+
+str joined const str &Path, const str &Name {
+	if Path.ends_with "/" {
+		return Path + Name
+	}
+	return Path + "/" + Name
+}
+
+// "notes/todo.txt": "todo.txt"; and the folder it's in, "notes"
+str base_name const str &Path {
+	str Trimmed = trimmed Path
+	long At = Trimmed.length - 1
+	while At >= 0 && Trimmed[At] != '/' {
+		At--
+	}
+	return Trimmed[At + 1 to Trimmed.length - 1]
+}
+
+str folder_of const str &Path {
+	str Trimmed = trimmed Path
+	str Folder = Trimmed[0 to Trimmed.length - base_name(Trimmed).length - 1]
+	while Folder.length > 1 && Folder.ends_with("/") {
+		Folder = Folder[0 to Folder.length - 2]
+	}
+	if Folder == "" {
+		return "."
+	}
+	return Folder
+}
+
+// a path without the "/"s on its end ("notes/" is "notes")
+str trimmed const str &Path {
+	str Out = Path.copy
+	while Out.length > 1 && Out.ends_with("/") {
+		Out = Out[0 to Out.length - 2]
+	}
+	return Out
+}
+
+// whether the folder Inner is Outer, or inside it (by their full paths)
+bool inside const str &Inner, const str &Outer {
+	str A = directories.open(Inner).path
+	str B = directories.open(Outer).path
+	return A == B || A.starts_with(B + "/")
+}
+
+// one thing moved to To: true if it was (or -n left it, as it should)
+bool move_one const str &From, const str &To {
+	bool IsFolder = directories.exists From
+	if !IsFolder && !files.exists(From) {
+		stderr println "mv: cannot stat '" + From + "': No such file or directory"
+		return false
+	} else if !directories.exists(folder_of(To)) {
+		stderr println "mv: cannot move '" + From + "' to '" + To + "': No such file or directory"
+		return false
+	} else if IsFolder && inside(folder_of(To), From) {
+		stderr println "mv: cannot move '" + From + "' to a subdirectory of itself, '" + To + "'"
+		return false
+	} else if files.exists(To) || directories.exists(To) {
+		if NoClobber {
+			return true
+		} else if directories.exists(To) && !IsFolder {
+			stderr println "mv: cannot overwrite directory '" + To + "' with non-directory"
+			return false
+		} else if IsFolder && files.exists(To) {
+			stderr println "mv: cannot overwrite non-directory '" + To + "' with directory '" + From + "'"
+			return false
+		}
+	}
+	if IsFolder {
+		directories.rename From, To
+	} else {
+		files.rename From, To
+	}
+	if Verbose {
+		println "renamed '" + From + "' -> '" + To + "'"
+	}
+	return true
+}
+
+int main int Argc, str Argv[] {
+	list str Names
+	bool Options = true
+	for I in 1 to Argc - 1 {
+		str Arg = Argv[I].copy
+		if Options && Arg == "--" {
+			Options = false
+		} else if Options && Arg.length > 1 && Arg[0] == '-' {
+			for J in 1 to Arg.length - 1 {
+				char Letter = Arg[J]
+				if Letter == 'n' {
+					NoClobber = true
+				} else if Letter == 'v' {
+					Verbose = true
+				} else {
+					return usage "there's no option -" + Letter
+				}
+			}
+		} else {
+			Names.add Arg
+		}
+	}
+	if Names.length < 2 {
+		return usage "it needs something to move, and where to"
+	}
+	str Dest = Names.take_last
+	bool ToFolder = directories.exists Dest
+	if Names.length > 1 && !ToFolder {
+		stderr println "mv: target '" + Dest + "' is not a directory"
+		return 1
+	}
+	int Status = 0
+	for From in Names {
+		str To = Dest.copy
+		if ToFolder {
+			To = joined Dest, base_name(From)
+		}
+		if !move_one(From, To) {
+			Status = 1
+		}
+	}
+	return Status
+}
+
+// Try this:
+//  - `cabby 157-mv.cby -v notes/poem.txt .`: back again.
+//  - `cabby 157-mv.cby notes notes/inside`: a folder into itself.
+//  - `cabby 157-mv.cby poem.txt notes`, then `cabby 157-mv.cby -n
+//    numbers.txt notes/poem.txt`: -n leaves the poem as it is.
+
+// ---------------------------------------------------------------- output
+//> renamed 'poem.txt' -> 'notes/poem.txt'
+//> renamed 'shopping.txt' -> 'notes/shopping.txt'

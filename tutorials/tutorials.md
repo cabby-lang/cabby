@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.63.0 (2026-11-29).*
+*For Cabby 1.64.0 (2026-11-29).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -264,6 +264,9 @@ int main {
 153. [grep](#chapter-153-grep): options kept in an object; a pattern from outside, checked first (`patterns.problem`); three exit statuses
 154. [ls](#chapter-154-ls): what a directory knows of each thing in it (mode, links, owner, size, when); sorted as they come; columns, to a terminal
 155. [find](#chapter-155-find): recursion, through folders in folders; a shell's names as a pattern; tests kept together
+156. [cp](#chapter-156-cp): the first tool that changes things, and what it checks first; paths taken apart
+157. [mv](#chapter-157-mv): a new name, or a new place, for the same file
+158. [rm](#chapter-158-rm): a folder removed from the inside out; links not followed; what's never removed
 
 **[Appendices](#appendices)**
 
@@ -20200,7 +20203,139 @@ whether `-maxdepth` was given at all is a field of its own, `Limited`:
 names in, which is no order at all; this one sorts them. What's found is
 the same.)
 
-[← Chapter 154](#chapter-154-ls) · [Contents](#contents) · [Appendices →](#appendices)
+[← Chapter 154](#chapter-154-ls) · [Contents](#contents) · [Chapter 156 →](#chapter-156-cp)
+
+---
+
+### Chapter 156: cp
+
+*Program: `156-cp.cby`, copies of files and folders. Libraries: `use files`, `use directories`.*
+
+`cp poem.txt copy.txt` makes a copy. Given more than one thing, the last
+must be a folder, and they're copied into it, by their own names:
+
+```text
+$ cabby ../156-cp.cby -rv notes notes-copy
+'notes' -> 'notes-copy'
+'notes/ideas.md' -> 'notes-copy/ideas.md'
+'notes/todo.txt' -> 'notes-copy/todo.txt'
+```
+
+`-r` copies folders, and everything in them; without it, a folder is
+left out, and said so. `-n` never copies over a file that's already
+there, and `-v` says each copy as it's made.
+
+#### The first tool that changes things
+
+The tools before this one only looked. A mistake in `ls` writes the
+wrong thing; a mistake in `cp` can lose a file. So `cp` checks before it
+does anything that can't be undone:
+
+* **Not a file onto itself.** Copying a file over itself would empty it
+  first, then copy nothing. `poem.txt` and `./backup/../poem.txt` can be
+  the same file, so they're compared by their full paths (`full_path`:
+  the folder each is in, opened, gives its full `path`).
+* **Not a folder into itself.** `cp -r notes notes/deeper` would copy
+  `notes` into `notes/deeper`, then copy `deeper` into itself, and on for
+  ever. So before anything's made, `cp` asks whether the folder the copy
+  would go in is inside what's being copied (`inside`).
+* **Not where there's nowhere to go.** A copy into a folder that isn't
+  there is said, not a panic.
+
+Each copy that can't be made is said on stderr, in GNU's words; the rest
+are still made, and the exit status is 1.
+
+#### Paths, taken apart
+
+Most of the work is with paths: `joined` puts a folder and a name
+together, `base_name` takes the last name off a path (`notes/todo.txt` is
+`todo.txt`), and `folder_of` the rest (`notes`; and `.` for a name on its
+own). A path ending in `/` (`notes/`) means the same as without it, so
+both take the `/`s off the end first.
+
+#### Try this
+
+* `mkdir backup`, then `cabby ../156-cp.cby -v poem.txt shopping.txt
+  backup`.
+* `cabby ../156-cp.cby -r notes notes/deeper`: told, and nothing made.
+* Add `-i`: ask before copying over a file (`read_line`).
+
+[← Chapter 155](#chapter-155-find) · [Contents](#contents) · [Chapter 157 →](#chapter-157-mv)
+
+---
+
+### Chapter 157: mv
+
+*Program: `157-mv.cby`, moving and renaming. Libraries: `use files`, `use directories`.*
+
+`mv` gives something a new name, or a new place, or both: `mv a.txt
+b.txt` renames it; `mv poem.txt shopping.txt notes` moves both into
+`notes`. A folder is moved whole, without `-r`. `-n` never moves over
+something that's there, and `-v` says each move.
+
+On one disk, moving is only a new name for the same file, however big
+(`files.rename` and `directories.rename`): nothing's copied, so it's
+quick, and it can't be half done. What `mv` has to be careful of is the
+same as `cp`: not a folder into itself, not a file over a folder, or a
+folder over a file, and not into a folder that isn't there.
+
+#### Try this
+
+* `cabby ../157-mv.cby -v notes/poem.txt .`: back again.
+* `cabby ../157-mv.cby notes notes/inside`: a folder into itself, told.
+
+[← Chapter 156](#chapter-156-cp) · [Contents](#contents) · [Chapter 158 →](#chapter-158-rm)
+
+---
+
+### Chapter 158: rm
+
+*Program: `158-rm.cby`, removing, carefully. Libraries: `use files`, `use directories`.*
+
+`rm` removes files. They don't go to a bin, and there's no undo.
+
+```text
+$ cabby ../158-rm.cby -rv notes poem.txt
+removed 'notes/ideas.md'
+removed 'notes/todo.txt'
+removed directory 'notes'
+removed 'poem.txt'
+```
+
+| Option | |
+|---|---|
+| `-r` | folders too, and everything in them |
+| `-d` | empty folders, without `-r` |
+| `-f` | nothing said, and no error, for what isn't there |
+| `-v` | each one said as it's removed |
+
+#### A folder, from the inside out
+
+A folder can only be removed once it's empty. So `remove_folder` removes
+what's in it first: each file, and each folder in it the same way, a
+level down (recursion, as `find` goes down). Only once those are gone is
+the folder itself removed. The order it says them in is that order: the
+insides, then `removed directory`.
+
+#### What isn't followed, and what isn't removed
+
+A link is removed as itself (`D.remove`, which looks at the name, not at
+what it points to), and never gone into: a link to a folder somewhere
+else, followed, would have `rm -r` empty that folder, which nobody asked
+for. A link that points to nothing is still a link, and still removed.
+
+And `rm` won't remove `.` or `..` (the folder it's in, or the one above
+it) or `/`, the whole computer, whatever it's asked; as GNU's `rm`
+refuses them.
+
+#### Try this
+
+* `cabby ../158-rm.cby notes`: a folder, without `-r`.
+* `cabby ../158-rm.cby nope.txt`, then the same with `-f`.
+* Make a bin: move what's removed into a folder of its own instead
+  (`files.rename`), so it can be had back.
+
+[← Chapter 157](#chapter-157-mv) · [Contents](#contents) · [Appendices →](#appendices)
 
 ---
 
@@ -20261,7 +20396,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.63.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.64.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
