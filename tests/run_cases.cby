@@ -6180,3 +6180,71 @@ int main {
 	pair<int, bool> P = {1, true}
 	println P.First, P.Second
 }
+
+### enums_carrying_data
+//> 3.14 a circle 1.0
+//> 6.00 something else
+//> 0.00 something else
+//> 20.0
+//> 12.56636
+//> failed: 404 not found
+//> not found
+enum shape {
+	circle double Radius
+	box double Width, double Height
+	point
+}
+
+double area const shape &S {
+	switch S {
+		case circle C:
+			return 3.14159 * C.Radius * C.Radius
+		case box B:
+			return B.Width * B.Height
+		case point:
+			return 0
+	}
+}
+
+str describe const shape &S {
+	switch S {
+		case circle C:
+			return "a circle " + C.Radius.text
+		default:
+			return "something else"
+	}
+}
+
+enum reply {
+	ok str Body
+	failed int Code, str Why
+}
+
+int main {
+	list shape Shapes
+	Shapes.add shape.circle{1}
+	Shapes.add shape.box{2, 3}
+	Shapes.add shape.point
+	for S in Shapes {
+		println area(S).text(2), describe(S)
+	}
+	shape One = shape.box{.Width = 4, .Height = 5}
+	println area(One)
+	One = shape.circle{2}
+	println area(One)
+	reply R = reply.failed{404, "not found"}
+	switch R {
+		case ok O:
+			println "ok:", O.Body
+		case failed F:
+			println "failed:", F.Code, F.Why
+	}
+	reply Copy = R.copy
+	R = reply.ok{"hello"}
+	switch Copy {
+		case ok O:
+			println O.Body
+		case failed F:
+			println F.Why
+	}
+}

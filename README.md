@@ -17,7 +17,7 @@ cabby --check     prog.cby              type- and ownership-check only
 cabby --style     prog.cby              list names and calls that don't follow STYLE.md
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
-cabby --version                         which Cabby this is: "Cabby 1.70.0 (2026-12-04)"
+cabby --version                         which Cabby this is: "Cabby 1.71.0 (2026-12-04)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -556,6 +556,35 @@ enum color {
   reinterprets the bytes. It can never cause a memory error.
 * An **enum** defines named `int` constants. A value of type `color` is an
   `int` and converts freely.
+* An enum whose **cases carry data** is a value that's one of its cases,
+  with that case's data. A case's data is written after its name, as a
+  function's parameters are; a value is made as `shape.circle{2}` (or
+  `shape.point`, for a case carrying nothing); and a `switch` takes it
+  apart, `case circle C:` naming the case's data (a const borrow) for its
+  section. A switch on one handles every case, or has a `default`: it's an
+  error before the program runs otherwise.
+
+  ```
+  enum shape {
+  	circle double Radius
+  	box double Width, double Height
+  	point
+  }
+  shape S = shape.box{2, 3}
+  switch S {
+  	case circle C:
+  		println C.Radius
+  	case box B:
+  		println B.Width * B.Height
+  	case point:
+  		println "a point"
+  }
+  ```
+
+  It's kept as a struct of which case it is and each case's data, so it's
+  moved and copied (`.copy`) as a struct is. It isn't a number: it can't be
+  printed or compared, only switched on. A switch on one takes it from a
+  variable or a field (not a call's result).
 
 **Defaults.** A field can say what it starts at: `int Legs = 4`,
 `str Name = "untitled"`, `point Where = {1, 2}`. The default is a constant,
@@ -1321,7 +1350,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.70.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.71.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1808,6 +1837,8 @@ was built for (`PREFIX`), then `/usr/local/lib/cabby` and `/usr/lib/cabby`.
   library.
 * In a browser: sound, 3D (`use world`), and gui's file choosers.
 * `long double`, and backward `goto`.
+* An enum carrying data made for types (`enum option<T>`), or printed, or
+  compared with `==`.
 * Generics: methods with types of their own, unions made for types, and a
   generic function making a generic object for its types that nothing
   else uses.
