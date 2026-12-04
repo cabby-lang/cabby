@@ -756,6 +756,7 @@ void compute_object_layout(Checker *C, ObjectInfo *o)
 			fi->slot = o->field_count;
 			fi->loc = fd->loc;
 			fi->is_inner = fd->is_inner;
+			fi->def = fd->init;
 			o->field_count++;
 		}
 	}
@@ -1056,6 +1057,40 @@ static void check_objects(Checker *C)
 	}
 }
 
+/* ====================================================== field defaults */
+
+/* `int Legs = 4`: each field's default is a constant of the field's type
+ * (checked once here, on a copy; each value made gets a copy of its own) */
+static void check_field_defaults(Checker *C)
+{
+	for (int i = 0; i < C->S->nobjects; i++) {
+		ObjectInfo *o = C->S->objects[i];
+		for (int j = 0; j < o->decl->fields.len; j++) {
+			VarDecl *fd = o->decl->fields.items[j];
+			if (!fd->init)
+				continue;
+			C->cur_file = fd->loc.file;
+			Type *ft = fd->type->resolved;
+			if (o->kind == OBJ_UNION) {
+				sema_error(fd->init->loc, "a union's fields can't have defaults: it holds one at a time");
+				continue;
+			}
+			if (!ft || type_is_error(ft))
+				continue;
+			Expr *copy = ast_clone_expr(C->A, fd->init);
+			Type *t = check_expr(C, &copy, CTX_VALUE, ft);
+			if (type_is_error(t))
+				continue;
+			char what[160];
+			snprintf(what, sizeof what, "the default of field '%s'", fd->name);
+			coerce(C, &copy, ft, what);
+			if (!is_constant_expr(C, copy))
+				sema_error(fd->init->loc, "a field's default must be a constant (literals, enum constants and "
+					   "other constants, combined with operators), as a global's is");
+		}
+	}
+}
+
 /* ====================================================== globals */
 
 static void collect_globals(Checker *C)
@@ -1080,6 +1115,8 @@ static void collect_globals(Checker *C)
 			s->index = C->S->globals.len;
 			v->sym = s;
 
+			if (!v->init && t && !type_is_error(t) && (t->kind != TY_ARRAY || t->len != UINT64_MAX))
+				v->init = sema_made_with_defaults(C, t, v->loc);   /* (its fields' defaults) */
 			if (v->init) {
 				Type *it = check_expr(C, &v->init, CTX_VALUE, t && t->kind == TY_ARRAY && t->len == UINT64_MAX ? NULL : t);
 				if (!t)
@@ -1171,6 +1208,7 @@ bool sema_check(Arena *arena, Program *prog, Sema *out)
 		return false;   /* bodies need a sound object model */
 	collect_functions(&C);
 	collect_globals(&C);
+	check_field_defaults(&C);
 	check_main(&C);
 	if (diag_error_count() != errors_before)
 		return false;

@@ -5834,3 +5834,202 @@ int main {
 //> the first, as it was: 200 100 255
 //> text: 52 16 40
 //> bigger text: 32
+
+### conditional_operator
+//> 10 1.0 10 0.5
+//> 1 one
+//> 2 two
+//> 3 many
+//> Ada
+//> Ada
+//> Ada
+//> cat a bird
+//> 2
+//> false long
+//> cat
+object animal {
+	str Name
+	int Legs
+}
+
+const int BIG = 1 ? 10 : 20
+const double HALF = 0 ? 1.0 : 0.5
+
+str called int N {
+	return N == 1 ? "one" : N == 2 ? "two" : "many"
+}
+
+str label const animal &A {
+	return A.Legs > 2 ? A.Name : "a " + A.Name
+}
+
+int main {
+	int X = 5
+	int Y = X > 3 ? X * 2 : X
+	double D = X > 3 ? 1 : 2.5
+	println Y, D, BIG, HALF
+	for N in 1 to 3 {
+		println N, called(N)
+	}
+	str Name = "Ada"
+	println X > 3 ? Name : "nobody"
+	println Name                        // (not moved: a str read is a copy)
+	str Kept = X > 3 ? Name : "nobody"
+	println Kept
+	animal Cat = {"cat", 4}
+	animal Bird = {"bird", 2}
+	println label(Cat), label(Bird)
+	list int L = {1, 2, 3}
+	int Total = 0
+	for V in L {
+		Total += V % 2 == 1 ? V : -V
+	}
+	println Total
+	bool B = X > 1 ? false : true
+	println B, (X > 1 ?
+		"long" :
+		"short")
+	animal Pet = X > 3 ? Cat : Bird
+	println Pet.Name
+}
+
+### field_defaults
+//> nobody 4 true [1, 2] 1.5 20.0 6
+//> cat 4
+//> dog 3 true
+//> nobody 4 2 0
+//> 1.5 10.0 6
+//> 1.5 1.5 0.0
+//> 1.5 7.0
+//> 1.5
+//> owl 4
+//> nobody
+const int MANY = 4
+
+struct point {
+	double X = 1.5
+	double Y
+}
+
+struct box {
+	point Low
+	point High = {10, 20}
+	int Sides = MANY + 2
+}
+
+object animal {
+	str Name = "nobody"
+	int Legs = MANY
+	bool Wild = true
+	list int Ages = {1, 2}
+	box Home
+}
+
+object bird : animal {
+	int Wings = 2
+	str Song
+}
+
+box Global
+point Row[3]
+
+int main {
+	animal A
+	println A.Name, A.Legs, A.Wild, A.Ages, A.Home.Low.X, A.Home.High.Y, A.Home.Sides
+	animal B = {.Name = "cat"}
+	println B.Name, B.Legs
+	animal C = {"dog", 3}
+	println C.Name, C.Legs, C.Wild
+	bird D
+	println D.Name, D.Legs, D.Wings, D.Song.length
+	println Global.Low.X, Global.High.X, Global.Sides
+	println Row[0].X, Row[2].X, Row[2].Y
+	point P = {.Y = 7}
+	println P.X, P.Y
+	point Ps[2]
+	println Ps[1].X
+	list animal Zoo
+	Zoo.add animal{.Name = "owl"}
+	println Zoo[0].Name, Zoo[0].Legs
+	A.Name = "changed"
+	animal E
+	println E.Name
+}
+
+### automatic_copy
+//> north a.png 4.0 first [7] [sunny] {Ada: 2}
+//> north b.png 4.0 second [7, 8] [sunny, cloudy] {Ada: 2, Bo: 1}
+//> first [7]
+//> a.png changed b.png cover 2
+//> b.png again
+//> grandkid changed
+//> 1.0 2.0
+struct point {
+	double X
+	double Y
+}
+
+struct named {
+	str Name
+	point At
+	list int Tags
+}
+
+object photo {
+	str View = "north"
+	str Picture
+	double Width = 4
+	named Label
+	list str Notes
+	lookup str int Seen
+}
+
+object album {
+	str Title
+	list photo Photos
+	photo Cover
+}
+
+object leaf {
+	str Name
+	list leaf Under
+}
+
+int main {
+	photo A = {.Picture = "a.png"}
+	A.Label.Name = "first"
+	A.Label.Tags.add 7
+	A.Notes.add "sunny"
+	A.Seen["Ada"] = 2
+	photo B = A.copy
+	B.Picture = "b.png"
+	B.Label.Name = "second"
+	B.Label.Tags.add 8
+	B.Notes.add "cloudy"
+	B.Seen["Bo"] = 1
+	println A.View, A.Picture, A.Width, A.Label.Name, A.Label.Tags, A.Notes, A.Seen
+	println B.View, B.Picture, B.Width, B.Label.Name, B.Label.Tags, B.Notes, B.Seen
+	named N = A.Label.copy
+	println N.Name, N.Tags
+	album L = {.Title = "trip"}
+	L.Photos.add A.copy
+	L.Photos.add B.copy
+	L.Cover = B.copy
+	album M = L.copy
+	M.Photos[0].Picture = "changed"
+	M.Cover.Picture = "cover"
+	println L.Photos[0].Picture, M.Photos[0].Picture, L.Cover.Picture, M.Cover.Picture, M.Photos.length
+	list photo Ps = L.Photos.copy
+	Ps[1].Picture = "again"
+	println L.Photos[1].Picture, Ps[1].Picture
+	leaf T = {.Name = "root"}
+	T.Under.add leaf{.Name = "kid"}
+	T.Under[0].Under.add leaf{.Name = "grandkid"}
+	leaf U = T.copy
+	U.Under[0].Under[0].Name = "changed"
+	println T.Under[0].Under[0].Name, U.Under[0].Under[0].Name
+	point P = {1, 2}
+	point Q = P.copy
+	println Q.X, Q.Y
+}
+

@@ -134,6 +134,7 @@
 	O(ELLIPSIS,   "...")                 \
 	O(COMMA,      ",")                   \
 	O(COLON,      ":")                   \
+	O(QUESTION,   "?")                   \
 	O(SEMI,       ";")                   \
 	O(LPAREN,     "(")                   \
 	O(RPAREN,     ")")                   \

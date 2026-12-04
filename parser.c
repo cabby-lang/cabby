@@ -886,10 +886,6 @@ static VarDecl *parse_declarator(Parser *P, const DeclSpec *ds, DeclCtx ctx)
 
 	if (check(P, TOK_EQ)) {
 		Token eq = P->cur;
-		if (ctx == DCTX_FIELD) {
-			error_at(P, eq, "fields can't have initializers; every field starts at zero");
-			return NULL;
-		}
 		if (ctx == DCTX_PARAM) {
 			error_at(P, eq, "parameters can't have default values");
 			return NULL;
@@ -1621,7 +1617,32 @@ static Expr *parse_binary(Parser *P, int min_prec, Expr *lhs)
 	}
 }
 
-static Expr *parse_expr(Parser *P) { return parse_binary(P, PREC_LOG_OR, NULL); }
+/* `C ? A : B`, after C (the lowest of C's operators but assignment, and
+ * grouped from the right: `A ? B : C ? D : E` is `A ? B : (C ? D : E)`) */
+static Expr *parse_conditional(Parser *P, Expr *cond)
+{
+	if (P->panic || !check(P, TOK_QUESTION))
+		return cond;
+	Token q = P->cur;
+	advance(P);
+	while (match(P, TOK_NEWLINE))   /* a line may end with ? or : */
+		;
+	Expr *e = ast_expr(P->arena, EXPR_COND, loc_of(P, q));
+	e->as.cond.cond = cond;
+	bool saved = P->no_init;
+	P->no_init = false;
+	e->as.cond.then = parse_binary(P, PREC_LOG_OR, NULL);
+	e->as.cond.then = parse_conditional(P, e->as.cond.then);
+	P->no_init = saved;
+	if (!P->panic && !expect(P, TOK_COLON, "':' after the value ?: gives when it's true"))
+		return e;
+	while (match(P, TOK_NEWLINE))
+		;
+	e->as.cond.else_ = parse_conditional(P, parse_binary(P, PREC_LOG_OR, NULL));
+	return e;
+}
+
+static Expr *parse_expr(Parser *P) { return parse_conditional(P, parse_binary(P, PREC_LOG_OR, NULL)); }
 
 /* what `not` applies to: everything tighter than `and` and `or` */
 static Expr *parse_not_operand(Parser *P) { return parse_binary(P, PREC_LOG_AND + 1, NULL); }
@@ -1862,7 +1883,7 @@ static Expr *parse_simple(Parser *P, bool allow_bare)
 			return call;
 		}
 	}
-	return parse_binary(P, PREC_LOG_OR, e);
+	return parse_conditional(P, parse_binary(P, PREC_LOG_OR, e));
 }
 
 static bool starts_decl(Parser *P)

@@ -200,7 +200,6 @@ err pointer_decl    'int f {\n\tint *p\n}\n'                'Cabby has no pointe
 err address_of      'int f {\n\tx = &y\n}\n'                "there is no address-of '&'" 1
 err deref           'int f {\n\tx = *p\n}\n'                "there is no '*' dereference" 1
 err inc_in_expr     'int f {\n\tx = i++\n}\n'               "'++' can only be used as a statement" 1
-err field_init      'object o {\n\tint x = 1\n}\n'          "fields can't have initializers" 1
 err struct_method   'struct s {\n\tint f {\n\t}\n}\n'       'a struct has no methods' 1
 err const_method_pos 'object o {\n\tconst int f {\n\t}\n}\n' "put 'const' after its parameters" 1
 err struct_inherits 'struct s : t {\n}\n'                   'only objects can inherit' 1

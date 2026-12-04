@@ -174,6 +174,7 @@ changing for.
 | 1.66.0 | 29 November | File dialogs in the world library: where to save, and a file to open, the desktop's own, answered a frame at a time |
 | 1.67.0 | 29 November | See-through shapes in the world library: a color with a fourth pair (`#33669980`), blended over what's behind it; and what's typed (`on_text`, `typed`) |
 | 1.68.0 | 30 November | Big meshes, quick: `set_mesh` gives C a mesh's points and triangles all at once, and the world library's meshes grow by half again, not a point at a time |
+| 1.69.0 | 4 December | Three for the language: `?:` (`Ready ? "go" : "wait"`), defaults for fields (`int Legs = 4`), and `.copy` made by Cabby for structs and objects, a field at a time |
 
 ---
 
@@ -2683,6 +2684,36 @@ items, with `addresses.of_items`). And the world library's own meshes
 grew one point at a time, made again each time (`realloc`, the memory
 left between them too broken up to use again): now they grow by half
 again. The same mesh: under 300 megabytes, and quick.
+
+*Version 1.69.0, three for the language,* each from writing Kiln, where
+the language was in the way:
+
+- **`?:`**, C's: `C ? A : B` is `A` if `C` is true, else `B`, only the one
+  chosen worked out; the loosest operator but assignment, grouped from
+  the right (`N == 1 ? "one" : N == 2 ? "two" : "many"`). Both sides give
+  one kind of value, two numbers made the same as `+` makes them. The side
+  chosen is moved or copied as `=` would, but a `str` somewhere (a field,
+  or a variable when the `?:` is only read) is copied, so `println Ready ?
+  Name : "nobody"` doesn't move `Name`. Constant ones fold (`const int N =
+  BIG ? 10 : 20`); the interpreter's bytecode works numbers' out itself,
+  and compiled, LLVM's phi (or each side put where the value goes). It was
+  "not in Cabby yet" since the start; five-line ifs choosing a string were
+  all over Kiln.
+- **Defaults for fields**: `int Legs = 4`, `str Name = "untitled"`,
+  `point Where = {1, 2}`: a constant, as a global's value is. A value made
+  without that field given (`animal A`, `animal{.Name = "cat"}`, `{}`, an
+  array of them, a global) gets it; a struct or object inside, its own.
+  Sema fills them in where the value's made (an initializer's missing
+  fields), so neither back end changed. Kiln had to name a field
+  `PosesChanged` for `false` to be its start.
+- **`.copy`, made by Cabby**: a struct or object with no `copy` method of
+  its own is copied a field at a time (a `str` copied, a list's or a
+  lookup's elements, an object inside the same way: a new object), when
+  every field can be: not one with a destructor (it says how), one others
+  are made from (a value of it may be one of those), or a field that's a
+  file or a handler; the error says which. Lists and lookups of such
+  objects can be copied now too. Kiln wrote a `copy` for every object,
+  each naming every field (one forgotten is a field lost on undo).
 
 ## Along the way (dates not recorded)
 

@@ -123,6 +123,7 @@ typedef struct FieldInfo {
 	uint64_t offset;     /* byte offset (structs and unions; used by sizeof and unions) */
 	SrcLoc loc;
 	bool is_inner;       /* only its object's own methods may use it */
+	Expr *def;           /* its default (`int Legs = 4`), as written, or NULL: zero */
 } FieldInfo;
 
 struct ObjectInfo {
@@ -235,6 +236,7 @@ typedef enum {
 	BUILTIN_LIST_CONTAINS, /* L.contains x (L, x)   -> bool */
 	BUILTIN_LIST_FIND,   /* L.find x       (L, x)   -> long, or -1 */
 	BUILTIN_LIST_COPY,   /* L.copy         (L)      -> a deep copy */
+	BUILTIN_OBJ_COPY,    /* X.copy         (X)      -> a copy of a struct or object, field by field (made by Cabby) */
 	BUILTIN_LIST_SLICE,  /* L[a to b]      (L, a, b, flags) -> a new list of copies */
 	BUILTIN_LIST_JOIN,   /* L.join sep     (L, sep) -> str, for a list str */
 	BUILTIN_LIST_SORT,   /* L.sort         (L)      smallest first; strings in dictionary order */
@@ -343,6 +345,7 @@ bool  type_is_arith(const Type *t);     /* bool, integers, floats */
 bool  type_is_plain(const Type *t);     /* no str, objects or borrows inside */
 bool  type_is_copy(const Type *t);
 bool  type_needs_drop(const Type *t);
+bool  type_auto_copyable(const Type *t, char *why, size_t n);   /* X.copy, made by Cabby (why: what stops it) */
 bool  type_contains_ref(const Type *t);
 Type *type_deref(Type *t);              /* strip one reference, if any */
 bool  object_is_subclass(const ObjectInfo *derived, const ObjectInfo *base);

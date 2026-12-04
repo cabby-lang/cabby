@@ -73,6 +73,7 @@ typedef struct CG {
 	VEC(Type *) lists;            /* element types of the lists used: helpers ldrop.N, lcopy.N, lfind.N */
 	VEC(Type *) lookups;          /* the lookup types used: helpers kdrop.N, kclear.N, kcopy.N ... */
 	VEC(Type *) fdrops;           /* the types a frame may drop: helpers fdrop.N */
+	VEC(Type *) copies;           /* the structs and objects .copy copies: helpers ocopy.N */
 	VEC(Expr *) sorts;            /* L.sort_by / sort_with calls: helpers sbefore.N */
 
 	/* `... else`: what a function has that a caught panic must drop (each
@@ -365,6 +366,7 @@ static void set_flag(CG *G, const char *flag, int v)
 
 static void emit_drop(CG *G, Type *t, Op ptr);
 static void emit_zero(CG *G, Type *t, Op ptr, bool already_zero);
+static void copy_value(CG *G, Type *el, Op d, Op p);
 
 /* The helpers' number for lists of `elem` (registered on first use). */
 static int list_id(CG *G, Type *elem)
@@ -374,6 +376,16 @@ static int list_id(CG *G, Type *elem)
 			return i;
 	vec_push(&G->A, G->lists, elem);
 	return G->lists.len - 1;
+}
+
+/* The helpers' number for a struct or object .copy copies (registered on first use). */
+static int copy_id(CG *G, Type *t)
+{
+	for (int i = 0; i < G->copies.len; i++)
+		if (type_eq(G->copies.items[i], t))
+			return i;
+	vec_push(&G->A, G->copies, t);
+	return G->copies.len - 1;
 }
 
 /* The helpers' number for a lookup type (registered on first use). */
@@ -1233,6 +1245,34 @@ static Op gen_compare(CG *G, Expr *e)
 	return r;
 }
 
+/* C ? A : B, a value (a number, a bool, an object's handle): one side's,
+ * by a phi where they meet; or (dst given) either side put there */
+static Op gen_conditional(CG *G, Expr *e, Op *dst)
+{
+	Op c = gen_val(G, e->as.cond.cond);
+	Op yes = lbl(G, "cond.yes"), no = lbl(G, "cond.no"), done = lbl(G, "cond.done");
+	emit_term(G, "br i1 %s, label %%%s, label %%%s", c.s, yes.s, no.s);
+	Op v[2], from[2];
+	for (int i = 0; i < 2; i++) {
+		place_label(G, i ? no : yes);
+		Expr *side = i ? e->as.cond.else_ : e->as.cond.then;
+		if (dst)
+			gen_into(G, side, *dst);
+		else
+			v[i] = gen_val(G, side);
+		from[i] = lbl(G, i ? "cond.no.end" : "cond.yes.end");
+		br(G, from[i]);
+		place_label(G, from[i]);
+		br(G, done);
+	}
+	place_label(G, done);
+	if (dst)
+		return *dst;
+	Op r = tmp(G);
+	emit(G, "%s = phi %s [ %s, %%%s ], [ %s, %%%s ]", r.s, vty(G, e->ty), v[0].s, from[0].s, v[1].s, from[1].s);
+	return r;
+}
+
 static Op gen_logical(CG *G, Expr *e)
 {
 	bool is_and = e->as.binary.op == BIN_LOG_AND;
@@ -1736,6 +1776,21 @@ static Op gen_str_builtin(CG *G, Expr *e, Op *sret)
 		if (sret)
 			store(G, e->ty, r, *sret, false);
 		return r;
+	}
+	case BUILTIN_OBJ_COPY: {
+		Op src = gen_read(G, args->items[0]);
+		if (!is_agg(e->ty)) {
+			/* an object: its handle, a value (whoever takes it drops it) */
+			Op slot = sret ? *sret : entry_alloca(G, "ptr", "copy"), r = tmp(G);
+			copy_value(G, e->ty, slot, src);
+			emit(G, "%s = load ptr, ptr %s", r.s, slot.s);
+			return r;
+		}
+		Op dst = sret ? *sret : new_temp_slot(G, e->ty, true);
+		copy_value(G, e->ty, dst, src);
+		if (!sret)
+			temp_initialized(G, dst);
+		return dst;
 	}
 	case BUILTIN_LIST_COPY:
 	case BUILTIN_LIST_SLICE: {
@@ -2279,6 +2334,9 @@ static Op gen_val(CG *G, Expr *e)
 		gen_assign(G, e);
 		return op("undef");
 
+	case EXPR_COND:
+		return gen_conditional(G, e, NULL);
+
 	case EXPR_CALL:
 		return gen_call(G, e, NULL);
 
@@ -2491,6 +2549,9 @@ static void gen_into(CG *G, Expr *e, Op dst)
 	}
 	case EXPR_CALL:
 		gen_call(G, e, &dst);
+		return;
+	case EXPR_COND:
+		gen_conditional(G, e, &dst);
 		return;
 	case EXPR_CAST:
 		gen_into(G, e->as.cast.value, dst);
@@ -3556,6 +3617,10 @@ static CVal cval(CG *G, Expr *e)
 	}
 	case EXPR_CAST:
 		return cval_cast(cval(G, e->as.cast.value), e->as.cast.value->ty, t);
+	case EXPR_COND: {
+		CVal c = cval(G, e->as.cond.cond);
+		return cval(G, (c.is_float ? c.f != 0 : c.i != 0) ? e->as.cond.then : e->as.cond.else_);
+	}
 	case EXPR_UNARY: {
 		Expr *o = e->as.unary.operand;
 		if (e->as.unary.op == UN_NEG && o->kind == EXPR_INT) {
@@ -3927,8 +3992,41 @@ static void copy_value(CG *G, Type *el, Op d, Op p)
 		emit(G, "call void @\"lcopy.%d\"(ptr %s, ptr %s, i64 0, i64 -1)", list_id(G, el->inner), d.s, p.s);
 	else if (el->kind == TY_LOOKUP)
 		emit(G, "call void @\"kcopy.%d\"(ptr %s, ptr %s)", lookup_id(G, el), d.s, p.s);
+	else if (el->kind == TY_OBJECT && !type_is_copy(el))
+		emit(G, "call void @\"ocopy.%d\"(ptr %s, ptr %s)", copy_id(G, el), d.s, p.s);
 	else
 		memcpy_(G, d, p, size_of(el));
+}
+
+/* ocopy.N(dst, src): a copy of the struct at src, field by field, at dst;
+ * or, for an object, a new one (its handle put at dst), its fields copies
+ * of those of the one whose handle is at src */
+static void gen_copy_helper(CG *G, int id)
+{
+	Type *t = G->copies.items[id];
+	ObjectInfo *K = t->obj;
+	G->fn = NULL;
+	begin_function(G);
+	if (K->kind == OBJ_OBJECT) {
+		Op h = tmp(G), n = tmp(G);
+		emit(G, "%s = load ptr, ptr %%src", h.s);
+		gen_obj_alloc(G, n, K->id);
+		emit(G, "store ptr @\"ci.%d\", ptr %s", K->id, n.s);
+		for (int i = 0; i < K->field_count; i++) {
+			Op d = obj_field_static(G, K, n, i), s = obj_field_static(G, K, h, i);
+			copy_value(G, K->fields[i].type, d, s);
+		}
+		emit(G, "store ptr %s, ptr %%dst", n.s);
+	} else {
+		for (int i = 0; i < K->field_count; i++) {
+			Op d = tmp(G), s = tmp(G);
+			emit(G, "%s = getelementptr %%S.%d, ptr %%dst, i32 0, i32 %d", d.s, K->id, i);
+			emit(G, "%s = getelementptr %%S.%d, ptr %%src, i32 0, i32 %d", s.s, K->id, i);
+			copy_value(G, K->fields[i].type, d, s);
+		}
+	}
+	emit_term(G, "ret void");
+	end_function(G, astr(G, "define internal void @\"ocopy.%d\"(ptr %%dst, ptr %%src)", id));
 }
 
 static void copy_elem(CG *G, Type *el, Op p, Op i, void *arg)
@@ -3964,9 +4062,7 @@ static void find_elem(CG *G, Type *el, Op p, Op i, void *arg)
 
 static bool elem_copyable(const Type *t)
 {
-	if (type_is_copy(t) || t->kind == TY_STR)
-		return true;
-	return (t->kind == TY_LIST || t->kind == TY_LOOKUP) && elem_copyable(t->inner);
+	return type_auto_copyable(t, NULL, 0);
 }
 
 static bool elem_printable(const Type *t)
@@ -4284,11 +4380,13 @@ void codegen_emit(Sema *S, FILE *o)
 	for (int i = 0; i < G.sorts.len; i++)
 		gen_sort_helper(&G, i);
 	/* helpers can need more helpers (a list of lookups, say): until none are new */
-	for (int li = 0, ki = 0; li < G.lists.len || ki < G.lookups.len;) {
+	for (int li = 0, ki = 0, ci = 0; li < G.lists.len || ki < G.lookups.len || ci < G.copies.len;) {
 		while (li < G.lists.len)
 			gen_list_helper(&G, li++);
 		while (ki < G.lookups.len)
 			gen_lookup_helper(&G, ki++);
+		while (ci < G.copies.len)
+			gen_copy_helper(&G, ci++);
 	}
 
 	fclose(G.types);

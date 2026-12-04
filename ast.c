@@ -156,6 +156,11 @@ Expr *ast_clone_expr(Arena *a, const Expr *e)
 	case EXPR_CAST:
 		c->as.cast.value = ast_clone_expr(a, e->as.cast.value);
 		break;
+	case EXPR_COND:
+		c->as.cond.cond = ast_clone_expr(a, e->as.cond.cond);
+		c->as.cond.then = ast_clone_expr(a, e->as.cond.then);
+		c->as.cond.else_ = ast_clone_expr(a, e->as.cond.else_);
+		break;
 	case EXPR_INIT:
 		memset(&c->as.init.entries, 0, sizeof c->as.init.entries);
 		for (int i = 0; i < e->as.init.entries.len; i++) {

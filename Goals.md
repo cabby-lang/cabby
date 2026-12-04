@@ -187,6 +187,13 @@ newest Cabby and runs its tests).
 
 ## The language and its tools
 
+- [x] What writing Kiln asked of the language (1.69.0): `?:`, defaults
+  for fields (`int Legs = 4`), and `.copy` made by Cabby for structs and
+  objects, a field at a time.
+- [ ] Next for the language: generics (`T lesser<T> T A, T B`, `object
+  stack<T>`); enums that carry data, with `match`; and borrowing that
+  tells `Parts[I]` from `Parts[J]` as it runs.
+
 - [x] C files of your own, seen by Cabby without making a library first:
   `use local mylib` with `mylib.c` beside `mylib.hby`.
   - [x] *The interpreter compiles it to a `.so` (kept, and made again

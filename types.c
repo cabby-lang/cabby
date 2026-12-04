@@ -157,6 +157,89 @@ bool type_is_copy(const Type *t)
 	}
 }
 
+/* ---- .copy, made by Cabby: whether a value of t can be copied without its
+ * own copy method. Plain data is; a str; a list or lookup of what can be;
+ * and a struct or object whose fields all can be, unless it has a
+ * destructor (a copy would free what it holds twice over: it says how
+ * to copy itself), a copy method of its own (which .copy calls), or other
+ * objects made from it (a value of it may be one of those, with fields of
+ * its own). A handler, a file or a link can't be. `why` (if given) says
+ * what stops it. */
+static const ObjectInfo *copy_stack[64];
+static int copy_depth;
+
+static bool declares_copy(const ObjectInfo *o)
+{
+	for (int i = 0; i < o->mro_len; i++)
+		for (int j = 0; j < o->mro[i]->decl->methods.len; j++) {
+			FnDecl *m = o->mro[i]->decl->methods.items[j];
+			if (!m->is_destructor && !m->is_maker && strcmp(m->name, "copy") == 0)
+				return true;
+		}
+	return false;
+}
+
+bool type_auto_copyable(const Type *t, char *why, size_t n)
+{
+	switch (t->kind) {
+	case TY_STR:
+		return true;
+	case TY_HANDLER:
+		if (why)
+			snprintf(why, n, "a handler can't be copied");
+		return false;
+	case TY_LIST:
+	case TY_LOOKUP:
+		return type_auto_copyable(t->inner, why, n);
+	case TY_OBJECT: {
+		const ObjectInfo *o = t->obj;
+		if (type_is_copy(t))
+			return true;
+		for (int i = 0; i < copy_depth; i++)
+			if (copy_stack[i] == o)
+				return true;   /* (inside itself, in a list: as far as it goes, it can be) */
+		if (o->kind == OBJ_OBJECT && declares_copy(o)) {
+			if (why)
+				snprintf(why, n, "'%s' has a copy method of its own: copy it with that", o->name);
+			return false;
+		}
+		if (o->has_user_drop) {
+			if (why)
+				snprintf(why, n, "'%s' has a destructor, so it says how it's copied: give it a 'copy' method", o->name);
+			return false;
+		}
+		if (o->kind == OBJ_OBJECT && o->has_derived) {
+			if (why)
+				snprintf(why, n, "other objects are made from '%s' (a '%s' may be one of those): give it a 'copy' method",
+					 o->name, o->name);
+			return false;
+		}
+		if (copy_depth == (int)(sizeof copy_stack / sizeof *copy_stack))
+			return false;
+		copy_stack[copy_depth++] = o;
+		bool ok = true;
+		for (int i = 0; i < o->field_count && ok; i++) {
+			char inner[200];
+			if (!type_auto_copyable(o->fields[i].type, why ? inner : NULL, sizeof inner)) {
+				ok = false;
+				if (why)
+					snprintf(why, n, "field '%s' of '%s' can't be copied (%s)", o->fields[i].name, o->name, inner);
+			}
+		}
+		copy_depth--;
+		return ok;
+	}
+	default:
+		if (type_is_copy(t))
+			return true;
+		if (why) {
+			char b[120];
+			snprintf(why, n, "a '%s' can't be copied", type_str(t, b, sizeof b));
+		}
+		return false;
+	}
+}
+
 bool type_needs_drop(const Type *t)
 {
 	switch (t->kind) {

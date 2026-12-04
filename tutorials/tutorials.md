@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.68.0 (2026-11-30).*
+*For Cabby 1.69.0 (2026-12-04).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -1178,10 +1178,42 @@ if (Bits & 0b0100) != 0 {
 bit 2 is set
 ```
 
+#### Choosing a value: ?:
+
+When an `if` only chooses which of two values to use, `?:` says it in one
+line: `C ? A : B` is `A` if `C` is true, and `B` if not. Only the one
+chosen is worked out. Several in a row read from left to right, the first
+that's true winning:
+
+<!-- main -->
+```cabby
+int Lives = 1
+println Lives == 1 ? "1 life" : Lives.text + " lives"
+for N in 0 to 3 {
+	println N, N == 0 ? "none" : N == 1 ? "one" : "some"
+}
+double Speed = Lives > 0 ? 2.5 : 0
+println Speed
+```
+
+```text
+1 life
+0 none
+1 one
+2 some
+3 some
+2.5
+```
+
+Both sides give the same kind of value (a whole number and a decimal, as
+here, are both made decimals). A long one can go on to the next line after
+the `?` or the `:`.
+
 #### In short
 
 * `if cond { } else if cond { } else { }`: no parentheses around the
   condition, braces always.
+* `C ? A : B`: `A` if `C` is true, else `B`.
 * `&&` and `||` short-circuit; `!` negates what's straight after it, so a
   comparison it turns round goes in parentheses: `!(A == B)`, or `A != B`.
 * Zero is false, everything else is true.
@@ -3158,8 +3190,8 @@ println A[0], B[0], Middle.length, Middle[0]
 1 100 3 2
 ```
 
-A list of objects can't be copied, because objects are never copied, only
-moved.
+A list of objects is copied the same way, each object field by field
+([Chapter 22](#copies)), when its objects can be copied.
 
 #### Lists and strings: split and join
 
@@ -4384,11 +4416,35 @@ error: an object holds only fields and methods; a line that does something,
 The same goes for the top level ("statements must be inside a function"):
 a program starts in `main`, so that's where its first statements go.
 
-**Fields start at zero.** A field can't have a starting value where it's
-declared (`int Count = 5` inside an object is an error). Give the starting
-values when making the object (`counter c = {.Count = 5}`), in a `static`
-method that makes one (below), or, for a window, in its `build` method
-([Chapter 51](#the-build-method)).
+**Fields start at their defaults.** A field can say what it starts at,
+where it's declared: `int Count = 5`. Without one, it starts at zero (0,
+`false`, `""`, an empty list). The default is a constant, as a global's is
+(a number, a string, a constant's name, or those with operators); anything
+worked out as the program runs goes in a `static` method that makes one
+(below) or, for a window, its `build` method
+([Chapter 51](#the-build-method)). A value made with some fields given
+gets the defaults for the rest:
+
+<!-- run -->
+```cabby
+object counter {
+	str Name = "clicks"
+	int Count = 5
+	int Step = 1
+}
+
+int main {
+	counter A
+	counter B = {.Name = "laps", .Step = 2}
+	println A.Name, A.Count, A.Step
+	println B.Name, B.Count, B.Step
+}
+```
+
+```text
+clicks 5 1
+laps 5 2
+```
 
 #### Struct or object?
 
@@ -4520,16 +4576,55 @@ first. A function giving a key works as for strings:
 `int age_in_months const pet &P`, then `Pets.sort_by age_in_months`. The
 same works for a list of structs.
 
+#### Copies
+
+An object moves: `photo B = A` gives `A`'s object to `B`. To keep `A`
+and have another like it, copy it: `A.copy` is a new object, each of its
+fields a copy of `A`'s (a `str` copied, a list's elements copied, an
+object inside copied the same way). Cabby makes `.copy` for every object
+and struct whose fields can all be copied:
+
+<!-- run -->
+```cabby
+object photo {
+	str Picture
+	list str Notes
+}
+
+int main {
+	photo A = {"beach.png"}
+	A.Notes.add "sunny"
+	photo B = A.copy
+	B.Picture = "hills.png"
+	B.Notes.add "windy"
+	println A.Picture, A.Notes
+	println B.Picture, B.Notes
+}
+```
+
+```text
+beach.png [sunny]
+hills.png [sunny, windy]
+```
+
+An object can write its own `copy` method instead (to copy only some of
+it, say), and `.copy` calls that. And some can't be copied a field at a
+time: one with a destructor (what it holds, a file or a connection, is
+its own to let go of, so it writes how it's copied), one others are made
+from ([Chapter 24](#chapter-24-inheritance): a value of it may be one of
+those), and one with a field that can't be copied. Cabby says which.
+
 #### In short
 
 * `object name { fields  methods }`; fields and methods by bare name inside.
 * Statements go only inside functions and methods; an object's body holds
-  fields, methods and its destructor, and fields start at zero.
+  fields, methods and its destructor; a field starts at its default
+  (`int Count = 5`), or zero.
 * `obj.method args` or `obj.method(args)`; no-parameter methods by name alone.
 * `const` methods only read, and can be called through `const` borrows.
 * `self` is the object itself; `static` methods have none and are called on
   the type.
-* Objects always move.
+* Objects always move; `.copy` makes a new one, a field at a time.
 * A struct is a value (plain data, copied, small and fast); an object is a
   thing (methods, a life of its own, moved).
 * `L.sort_by Field`, or `L.sort_with comes_before`, puts objects in order.
@@ -10085,7 +10180,8 @@ by the time anyone can click anything, everything `build` added is there.
 * attaching handlers: `Hello.on_click say_hello`;
 * starting timers that should run from the start: `every time.seconds(1), tick`
   ([Chapter 54](#chapter-54-timers));
-* starting values for the window's fields, since fields start at zero.
+* starting values for the window's fields that are worked out as it runs
+  (a default, `int Count = 5`, is only a constant).
 
 **What doesn't go in `build`:**
 
@@ -20098,8 +20194,8 @@ before that. The seconds become a `moment`, and the moment a local
 
 #### Sorted as they come
 
-Objects can't be copied, so a list of them can't be sorted by swapping
-two round. But a new one can be given to a list, at any place in it
+Objects are moved, not copied (a copy is a new object), so a list of them
+isn't sorted by swapping two round. But a new one can be given to a list, at any place in it
 (`.insert`), so each `item` goes in where it belongs, as it's made
 (`add_sorted`): the list is always sorted. `item.before` says which of two
 goes first, by name, time or size, and the other way round for `-r`.
@@ -20396,7 +20492,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.68.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.69.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -20621,6 +20717,7 @@ From tightest to loosest binding:
 | `\|` | bitwise or |
 | `&&` | logical and (short-circuit) |
 | `\|\|` | logical or (short-circuit) |
+| `C ? A : B` | `A` if `C` is true, else `B` (from the right) |
 
 A call (`f a, b`) takes everything after it, to the end of the line or the
 closing parenthesis or square bracket around it ([Chapter 10](#chapter-10-functions)).
@@ -20629,8 +20726,8 @@ These are statements, not operators inside expressions: `=`, the compound
 assignments `+=` `-=` `*=` `/=` `%=` `&=` `|=` `^=` `<<=` `>>=`, and `++` and
 `--`.
 
-Not in Cabby: `?:` (use `if`), the comma operator, and pointer operators
-(`*p`, `&x`, `->`), because borrows replace pointers.
+Not in Cabby: the comma operator, and pointer operators (`*p`, `&x`,
+`->`), because borrows replace pointers.
 
 [Contents](#contents)
 
@@ -20726,7 +20823,7 @@ CABBY_GUI_SCRIPT="type 1 Ada; click Say hello; shot greeter.png; close" cabby 05
 
 * Panels and bars of a desktop (a dock, a system tray) in the gui
   library.
-* The `?:` operator, `long double`, and backward `goto`.
+* `long double`, and backward `goto`.
 * Borrowing tells apart elements at positions written as numbers
   (`Scores[0]`, `Scores[1]`), but not at positions worked out as it runs
   (`Scores[i]` and `Scores[j]` count as the same). This only ever refuses
