@@ -200,7 +200,7 @@ lib/tgame.hby: lib/game.hby
 # so Cabby's own drawing (for tests) is the same on every computer.
 world: $(WORLD_TARGETS)
 
-WORLD_SRC := runtime/world.c runtime/world_soft.h runtime/world_gl.h runtime/world_text.h runtime/world_models.h runtime/third_party/cgltf.h runtime/sdl_common.h runtime/text_layout.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
+WORLD_SRC := runtime/world.c runtime/world_soft.h runtime/world_gl.h runtime/world_text.h runtime/world_models.h runtime/world_exact.h runtime/world_tumble.h runtime/world_fluid.h runtime/third_party/cgltf.h runtime/sdl_common.h runtime/text_layout.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
 lib/libcabbyworld.so: $(WORLD_SRC)
 	$(CC) -std=c11 -O2 -fPIC -shared -ffp-contract=off $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(GAME_CFLAGS) runtime/world.c -o $@ $(GAME_LIBS) -lm -ldl
 

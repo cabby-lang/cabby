@@ -450,6 +450,14 @@ typedef struct Shape {
 	double vx, vy, vz;    /* metres a second */
 	double bounce, friction;
 	int64_t standing_on;  /* (what it landed on this frame: it's carried by it) */
+	int was_on_ground;    /* (on the ground as the frame began) */
+	double climb;         /* a step this high, or lower, it goes up onto (0: none) */
+	int tumbles;          /* it turns as it falls, a rigid body (world_tumble.h) */
+	double mass;          /* kilograms (0: its size times its density) */
+	double density;       /* kilograms a cubic metre (500 to begin with: it floats) */
+	int water;            /* water (add_pool): not solid; what falls in it floats or sinks */
+	double waves;         /* (water's: how high its waves are, metres) */
+	double wet;           /* how much of it is under water, 0 to 1 (this frame) */
 	/* its slot's use: a slot is used again once its shape is removed, and
 	 * a shape's id is its slot and this, so an id kept after its shape was
 	 * removed doesn't reach the next shape in its slot */
@@ -710,7 +718,7 @@ static int64_t new_shape(int64_t id, int mesh, double w, double h, double d, con
 	}
 	shapes[slot] = (Shape){ .world = (int)id, .alive = 1, .visible = 1, .born = ++nborn, .mesh = mesh, .x = x, .y = y, .z = z,
 				.w = w, .h = h, .d = d, .scale = 1, .color = color(c), .picture = -1, .group = strdup(""),
-				.model = -1, .solid = 1, .bounce = 0.3, .friction = 0.5, .gen = gen };
+				.model = -1, .solid = 1, .bounce = 0.3, .friction = 0.5, .gen = gen, .density = 500 };
 	return id_of(slot);
 }
 
@@ -1287,8 +1295,11 @@ static int boxes_meet(V3 al, V3 ah, V3 bl, V3 bh)
 /* touching: their boxes overlap (a ball's box is a little bigger than it,
  * so balls touch a little early at the corners; a model that doesn't
  * fall, its meshes' boxes) */
+static int exact_touching(const Shape *a, const Shape *b, V3 al, V3 ah, V3 bl, V3 bh, int *meet);
+
 static int touching(const Shape *a, const Shape *b)
 {
+	int same = 0;
 	if (!a->alive || !b->alive || a == b)
 		return 0;
 	V3 al, ah, bl, bh;
@@ -1296,6 +1307,8 @@ static int touching(const Shape *a, const Shape *b)
 	shape_box(b, &bl, &bh);
 	if (!boxes_meet(al, ah, bl, bh))
 		return 0;
+	if (exact_touching(a, b, al, ah, bl, bh, &same))
+		return same;
 	int na = solid_parts(a), nb = solid_parts(b);
 	for (int i = 0; i < (na ? na : 1); i++) {
 		V3 pl = al, ph = ah;
@@ -1630,6 +1643,9 @@ static float ray_into(V3 eye, V3 dir, V3 lo, V3 hi)
 	return t0;
 }
 
+static int is_exact(const Shape *s);
+static float ray_exact_v(const Shape *o, V3 p, V3 d);
+
 static int64_t pick(int64_t id, double px, double py, int width, int height)
 {
 	World *w = world(id);
@@ -1660,7 +1676,9 @@ static int64_t pick(int64_t id, double px, double py, int width, int height)
 		shape_box(sh, &lo, &hi);
 		float t = ray_into(eye, dir, lo, hi);
 		int nparts = solid_parts(sh);
-		if (nparts && t < best_t) {
+		if (t < best_t && is_exact(sh)) {
+			t = ray_exact_v(sh, eye, dir);   /* (into its triangles) */
+		} else if (nparts && t < best_t) {
 			/* (a model that doesn't fall: into one of its meshes' boxes) */
 			t = 1e30f;
 			for (int k = 0; k < nparts; k++) {
@@ -2189,6 +2207,8 @@ static int contact(const Body *a, const Body *b, int b_plane, D3 *n, double *dep
 	return 1;
 }
 
+#include "world_exact.h"
+
 /* the falling shape a shape is part of: itself, or what it's joined to */
 static int64_t root_of(int64_t id)
 {
@@ -2216,6 +2236,53 @@ static void moved(int64_t world_id, int64_t id)
 			body_of(&shapes[k], &still[k]);
 }
 
+#include "world_tumble.h"
+#include "world_fluid.h"
+
+/* a falling shape (s, id) gone into something that doesn't move (slot j),
+ * depth along n: pushed out. On ground that slopes (n leaning up), it
+ * stands, pushed straight up, if its friction holds it there; a ball, or
+ * a shape on a slope too steep for its friction, slides, pushed out along
+ * n. Run into the side of something no higher than it climbs, standing,
+ * it goes up onto it (a step). top: how high what it met goes; bottom:
+ * the bottom of the part of it that met it. */
+static void meet_still(int64_t world_id, int64_t id, Shape *s, int j, D3 n, double depth, double top, double bottom)
+{
+	if (s->climb > 0 && s->was_on_ground && fabs(n.y) < 0.3) {
+		double rise = top - bottom;
+		if (rise > 0 && rise <= s->climb + 1e-9) {
+			s->y += rise + 0.001;
+			moved(world_id, id);
+			s->on_ground = 1;
+			s->standing_on = j + 1;
+			return;
+		}
+	}
+	int ball = s->model < 0 && s->mesh == MESH_BALL;
+	if (n.y > 0.7 && n.y < 0.9999 && !ball && s->friction * n.y >= sqrt(1 - n.y * n.y)) {
+		/* (held on the slope: up, not along it, so it doesn't creep down) */
+		s->y += depth / n.y;
+		moved(world_id, id);
+		if (s->vy < 0)
+			s->vy = s->vy < -1.0 ? -s->vy * s->bounce : 0;
+		s->on_ground = 1;
+		s->standing_on = j + 1;
+		return;
+	}
+	s->x += n.x * depth, s->y += n.y * depth, s->z += n.z * depth;
+	moved(world_id, id);
+	double vn = s->vx * n.x + s->vy * n.y + s->vz * n.z;
+	if (vn < 0) {
+		double e = vn < -1.0 ? s->bounce : 0;
+		double j_ = -(1 + e) * vn;
+		s->vx += j_ * n.x, s->vy += j_ * n.y, s->vz += j_ * n.z;
+	}
+	if (n.y > 0.7) {
+		s->on_ground = 1;
+		s->standing_on = j + 1;
+	}
+}
+
 static void physics_meet(int64_t world_id, int64_t id)
 {
 	Shape *s = &shapes[id - 1];
@@ -2235,6 +2302,35 @@ static void physics_meet(int64_t world_id, int64_t id)
 			if (o->world != world_id || !o->alive || !o->solid || roots[j] == id)
 				continue;
 			Body whole = still[j];
+			if (is_exact(o)) {
+				/* (its triangles, the deepest first, a few times over) */
+				for (int k = 0; k < nown; k++)
+					for (int round = 0; round < 4; round++) {
+						Body a = still[own_parts[k] - 1];
+						if (a.lo.x > whole.hi.x || whole.lo.x > a.hi.x || a.lo.y > whole.hi.y ||
+						    whole.lo.y > a.hi.y || a.lo.z > whole.hi.z || whole.lo.z > a.hi.z)
+							break;
+						D3 n;
+						double top = 0, depth = exact_contact(o, &a, &n, &top);
+						if (depth <= 1e-9)
+							break;
+						if (o->tumbles) {
+							/* (it pushes what tumbles, and is pushed back, by
+							 * their masses; standing, it holds what lands on it) */
+							D3 c = d3_scale(d3_add(a.lo, a.hi), 0.5), e = d3_scale(d3_sub(a.hi, a.lo), 0.5);
+							D3 p = d3_sub(c, (D3){ n.x * e.x, n.y * e.y, n.z * e.z });
+							push_tumbler(s, o, p, n);
+							if (n.y < -0.7 && s->was_on_ground) {
+								o->y += n.y * depth;
+								moved(world_id, roots[j]);
+								whole = still[j];
+								continue;
+							}
+						}
+						meet_still(world_id, id, s, j, n, depth, top, a.lo.y);
+					}
+				continue;
+			}
 			int nparts = solid_parts(o);
 			for (int k = 0; k < nown; k++)
 			for (int pk = 0; pk < (nparts ? nparts : 1); pk++) {
@@ -2277,6 +2373,10 @@ static void physics_meet(int64_t world_id, int64_t id)
 						continue;
 					}
 				}
+				if (!both) {
+					meet_still(world_id, id, s, j, n, depth, b.hi.y, a.lo.y);
+					continue;
+				}
 				double share = both ? 0.5 : 1.0;
 				s->x += n.x * depth * share, s->y += n.y * depth * share, s->z += n.z * depth * share;
 				moved(world_id, id);
@@ -2311,6 +2411,7 @@ static void physics_meet(int64_t world_id, int64_t id)
 static void physics_step(int64_t world_id)
 {
 	World *w = world(world_id);
+	water_step(world_id, w->gravity, w->frames * PHYSICS_DT);
 	int any = 0;
 	for (int i = 0; i < nshapes && !any; i++)
 		any = shapes[i].world == world_id && shapes[i].alive && shapes[i].falls;
@@ -2326,9 +2427,11 @@ static void physics_step(int64_t world_id)
 			if (shapes[i].world == world_id && shapes[i].alive && shapes[i].solid)
 				body_of(&shapes[i], &still[i]);
 	}
+	if (any)
+		tumble_step(world_id, w->gravity);
 	for (int i = 0; i < nshapes; i++) {
 		Shape *s = &shapes[i];
-		if (s->world != world_id || !s->alive || s->joined)
+		if (s->world != world_id || !s->alive || s->joined || s->tumbles)
 			continue;
 		if (!s->falls) {
 			if (s->vx != 0 || s->vy != 0 || s->vz != 0) {
@@ -2355,6 +2458,7 @@ static void physics_step(int64_t world_id)
 			steps = 1;
 		if (steps > 16)
 			steps = 16;
+		s->was_on_ground = s->on_ground;
 		s->on_ground = 0;
 		s->standing_on = 0;
 		for (int k = 0; k < steps; k++) {
@@ -2371,6 +2475,7 @@ static void physics_step(int64_t world_id)
 			s->vx *= k, s->vz *= k;
 		}
 	}
+	fluids_step(world_id, w->gravity);
 }
 
 int cby_world_shape_falls(int64_t id) { return shape(id)->falls; }
@@ -2380,6 +2485,8 @@ void cby_world_shape_set_falls(int64_t id, int on)
 	if (on && s->joined)
 		fail("%s", "a joined shape is carried by what it's joined to: unjoin it first, or let that fall");
 	s->falls = on != 0;
+	if (!on)
+		s->tumbles = 0;
 }
 int cby_world_shape_solid(int64_t id) { return shape(id)->solid; }
 void cby_world_shape_set_solid(int64_t id, int on) { shape(id)->solid = on != 0; }
@@ -2388,11 +2495,15 @@ void cby_world_shape_set_velocity(int64_t id, double x, double y, double z)
 {
 	Shape *s = shape(id);
 	s->vx = x, s->vy = y, s->vz = z;
+	if (s->tumbles)
+		rigid_of(s)->quiet = 0;   /* (woken) */
 }
 void cby_world_shape_push(int64_t id, double x, double y, double z)
 {
 	Shape *s = shape(id);
 	s->vx += x, s->vy += y, s->vz += z;
+	if (s->tumbles)
+		rigid_of(s)->quiet = 0;
 }
 double cby_world_shape_velocity_x(int64_t id) { return shape(id)->vx; }
 double cby_world_shape_velocity_y(int64_t id) { return shape(id)->vy; }
@@ -2408,6 +2519,50 @@ void cby_world_shape_set_friction(int64_t id, double f)
 	if (!(f >= 0))
 		fail("%s", "friction is 0 (ice) or more (0.5 to begin with)");
 	shape(id)->friction = f;
+}
+void cby_world_shape_set_climb(int64_t id, double h)
+{
+	if (!(h >= 0))
+		fail("%s", "a climb is 0 (none) or a height, in metres, of a step it goes up onto");
+	shape(id)->climb = h;
+}
+double cby_world_shape_climb(int64_t id) { return shape(id)->climb; }
+void cby_world_shape_set_tumbles(int64_t id, int on)
+{
+	Shape *s = shape(id);
+	if (on && s->joined)
+		fail("%s", "a joined shape is carried by what it's joined to: unjoin it first, or let that tumble");
+	if (on && s->model < 0 && s->mesh == MESH_PLANE)
+		fail("%s", "a plane can't tumble: it's flat (a thin box can)");
+	s->tumbles = on != 0;
+	if (on)
+		s->falls = 1;
+}
+int cby_world_shape_tumbles(int64_t id) { return shape(id)->tumbles; }
+void cby_world_shape_set_mass(int64_t id, double kg)
+{
+	if (!(kg > 0))
+		fail("%s", "a mass is more than 0 kilograms");
+	shape(id)->mass = kg;
+}
+double cby_world_shape_mass(int64_t id) { return shape_mass(shape(id)); }
+void cby_world_shape_set_density(int64_t id, double d)
+{
+	if (!(d > 0))
+		fail("%s", "a density is more than 0 (kilograms a cubic metre: water's is 1000)");
+	shape(id)->density = d;
+}
+double cby_world_shape_spin_x(int64_t id) { Shape *s = shape(id); return s->tumbles ? rigid_of(s)->spin.x : 0; }
+double cby_world_shape_spin_y(int64_t id) { Shape *s = shape(id); return s->tumbles ? rigid_of(s)->spin.y : 0; }
+double cby_world_shape_spin_z(int64_t id) { Shape *s = shape(id); return s->tumbles ? rigid_of(s)->spin.z : 0; }
+void cby_world_shape_set_spin(int64_t id, double x, double y, double z)
+{
+	Shape *s = shape(id);
+	if (!s->tumbles)
+		fail("%s", "only a shape that tumbles spins (set_tumbles true)");
+	Rigid *r = rigid_of(s);
+	r->spin = (D3){ x, y, z };
+	r->quiet = 0;
 }
 void cby_world_set_gravity(int64_t id, double g) { world(id)->gravity = g; }
 double cby_world_gravity(int64_t id) { return world(id)->gravity; }

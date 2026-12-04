@@ -196,15 +196,14 @@ A model is the size it was made: `set_scale` makes it bigger or smaller
 (`set_size` is for the built-in shapes). Its box, for `top` and `bottom`,
 is the box round it as made.
 
-**A model is solid where its meshes are.** One that doesn't fall (a
-street, a room, a ring of rocks) is, for what falls onto it or runs into
-it, for `touches` and for the mouse, a box round each of its meshes
-(each of Blender's objects in it), not one box round all of it: two
-houses made in one file, with a street between them, let a hero walk
-down the street. One that falls (a hero, a crate) is the box round all
-of it, as it moves. A mesh with a hole in it (an arch) is still the box
-round it: make the arch's sides objects of their own, in Blender, to
-walk through it.
+**A model is solid where its triangles are.** One that doesn't fall (a
+street, a room, a hill, an arch) is, for what falls onto it or runs into
+it, for `touches`, rays and the mouse, its own triangles (as they are at
+rest), not a box round it: two houses made in one file, with a street
+between them, let a hero walk down the street; a hero walks up a hill
+made in Blender, and under an arch. One that falls (a hero) is the box
+round all of it, as it moves (and one that tumbles, the box round it as
+made, turning with it).
 
 | Member | What it does |
 |---|---|
@@ -368,10 +367,13 @@ int main {
 ## Touching
 
 `A.touches B` is true when the two overlap: the boxes round them do, as
-they stand (turned, the box round a shape grows to hold it). It's quick,
-and right for boxes standing straight; for balls it's true a little early,
-at the corners of their boxes. A plane is touched by anything resting on
-it. `touching Shape, "coins"` gives every coin the shape touches.
+they stand (turned, the box round a shape grows to hold it); and for a
+shape that's solid where its triangles are (see
+[Physics](#physics): a wedge, a turned box, a model that doesn't fall), the
+other's box and its triangles. It's quick, and right for boxes standing
+straight; for balls it's true a little early, at the corners of their
+boxes. A plane is touched by anything resting on it. `touching Shape,
+"coins"` gives every coin the shape touches.
 
 ## Joined shapes
 
@@ -486,11 +488,154 @@ before, and what's solid still stops it: a hero who falls is walked with
 `move_forward` and can't walk through walls. Two falling shapes push
 each other apart, and stack.
 
-A ball is a ball; any other shape is the box round it, as it stands (see
-[Touching](#touching)): a cylinder lands as a box would, and a turned box
-on its box. A model that doesn't fall is a box round each of its meshes
-(see [Models from Blender](#models-from-blender)). It's quick, and right for the shapes games are mostly made
-of.
+What falls is a ball, if it's a ball, or the box round it, as it stands
+(see [Touching](#touching)). What it lands on and runs into is:
+
+* a plane, or a box standing straight: itself;
+* anything else that doesn't fall (a wedge, a cylinder, a cone, a box
+  turned, a mesh shape, a model): **its own triangles**. A wedge is a
+  ramp, a cylinder on its side is round on top, a hill made in Blender is
+  a hill. The triangles are kept in a tree of boxes, made again only when
+  the shape moves, so a model of thousands costs little.
+
+**Slopes.** Standing on a slope, a shape stays put if its friction is at
+least the slope's steepness (0.5, to begin with: up to about 27 degrees),
+and walks up and down it; on a steeper one, or with less friction (ice,
+0), it slides down. A ball rolls down any slope.
+
+**Steps.** `Hero.set_climb 0.3` lets a hero, standing, walk up onto
+anything no higher than 30 centimetres that it runs into: stairs, a kerb.
+
+**Rays.** `ray_hit X, Y, Z, DX, DY, DZ, Far` (the window's) gives the first
+solid shape along a ray, as a `world.hit`: whether it met one (`Hit`),
+which (`Shape`), how far (`Distance`), where (`X`, `Y`, `Z`), and the way
+the face it met looks (`Nx`, `Ny`, `Nz`). A ray doesn't meet a shape it
+starts inside, so a ray from the hero's middle, down, finds the ground
+under its feet:
+
+```cabby
+world.hit Under = ray_hit Hero.x, Hero.y, Hero.z, 0, -1, 0, 0
+if Under.Hit && Under.Distance < 0.6 && Under.Ny > 0.7 {
+	println "nearly down, on ground that's flat enough"
+}
+```
+
+| Member | What it does |
+|---|---|
+| `void set_climb double Height`, `double climb` | A step this high or lower, run into while standing, it goes up onto (0, none, to begin with). |
+| `world.hit ray_hit double X, double Y, double Z, double DX, double DY, double DZ, double Far` | The window's: the first solid shape along a ray, no further than `Far` (0: as far as there is). |
+
+### Tumbling
+
+A shape that **tumbles** falls, and turns as it falls, as a real crate or
+ball does: pushed off a ledge, it tips over the edge, lands on a corner
+and rolls onto a face; a ball rolls down a ramp, spinning; a stack of
+crates stands, and falls when one's knocked out. It's a rigid body: a
+ball, or the box round its shape as made (a cylinder tumbles as a box
+would), with a mass, a velocity and a spin. Each frame, in two steps, it
+meets what it touches at points (its corners in what's solid, and what's
+solid's corners in it, along the way they're least far into each other),
+and is pushed apart from it there, ten times over, each push changing
+how it moves and spins (as Erin Catto's Box2D does), and slowed there by
+its friction. One that's hardly moved for half a second, touching
+something, rests until something hits it.
+
+A hero (falling, not tumbling) meets a shape that tumbles as it does one
+that doesn't move, its triangles, and pushes it as it goes, by their
+masses; standing, it holds up what lands on it.
+
+```cabby
+Crate = add_box 1, 1, 1, "orange", 0, 3, 0
+Crate.set_tumbles true                  // it falls, too
+Crate.set_velocity 2, 0, 0
+```
+
+| Member | What it does |
+|---|---|
+| `void set_tumbles bool On`, `bool tumbles` | Turning as it falls, a rigid body (it falls too). |
+| `void set_mass double Kilograms`, `double mass` | How heavy it is: what pushes what, and what floats. Its size times its density, unless it's given. |
+| `void set_density double Density` | Kilograms a cubic metre: 500 (wood) to begin with; water's is 1000, stone's about 2500. |
+| `void set_spin double X, double Y, double Z`, `double spin_x`, `spin_y`, `spin_z` | How fast it turns, tumbling: radians a second round x, y and z. |
+
+### Water
+
+`add_pool Width, Height, Depth, Color, X, Y, Z` is a box of water, lined
+up with the world, its top in waves: see-through (`""` gives water's own
+color, `"#2f7fd8a0"`; give one that's see-through, with its fourth pair of
+digits). Nothing's stopped by it. What falls into it is held up by the
+water it puts aside (as Archimedes found): a shape lighter than water
+(its density under 1000) floats, as much of it under as it's dense (a
+crate of wood, half under); one heavier sinks; and all of it is slowed as
+it moves through the water. A shape that tumbles is held up at 27 points
+through it, each pushing up where it's under, so it rights itself, rolls
+onto its broad side, and rocks with the waves.
+
+| Member | What it does |
+|---|---|
+| `world.shape add_pool double Width, double Height, double Depth, const str &Color, double X, double Y, double Z` | The window's: water, its top at `Y + Height / 2`. |
+| `void set_waves double Height` | Water's: how high its waves are, in metres (0.04 to begin with; 0, still). |
+| `bool in_water`, `double under_water` | A falling shape's: some of it under water, and how much (0 to 1): to swim, or for a boat. |
+
+### Fluids
+
+`add_fluid Width, Height, Depth, Color, X, Y, Z` is water in drops (each 10
+centimetres across, a litre): a block of them, that falls, flows, splashes
+and fills what holds it, and `pour` adds more, from a tap. They're kept as
+dense as water, each step (Macklin and Müller's position-based fluids:
+each drop moved, three times over, until those near it are as close as
+water's); they meet what's solid as balls do, never going through a thin
+wall, and push what falls or tumbles as they hit it (a drop's a
+kilogram). Drawn, each is a small see-through ball a little bigger than
+it is, so they run together. A few thousand drops are quick; twenty
+thousand is the most a fluid has.
+
+<!-- gui: frames 400 -->
+```cabby
+use world
+
+object filling : world.window {
+	world.fluid Water
+
+	void build {
+		add_plane 20, 20, "forestgreen", 0, 0, 0
+		add_box 1, 0.05, 1, "white", 0, 0.025, 0     // a glass: its floor and walls
+		add_box 0.05, 1.2, 1, "#ddeeffa0", -0.525, 0.6, 0
+		add_box 0.05, 1.2, 1, "#ddeeffa0", 0.525, 0.6, 0
+		add_box 1.1, 1.2, 0.05, "#ddeeffa0", 0, 0.6, -0.525
+		add_box 1.1, 1.2, 0.05, "#ddeeffa0", 0, 0.6, 0.525
+		Water = add_fluid 0.4, 0.4, 0.4, "", 0, 1.7, 0
+		on_frame step
+	}
+
+	void step {
+		if frame < 240 && frame % 2 == 0 {
+			Water.pour -0.2, 1.8, 0, 0.3, -1, 0, 14   // a tap
+		}
+		if frame == 360 {
+			close
+		}
+	}
+}
+
+int main {
+	filling F
+	F.run
+	println F.Water.count_in(-0.5, 0, -0.5, 0.5, 1.2, 0.5), "of", F.Water.count, "drops in the glass"
+}
+```
+
+```text
+480 of 480 drops in the glass
+```
+
+| Member | What it does |
+|---|---|
+| `world.fluid add_fluid double Width, double Height, double Depth, const str &Color, double X, double Y, double Z` | The window's: a block of drops. |
+| `int pour double X, double Y, double Z, double VX, double VY, double VZ, int N` | Up to `N` more drops from a tap at `X, Y, Z`, moving at `VX, VY, VZ` (none where a drop already is: how many came). |
+| `int count`, `int count_in double X0, double Y0, double Z0, double X1, double Y1, double Z1` | How many drops there are, and how many are in a box (how full a glass is). |
+| `double drop_x int I`, `drop_y`, `drop_z` | Where drop `I` is. |
+| `void set_viscosity double Viscosity` | How thick it is: 0 runs freely, 0.05 (water) to begin with, 0.6 honey. |
+| `void set_color const str &Color`, `void remove` | Its color; and gone. |
 
 A ball dropped from four metres, bouncing lower each time until it rests
 on the ground:
@@ -674,7 +819,8 @@ text over the world is in Cabby's own 8 by 16 font, not the computer's.
 
 ## Not in world yet
 
-* Physics beyond boxes and balls: a shape's own outline, things that tip
-  over and spin when they're hit
+* Cloth, and glass that shatters; a cylinder that rolls (it tumbles as a
+  box); a hero that falls meeting a shape by its own outline (it's a box
+  or a ball)
 * Sounds placed in the world, louder nearer
 * A terminal twin, as tgame is game's

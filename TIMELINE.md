@@ -180,6 +180,7 @@ changing for.
 | 1.72.0 | 4 December | A model that doesn't fall is solid where its meshes are (a box round each), not one box round all of it: two boxes in one .glb, and a hero walks between them; `touches` and the mouse the same |
 | 1.73.0 | 4 December | Enums carrying data made for types: `enum option<T> { some T Value \n none }`, `option<int>.some{3}`, `option<T>.none` in a generic function |
 | 1.74.0 | 4 December | Borrowing tells `Parts[I]` from `Parts[J]`: elements at positions that are variables are parts of their own, checked as it runs to differ (a panic if they're the same), the lent one's variable kept from changing |
+| 1.75.0 | 5 December | Physics for an open world: shapes solid where their triangles are (a wedge a ramp, a hill from Blender a hill), slopes and steps (`set_climb`), rays (`ray_hit`), shapes that tumble (`set_tumbles`: crates tip and land on a face, balls roll, stacks stand), water (`add_pool`: what's lighter floats) and fluids in drops (`add_fluid`, `pour`) |
 
 ---
 
@@ -2797,6 +2798,52 @@ change while the element is lent and the check reads what it was. Reading
 an element (`Parts[J].Size`) now reads only that part, as reading a field
 did. At a position worked out otherwise (`Parts[I + 1]`) an element still
 counts as all of them.
+
+*Version 1.75.0, physics for an open world.* Asked for after the
+language's goals were done: ramps and slopes a hero walks up, steps it
+climbs, rays ("what's under my feet"), crates that tip over, and fluids.
+
+* **Shapes solid where their triangles are.** What doesn't fall and isn't
+  a plain box (a wedge, a cylinder, a cone, a box turned, a mesh shape, a
+  model) is its own triangles, kept as they stand in the world in a tree
+  of boxes (world_exact.h), made again only when it moves. What falls (a
+  box or a ball) meets the deepest triangle a few times over, pushed out
+  along its face, only from the front (so a box sliding over a seam
+  between two isn't caught on its edge). A model's triangles at rest are
+  kept as it's read. Rays, `touches` and the mouse use them too.
+* **Slopes and steps.** On ground that slopes, a shape whose friction holds
+  it (at least the slope's steepness) is pushed straight up, not along
+  the slope's face, so it doesn't creep down; with less, or a ball, along
+  the face, so it slides or rolls. `set_climb` lets a standing shape step
+  up onto what it runs into, if it's no higher.
+* **Tumbling** (world_tumble.h): a rigid body, a box or a ball, with a
+  quaternion, a spin, a mass (its size times its density, 500 to begin
+  with) and the inertia of a box. Its contacts: a ball's, as before;
+  two boxes (or a box and one lined up with the world), the way
+  they're least far into each other (the 15 separating axes, a face's
+  preferred), and each one's corners in the other, as deep along it; the
+  triangles' faces for a corner, and their corners in the box. Pushed
+  apart at them ten times a step, two steps a frame, with friction (Erin
+  Catto's sequential impulses); how far in it is put right by moving it,
+  not by giving it speed, as the first try (giving speed) shot a crate
+  tipping off a ledge four metres away. A box resting on another the
+  same size, at first, fell through it: its corners were exactly on the
+  other's edges, so inside neither; the separating axes fixed that, and a
+  fall faster than a box's corner could stay inside. Asleep after half a
+  second still. A hero meets one as it does what doesn't move, and
+  pushes it.
+* **Water and fluids** (world_fluid.h): water is a see-through box whose
+  top moves in waves; what's in it is held up by the water it puts aside
+  (a tumbling shape at 27 points, so it rights itself and rocks). A
+  fluid is drops, position-based (Macklin and Müller, 2013): each step,
+  its drops' neighbours found once (a hashed grid), then three times over
+  each one's density pushed back to water's, then out of what's solid,
+  and XSPH viscosity. A drop that moves more than half its size in a step
+  is stopped where it first meets something (they went through 5 cm walls,
+  and the ground, at first); `pour` skips a place a drop already is (the
+  first tap made drops on top of each other, and they fountained).
+  Drawn as small icosahedra, see-through, bigger than they are so they
+  run together. Six thousand drops take about 17 milliseconds a frame.
 
 ## Along the way (dates not recorded)
 
