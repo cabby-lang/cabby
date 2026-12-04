@@ -252,6 +252,7 @@ void rt_worker_check(void *obj, const char *file, int line, int col);
 void rt_check_div(int64_t a, int64_t b, int bits, bool is_signed, bool is_rem,
 		  const char *file, int line, int col);
 void rt_check_shift(int64_t amount, int bits, const char *file, int line, int col);
+void rt_check_apart(int64_t at, int64_t lent, const char *what, const char *file, int line, int col);
 void rt_bounds_check(int64_t index, int64_t len, const char *file, int line, int col);
 _Noreturn void rt_str_bounds(int64_t index, int64_t len, const char *file, int line, int col);
 

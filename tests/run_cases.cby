@@ -6330,3 +6330,73 @@ int main {
 		}
 	}
 }
+
+### elements_lent_at_two_positions
+//> -9.0 -3.0 3.0 9.0
+//> cube 6
+//> [[1, 3], [3, 4]]
+struct ball {
+	double X
+	double Pushed
+}
+
+void push ball &A, ball &B {
+	double D = B.X - A.X
+	A.Pushed -= D
+	B.Pushed += D
+}
+
+struct part {
+	str Name
+	int Size
+}
+
+int main {
+	list ball Balls
+	for K in 4 {
+		Balls.add ball{K * 1.5, 0}
+	}
+	for I in Balls.length {
+		for J in Balls.length {
+			if I < J {
+				push Balls[I], Balls[J]
+			}
+		}
+	}
+	println Balls[0].Pushed, Balls[1].Pushed, Balls[2].Pushed, Balls[3].Pushed
+	list part Parts
+	Parts.add part{"cube", 1}
+	Parts.add part{"cone", 5}
+	int I = 0
+	int J = 1
+	part &Mine = Parts[I]
+	Mine.Size += Parts[J].Size
+	println Mine.Name, Mine.Size
+	list list int Rows = {{1, 2}, {3, 4}}
+	int R1 = 0
+	int R2 = 0
+	int &A = Rows[R1][1]
+	A += Rows[R2][0]
+	println Rows
+}
+
+### panic_elements_lent_at_two_positions_the_same
+//> before
+// panic: 'Balls[J]' and 'Balls[I]' are the same element: it's lent as mutable at line 18, and still is (both at 1)
+struct ball {
+	double X
+}
+
+void swap ball &A, ball &B {
+	double T = A.X
+	A.X = B.X
+	B.X = T
+}
+
+int main {
+	list ball Balls = {{1}, {2}}
+	int I = 1
+	int J = I
+	println "before"
+	swap Balls[I], Balls[J]
+}

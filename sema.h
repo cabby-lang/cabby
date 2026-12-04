@@ -311,6 +311,8 @@ typedef enum {
 	/* use events */
 	BUILTIN_EVENTS_RUN,     /* events.run        waits, calling handlers, until nothing is left */
 	BUILTIN_EVENTS_STOP,    /* events.stop       ends events.run early */
+	/* inserted by sema's borrow checking */
+	BUILTIN_APART,          /* (i, j, what)      -> i: a panic if i == j (two elements lent at once, the same one) */
 } Builtin;
 
 typedef struct Sema {

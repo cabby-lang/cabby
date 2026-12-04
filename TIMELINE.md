@@ -179,6 +179,7 @@ changing for.
 | 1.71.0 | 4 December | Enums whose cases carry data (`enum shape { circle double Radius ... }`), made as `shape.circle{2}` and taken apart by `switch S { case circle C: ... }`, every case handled |
 | 1.72.0 | 4 December | A model that doesn't fall is solid where its meshes are (a box round each), not one box round all of it: two boxes in one .glb, and a hero walks between them; `touches` and the mouse the same |
 | 1.73.0 | 4 December | Enums carrying data made for types: `enum option<T> { some T Value \n none }`, `option<int>.some{3}`, `option<T>.none` in a generic function |
+| 1.74.0 | 4 December | Borrowing tells `Parts[I]` from `Parts[J]`: elements at positions that are variables are parts of their own, checked as it runs to differ (a panic if they're the same), the lent one's variable kept from changing |
 
 ---
 
@@ -2779,6 +2780,23 @@ work as they did. The parser knows an enum made for types from the start
 above the enum. A generic function's instance needing an instance nothing
 else uses (still not made, for now) says so once, and isn't checked
 further, where before it could crash.
+
+*Version 1.74.0, `Parts[I]` and `Parts[J]` told apart.* The last of what
+writing Kiln asked of the language: `push Balls[I], Balls[J]`, two
+elements lent at once, was refused, as an element at a position worked
+out as it runs counted as all of them. Now a position that's a variable
+of the function is its own part of the path the borrow checker keeps
+("Balls[I]"), as a number was. Two such parts meet surely (the same
+variable), surely not (two numbers, or a later position or field that
+differs), or unless their positions differ: then the access is let
+through, and its position is wrapped in a check (a builtin, `apart`, done
+by the tree-walker and compiled to a call of `rt_check_apart`) that it
+isn't the lent element's, a panic saying which two are the same if it is.
+The lent element's variable is borrowed with it (read-only), so it can't
+change while the element is lent and the check reads what it was. Reading
+an element (`Parts[J].Size`) now reads only that part, as reading a field
+did. At a position worked out otherwise (`Parts[I + 1]`) an element still
+counts as all of them.
 
 ## Along the way (dates not recorded)
 

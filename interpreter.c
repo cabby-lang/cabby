@@ -2488,6 +2488,12 @@ static Value eval_str_builtin(Interp *I, Expr *e)
 	}
 	case BUILTIN_END_OF_INPUT:
 		return v_bool(rt_input_ended);
+	case BUILTIN_APART: {
+		Value v = eval(I, args->items[0]), o = eval(I, args->items[1]);
+		set_panic_loc(e->loc);
+		rt_check_apart(v.as.i, o.as.i, args->items[2]->as.str.data, file_of(e->loc), e->loc.line, e->loc.col);
+		return v;
+	}
 	case BUILTIN_ABS: {
 		Value v = eval(I, args->items[0]);
 		if (v.kind == V_FLOAT)

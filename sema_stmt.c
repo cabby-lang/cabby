@@ -79,7 +79,7 @@ void record_access_at(Checker *C, Symbol *s, const char *path, AccessKind k, Src
 {
 	if (s->kind == SYM_GLOBAL || !C->fn || C->unevaluated)
 		return;
-	Access a = { s, k, ++C->pos, loc, path ? path : "" };
+	Access a = { s, k, ++C->pos, loc, path ? path : "", NULL, 0 };
 	vec_push(C->A, C->acc, a);
 	note_use(C, s, loc);
 }
@@ -89,17 +89,63 @@ void record_access(Checker *C, Symbol *s, AccessKind k, SrcLoc loc)
 	record_access_at(C, s, "", k, loc);
 }
 
+/* "Things" and "Things.x" overlap, and "Scores" and "Scores[2]"; "Thing"
+ * and "Things" don't, nor "Scores[1]" and "Scores[10]"; "Parts[I]" and
+ * "Parts[J]" may (it's only known as it runs) */
 bool paths_overlap(const char *a, const char *b)
 {
-	if (!a || !b || !*a || !*b)
-		return true;   /* all of a variable overlaps every part of it */
-	size_t na = strlen(a), nb = strlen(b), n = na < nb ? na : nb;
-	if (strncmp(a, b, n) != 0)
-		return false;
-	/* "Things" and "Things.x" overlap, and "Scores" and "Scores[2]"; "Thing"
-	 * and "Things" don't, nor "Scores[1]" and "Scores[10]" */
-	char next = na < nb ? b[n] : a[n];
-	return na == nb || next == '.' || next == '[';
+	int at;
+	return paths_meet(a, b, &at) != PATHS_APART;
+}
+
+/* the next part of a path, from *p: a field's name ("Things") or a
+ * position ("[2]", "[I]"); its length (0: the end) */
+static int path_part(const char *p, bool *bracket)
+{
+	if (*p == '.')
+		p++;
+	*bracket = *p == '[';
+	int n = 0;
+	if (*bracket) {
+		while (p[n] && p[n] != ']')
+			n++;
+		return p[n] ? n + 1 : n;
+	}
+	while (p[n] && p[n] != '.' && p[n] != '[')
+		n++;
+	return n;
+}
+
+PathsMeet paths_meet(const char *a, const char *b, int *at)
+{
+	if (!a || !b)
+		return PATHS_MEET;
+	int brackets = 0;
+	bool unless = false;   /* an element at a variable's position, and another's, on the way */
+	for (;;) {
+		if (*a == '.')
+			a++;
+		if (*b == '.')
+			b++;
+		if (!*a || !*b)
+			return unless ? PATHS_MEET_UNLESS : PATHS_MEET;   /* all of a part meets every part of it */
+		bool ba, bb;
+		int na = path_part(a, &ba), nb = path_part(b, &bb);
+		if (na != nb || ba != bb || memcmp(a, b, (size_t)na) != 0) {
+			if (!ba || !bb)
+				return ba == bb ? PATHS_APART : PATHS_MEET;   /* (two fields) */
+			bool na_num = a[1] >= '0' && a[1] <= '9', nb_num = b[1] >= '0' && b[1] <= '9';
+			if (na_num && nb_num)
+				return PATHS_APART;   /* Scores[1] and Scores[2] (and Rows[I][1] and Rows[J][2]) */
+			if (!unless)
+				*at = brackets;   /* Parts[I] and Parts[J]: unless I and J differ */
+			unless = true;
+		}
+		if (ba)
+			brackets++;
+		a += na;
+		b += nb;
+	}
 }
 
 void add_source(Checker *C, Symbol *borrower, Symbol *src, SrcLoc loc)

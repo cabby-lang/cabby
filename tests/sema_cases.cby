@@ -3134,7 +3134,7 @@ int main {
 	list int Scores = {1, 2, 3}
 	int i = 1
 	const int &First = Scores[0]
-	Scores[i] = 5
+	Scores[i * 2] = 5
 	println First
 }
 
@@ -3746,5 +3746,39 @@ int main {
 	list str Names = {"Ada"}
 	option<int> Unused
 	first(Names)
+	return 0
+}
+
+### err_element_position_changed_while_lent
+// expect: can't change 'I' while 'Parts[I]' is lent: it says which element that is
+int main {
+	list int Parts = {1, 2}
+	int I = 0
+	int &M = Parts[I]
+	I = 1
+	M = 3
+	return 0
+}
+
+### err_element_position_worked_out_while_lent
+// expect: can't lend 'Parts' as mutable twice at the same time
+void both int &A, int &B {
+	A += B
+}
+int main {
+	list int Parts = {1, 2, 3}
+	int I = 0
+	both Parts[I], Parts[I + 1]
+	return 0
+}
+
+### err_list_changed_while_element_lent
+// expect: can't lend 'Parts' as mutable twice at the same time
+int main {
+	list int Parts = {1, 2}
+	int I = 0
+	int &M = Parts[I]
+	Parts.add 3
+	M = 3
 	return 0
 }
