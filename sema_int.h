@@ -197,7 +197,8 @@ void check_loans(Checker *C, FnDecl *fn);
 Symbol *address_of_local(const Expr *e);
 
 Type *sema_peek_type(Checker *C, Expr *e);
-bool type_has_defaults(const Type *t);              /* a field inside has a default (int Legs = 4) */
+bool type_has_defaults(const Type *t);
+void sema_add_function(Checker *C, FnDecl *fn);   /* a generic's instance, made late */              /* a field inside has a default (int Legs = 4) */
 Expr *sema_made_with_defaults(Checker *C, Type *t, SrcLoc at);   /* `T{}` for a declaration without a value, or NULL */   /* the type e would have, checking a copy; NULL on errors */
 
 void no_auto(VarDecl *v, Type *t);

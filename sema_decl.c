@@ -530,6 +530,17 @@ static void resolve_signature(Checker *C, FnDecl *fn)
 	fn->ret_type = r;
 }
 
+/* a function made after the rest were collected (a generic's instance) */
+void sema_add_function(Checker *C, FnDecl *fn)
+{
+	int file = C->cur_file;
+	C->cur_file = fn->loc.file;
+	resolve_signature(C, fn);
+	add_name(C, (GlobalName){ .name = fn->name, .kind = GN_FN, .fn = fn, .decl = fn, .file = fn->loc.file,
+				  .loc = fn->loc });
+	C->cur_file = file;
+}
+
 static void collect_functions(Checker *C)
 {
 	collect_callbacks(C);
@@ -1216,12 +1227,18 @@ bool sema_check(Arena *arena, Program *prog, Sema *out)
 	for (int i = 0; i < prog->decls.len; i++) {
 		Decl *d = prog->decls.items[i];
 		if (d->kind == DECL_FN) {
+			int errors = diag_error_count();
 			if (d->as.fn->body)
 				check_function(&C, d->as.fn);
+			if (diag_error_count() != errors && d->as.fn->made_for.file >= 0)
+				sema_note(d->as.fn->made_for, "('%s' was made for this call)", d->as.fn->name);
 		} else if (d->kind == DECL_OBJECT) {
 			ObjectDecl *od = d->as.object;
+			int errors = diag_error_count();
 			for (int j = 0; j < od->methods.len; j++)
 				check_function(&C, od->methods.items[j]);
+			if (diag_error_count() != errors && od->generic)
+				sema_note(od->made_for, "('%s' was made for this)", od->name);
 		}
 	}
 	check_handler_flows(&C);

@@ -1,0 +1,11 @@
+use local generics
+
+int main {
+	queue<str> Q
+	Q.put "a"
+	Q.put "b"
+	println Q.take
+	show_each Q.Items
+	list double Ds = {1.5, 2}
+	show_each Ds
+}

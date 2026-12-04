@@ -108,6 +108,10 @@ struct TypeExpr {
 	Expr *len;             /* ARRAY: constant expression; NULL = from initializer */
 	bool is_const;         /* REF/SLICE: shared rather than mutable */
 	struct Type *resolved; /* sema */
+	/* NAMED, a generic's instance (`stack<int>`): name is the instance's
+	 * ("stack<int>"), generic the generic's ("stack"), args its types */
+	const char *generic;
+	VEC(TypeExpr *) args;
 };
 
 /* ---- expressions ------------------------------------------------------ */
@@ -427,6 +431,7 @@ struct FnDecl {
 	bool is_inner;           /* only its object's own methods may call it */
 	bool is_prototype;       /* declared without a body */
 	FnDecl *definition;      /* sema: for prototypes, the matching definition */
+	SrcLoc made_for;         /* a generic function's instance: the call it was made for (file -1: none) */
 
 	ObjectDecl *owner;       /* enclosing object, NULL for free functions */
 	FnDecl *overrides;       /* sema */
@@ -465,6 +470,11 @@ struct ObjectDecl {
 	FnDecl *drop_fn;         /* the destructor, if declared */
 	FnDecl *make_fn;         /* what runs when one is made (`rocket { }`), if declared */
 	struct Type *ty;         /* sema */
+	/* an instance of a generic (`stack<int>`): the generic's name, and the
+	 * types it was made for */
+	const char *generic;
+	VEC(TypeExpr *) targs;
+	SrcLoc made_for;         /* (where it was first wanted) */
 };
 
 typedef struct EnumItem {
@@ -524,12 +534,33 @@ typedef struct NativeLib {
 
 typedef VEC(NativeLib) NativeLibVec;
 
+/* A generic (`object stack<T> {`, `T lesser<T> T A, T B {`): not itself in
+ * the program, but read again for each set of types it's used with, its
+ * parameters standing for them. Objects' are made by the parser (from
+ * every `stack<int>` it reads); functions' by sema, for each call, from
+ * the types of what it's given. */
+typedef struct GenericDecl {
+	const char *name;
+	bool is_fn;
+	VEC(const char *) params;     /* T, U ... */
+	FnDecl *fn;                   /* a function: as read, its parameters as types (for working them out) */
+	SrcLoc loc;
+	/* where it's written, to be read again */
+	int file;
+	const char *path;
+	const char *src;
+	const char *start;
+	int line;
+} GenericDecl;
+
 typedef struct Program {
 	const char *main_file;
 	NativeLibVec natives;
 	DeclVec decls;           /* every file's declarations, dependencies first */
 	SourceFileVec files;
 	VEC(const char *) json_skipped; /* struct names, each followed by why json.from can't take it */
+	VEC(GenericDecl *) generics;
+	void *loader;            /* the parser's (for sema's generic functions) */
 } Program;
 
 /* ---- constructors & helpers (ast.c) ----------------------------------- */

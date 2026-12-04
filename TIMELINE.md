@@ -175,6 +175,7 @@ changing for.
 | 1.67.0 | 29 November | See-through shapes in the world library: a color with a fourth pair (`#33669980`), blended over what's behind it; and what's typed (`on_text`, `typed`) |
 | 1.68.0 | 30 November | Big meshes, quick: `set_mesh` gives C a mesh's points and triangles all at once, and the world library's meshes grow by half again, not a point at a time |
 | 1.69.0 | 4 December | Three for the language: `?:` (`Ready ? "go" : "wait"`), defaults for fields (`int Legs = 4`), and `.copy` made by Cabby for structs and objects, a field at a time |
+| 1.70.0 | 4 December | Generics: `object stack<T>`, `struct pair<K, V>`, and `T lesser<T> T A, T B`, each made for the types it's used with (a function's worked out from what it's given) |
 
 ---
 
@@ -2714,6 +2715,27 @@ the language was in the way:
   file or a handler; the error says which. Lists and lookups of such
   objects can be copied now too. Kiln wrote a `copy` for every object,
   each naming every field (one forgotten is a field lost on undo).
+
+*Version 1.70.0, generics:* an object, a struct or a function written once
+for any type, `<T>` (or `<K, V>`) after its name:
+`object stack<T> { list T Items ... }`, used as `stack<int>`;
+`T lesser<T> T A, T B { return A < B ? A : B }`, called as `lesser(3, 7)`.
+Each set of types gets its own copy (as C++'s templates do, not as Java's
+erased ones), checked as if written out for them, so an error inside says
+where it is, with a note at the use it was made for. They're made by
+reading the generic's text again with its names standing for the types:
+the parser keeps each generic (where it's written, and its names), reads
+it as written once (for what's wrong with it, its names as types for that
+while), and makes every object's instance it reads a use of
+(`stack<int>`, then the `node<int>` inside that, and so on); sema makes a
+function's for each call, its types worked out from what's given
+(`lesser(2.5, 9)` makes both doubles), named as Cabby writes types
+(`lesser<double>`, `stack<pair<str, int>>`). Everything after sees
+ordinary objects and functions, so neither back end changed. `.copy`
+works on numbers too now (itself), so a generic can copy a `T` whatever it
+is. Not yet: methods with types of their own, unions made for types, json
+for a generic struct, and a generic object made only inside a generic
+function (it needs a use outside too).
 
 ## Along the way (dates not recorded)
 

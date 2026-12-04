@@ -14,6 +14,8 @@
 
 /* ================================================================ loader */
 
+typedef VEC(const char *) Names;
+
 typedef struct Loader {
 	Arena *A;
 	Program *prog;
@@ -24,6 +26,11 @@ typedef struct Loader {
 	VEC(const char *) callables; /* functions and methods that take arguments */
 	VEC(const char *) fields;    /* field names of objects, structs and unions */
 	int depth;
+	VEC(const char *) generic_names;   /* objects and structs made for types: stack (of stack<T>) */
+	/* generic objects' instances wanted (`stack<int>` read): each the
+	 * instance's name, then the generic's, then its types */
+	VEC(TypeExpr *) wanted;
+	VEC(const char *) made;      /* instances made */
 } Loader;
 
 typedef struct Parser {
@@ -39,6 +46,16 @@ typedef struct Parser {
 	bool in_switch_case;         /* a case label line is legal */
 	int layout_errors;           /* per-block indentation error budget */
 	int stmt_indent;             /* the statement being read's line's indent (for an else block) */
+	/* reading a generic again, for some types: its parameters' names, the
+	 * types they stand for, and the instance's name */
+	int nsubst;
+	const char **subst_names;
+	TypeExpr **subst;
+	const char *instance_name;
+	bool in_generic;             /* reading a generic as written (its parameters aren't types yet) */
+	Names generic_params;        /* (its parameters) */
+	const char *own_generic;     /* inside a generic object: its name (alone, it's this instance) */
+	bool pending_gt;             /* `>>` closed two: one is still to come */
 } Parser;
 
 static bool is_type_name(Parser *P, const char *s, int len)
@@ -127,6 +144,17 @@ static void prescan_types(Loader *ld, const char *path, const char *src)
 				end = n.start + n.length;
 			}
 			add_type_name(ld, t.start, (int)(end - t.start));
+			{
+				Lexer copy = L;
+				if (prev != TOK_KW_ENUM && lexer_next(&copy).kind == TOK_LT) {   /* object stack<T> */
+					bool known = false;
+					for (int i = 0; i < ld->generic_names.len && !known; i++)
+						known = (int)strlen(ld->generic_names.items[i]) == (int)(end - t.start) &&
+							memcmp(ld->generic_names.items[i], t.start, (size_t)(end - t.start)) == 0;
+					if (!known)
+						vec_push(ld->A, ld->generic_names, arena_strndup(ld->A, t.start, (size_t)(end - t.start)));
+				}
+			}
 			/* an enum's name is also where its methods' names start (weekday.text) */
 			if (prev == TOK_KW_ENUM)
 				add_namespace(ld, t.start, (int)(end - t.start));
@@ -501,6 +529,196 @@ typedef struct DeclSpec {
 	Token first;
 } DeclSpec;
 
+/* ---- generics: `object stack<T> {`, `stack<int> S` */
+
+typedef struct {
+	char *s;
+	size_t len, cap;
+} Text;
+
+static void tput(Text *t, const char *fmt, ...)
+{
+	va_list ap;
+	for (;;) {
+		va_start(ap, fmt);
+		int n = vsnprintf(t->s ? t->s + t->len : NULL, t->s ? t->cap - t->len : 0, fmt, ap);
+		va_end(ap);
+		if (t->s && t->len + (size_t)n < t->cap) {
+			t->len += (size_t)n;
+			return;
+		}
+		t->cap = (t->cap + (size_t)n + 1) * 2;
+		t->s = realloc(t->s, t->cap);
+		if (!t->s) {
+			fprintf(stderr, "out of memory\n");
+			exit(1);
+		}
+	}
+}
+
+static bool name_listed(const char *const *items, int n, const char *s, int len);
+
+static void type_text(Text *t, const TypeExpr *te)
+{
+	switch (te->kind) {
+	case TYPEX_LIST:    tput(t, "list "); type_text(t, te->inner); return;
+	case TYPEX_LINK:    tput(t, "link "); type_text(t, te->inner); return;
+	case TYPEX_LOOKUP:  tput(t, "lookup "); type_text(t, te->key); tput(t, " "); type_text(t, te->inner); return;
+	case TYPEX_ADDRESS:
+		tput(t, "address");
+		if (te->inner) {
+			tput(t, " ");
+			type_text(t, te->inner);
+		}
+		return;
+	case TYPEX_REF: case TYPEX_SLICE: case TYPEX_ARRAY:
+		type_text(t, te->inner);
+		tput(t, te->kind == TYPEX_ARRAY ? "[]" : "&");
+		return;
+	default:
+		tput(t, "%s", te->name ? te->name : "?");
+	}
+}
+
+/* whether a type is written with one of the generic's own parameters
+ * (stack<T>, list T): not yet a type */
+static bool mentions_param(Parser *P, const TypeExpr *te)
+{
+	if (!te)
+		return false;
+	if (te->kind == TYPEX_NAMED) {
+		for (int i = 0; i < P->generic_params.len; i++)
+			if (te->name && strcmp(te->name, P->generic_params.items[i]) == 0)
+				return true;
+		for (int i = 0; i < te->args.len; i++)
+			if (mentions_param(P, te->args.items[i]))
+				return true;
+		return false;
+	}
+	return mentions_param(P, te->inner) || mentions_param(P, te->key);
+}
+
+static bool is_generic_name(Parser *P, const char *s, int len)
+{
+	return name_listed((const char *const *)P->ld->generic_names.items, P->ld->generic_names.len, s, len);
+}
+
+/* the type a generic's parameter stands for, reading it again (NULL: not one) */
+static TypeExpr *substituted(Parser *P, const char *s, int len, SrcLoc at)
+{
+	for (int i = 0; i < P->nsubst; i++)
+		if ((int)strlen(P->subst_names[i]) == len && memcmp(P->subst_names[i], s, (size_t)len) == 0) {
+			TypeExpr *t = ast_type_expr(P->arena, TYPEX_NAMED, at);
+			*t = *P->subst[i];
+			t->loc = at;
+			return t;
+		}
+	return NULL;
+}
+
+/* a type as text, as Cabby writes it (an instance's name is made of its
+ * types': stack<list int>) */
+static void type_text(Text *t, const TypeExpr *te);
+
+static const char *instance_name(Parser *P, const char *generic, TypeExpr **args, int n)
+{
+	Text t = { 0 };
+	tput(&t, "%s<", generic);
+	for (int i = 0; i < n; i++) {
+		if (i)
+			tput(&t, ", ");
+		type_text(&t, args[i]);
+	}
+	tput(&t, ">");
+	const char *s = arena_strndup(P->arena, t.s, t.len);
+	free(t.s);
+	return s;
+}
+
+/* `>` closing a generic's types (or half of `>>`, closing two) */
+static bool close_angle(Parser *P)
+{
+	if (P->pending_gt) {
+		P->pending_gt = false;
+		return true;
+	}
+	if (match(P, TOK_GT))
+		return true;
+	if (check(P, TOK_SHR)) {
+		advance(P);
+		P->pending_gt = true;
+		return true;
+	}
+	error_at(P, P->cur, "expected '>' after the types, found %s", describe(P->cur));
+	return false;
+}
+
+static bool parse_decl_spec(Parser *P, DeclSpec *ds, bool allow_storage);
+
+/* `stack<int, str>`, after the generic's name (at the `<`): the instance's
+ * type, and (when it's for real types, not a generic's own parameters) the
+ * instance wanted */
+static TypeExpr *parse_instance_type(Parser *P, Token name)
+{
+	SrcLoc at = loc_of(P, name);
+	const char *generic = tok_text(P, name);
+	if (!check(P, TOK_LT) && P->own_generic && strcmp(P->own_generic, generic) == 0)
+		/* inside stack<T>, stack alone is the one being read */
+		return ast_type_named(P->arena, P->instance_name ? P->instance_name : generic, false, at);
+	if (!check(P, TOK_LT)) {
+		error_at(P, name, "'%s' is made for types, given in '<>' after it: '%s<int>'", generic, generic);
+		return NULL;
+	}
+	advance(P);
+	TypeExpr *te = ast_type_expr(P->arena, TYPEX_NAMED, at);
+	te->generic = generic;
+	do {
+		DeclSpec inner;
+		if (!starts_type(P, P->cur)) {
+			error_at(P, P->cur, "expected a type for '%s', found %s", generic, describe(P->cur));
+			return NULL;
+		}
+		if (!parse_decl_spec(P, &inner, false) || !inner.base)
+			return NULL;
+		vec_push(P->arena, te->args, inner.base);
+	} while (!P->pending_gt && match(P, TOK_COMMA));
+	if (!close_angle(P))
+		return NULL;
+	te->name = instance_name(P, generic, te->args.items, te->args.len);
+	if (!mentions_param(P, te))
+		vec_push(P->arena, P->ld->wanted, te);
+	return te;
+}
+
+/* `<T, U>` after a generic's name, read (parse_top found them already) */
+static void skip_generic_params(Parser *P)
+{
+	advance(P);   /* < */
+	while (check(P, TOK_IDENT) || check(P, TOK_COMMA))
+		advance(P);
+	expect(P, TOK_GT, "'>' after the generic's parameters");
+}
+
+/* A generic's parameters, written `<T, U>` after the token that copy is at
+ * (a name): how many, put in names (0: none, or not written so) */
+static int generic_params_at(Parser *P, Lexer copy, Names *names)
+{
+	copy.quiet = true;
+	if (lexer_next(&copy).kind != TOK_LT)
+		return 0;
+	for (;;) {
+		Token n = lexer_next(&copy);
+		if (n.kind != TOK_IDENT)
+			return 0;
+		vec_push(P->arena, *names, tok_text(P, n));
+		Token after = lexer_next(&copy);
+		if (after.kind == TOK_GT)
+			return names->len;
+		if (after.kind != TOK_COMMA)
+			return 0;
+	}
+}
+
 /* Parses a built-in type keyword sequence (int, unsigned long, ...). */
 static TypeExpr *parse_builtin_type(Parser *P)
 {
@@ -574,7 +792,8 @@ static TypeExpr *parse_lookup_key(Parser *P)
 	Token first = P->cur;
 	if (check(P, TOK_IDENT) && is_type_name(P, P->cur.start, P->cur.length)) {
 		advance(P);
-		return ast_type_named(P->arena, tok_text(P, first), false, loc_of(P, first));
+		TypeExpr *s = substituted(P, first.start, first.length, loc_of(P, first));
+		return s ? s : ast_type_named(P->arena, tok_text(P, first), false, loc_of(P, first));
 	}
 	const char *sign = NULL;
 	if (check(P, TOK_KW_SIGNED) || check(P, TOK_KW_UNSIGNED)) {
@@ -748,8 +967,17 @@ base:
 		ds->base = ast_type_named(P->arena, tok_text(P, P->cur), false, loc_of(P, P->cur));
 		advance(P);
 	} else if (check(P, TOK_IDENT) && is_type_name(P, P->cur.start, P->cur.length)) {
-		ds->base = ast_type_named(P->arena, tok_text(P, P->cur), false, loc_of(P, P->cur));
+		Token n = P->cur;
 		advance(P);
+		TypeExpr *s = substituted(P, n.start, n.length, loc_of(P, n));
+		if (s)
+			ds->base = s;
+		else if (is_generic_name(P, n.start, n.length))
+			ds->base = parse_instance_type(P, n);
+		else
+			ds->base = ast_type_named(P->arena, tok_text(P, n), false, loc_of(P, n));
+		if (!ds->base)
+			return false;
 	} else if (ds->is_auto) {
 		return true;
 	} else {
@@ -936,6 +1164,23 @@ static bool name_listed(const char *const *items, int n, const char *s, int len)
 		vec_push((LD)->A, (LD)->LIST, arena_strndup((LD)->A, (S), (size_t)(N))); \
 } while (0)
 
+/* after a `<`: past the matching `>` (two for `>>`), the token after it */
+static Token skip_angles(Lexer *L)
+{
+	int depth = 1;
+	Token t;
+	do {
+		t = lexer_next(L);
+		if (t.kind == TOK_LT)
+			depth++;
+		else if (t.kind == TOK_GT)
+			depth--;
+		else if (t.kind == TOK_SHR)
+			depth -= 2;
+	} while (depth > 0 && t.kind != TOK_NEWLINE && t.kind != TOK_EOF);
+	return depth <= 0 ? lexer_next(L) : t;
+}
+
 /* One line at the level of declarations (top level, or directly inside an
  * object, struct or union), starting at `t`. */
 static void prescan_decl_line(Loader *ld, Token t, Lexer *L, bool in_type)
@@ -978,6 +1223,8 @@ static void prescan_decl_line(Loader *ld, Token t, Lexer *L, bool in_type)
 				return;
 			t = lexer_next(L);
 		}
+		if (t.kind == TOK_LT)
+			t = skip_angles(L);   /* stack<int> */
 	} else {
 		return;
 	}
@@ -987,6 +1234,8 @@ static void prescan_decl_line(Loader *ld, Token t, Lexer *L, bool in_type)
 		return;
 	Token name = t;
 	t = lexer_next(L);
+	if (t.kind == TOK_LT)
+		t = skip_angles(L);       /* lesser<T>: a generic function's parameters */
 	switch (t.kind) {
 	case TOK_NEWLINE: case TOK_EOF: case TOK_EQ: case TOK_LBRACKET: case TOK_COMMA:
 		if (in_type)
@@ -1178,10 +1427,29 @@ static Expr *parse_primary(Parser *P)
 	case TOK_IDENT:
 		advance(P);
 		if (is_type_name(P, t.start, t.length)) {
+			/* a generic's parameter (T{...}), or an instance (pair<str, int>{...}) */
+			TypeExpr *ty = substituted(P, t.start, t.length, loc_of(P, t));
+			if (!ty && is_generic_name(P, t.start, t.length) &&
+			    (check(P, TOK_LT) || (P->own_generic && strlen(P->own_generic) == (size_t)t.length &&
+						  memcmp(P->own_generic, t.start, (size_t)t.length) == 0))) {
+				ty = parse_instance_type(P, t);
+				if (!ty)
+					return ast_expr(P->arena, EXPR_INT, loc_of(P, t));
+			}
+			if (ty && !(check(P, TOK_LBRACE) && !P->no_init)) {
+				if (check(P, TOK_DOT) && ty->kind == TYPEX_NAMED) {
+					e = ast_expr(P->arena, EXPR_IDENT, loc_of(P, t));   /* stack<int>.make */
+					e->as.ident.name = ty->name;
+					return e;
+				}
+				error_at(P, t, "'%.*s' is a type, not a value", t.length, t.start);
+				return ast_expr(P->arena, EXPR_INT, loc_of(P, t));
+			}
 			if (check(P, TOK_LBRACE) && !P->no_init) {
 				Token open = P->cur;
 				advance(P);
-				return parse_initializer_list(P, ast_type_named(P->arena, tok_text(P, t), false, loc_of(P, t)), open);
+				return parse_initializer_list(P, ty ? ty : ast_type_named(P->arena, tok_text(P, t), false,
+											  loc_of(P, t)), open);
 			}
 			if (!check(P, TOK_DOT)) {
 				error_at(P, t, "'%.*s' is a type, not a value", t.length, t.start);
@@ -1896,6 +2164,8 @@ static bool starts_decl(Parser *P)
 		return true;
 	if (t.kind == TOK_IDENT && is_type_name(P, t.start, t.length)) {
 		Token n = peek(P);
+		if (n.kind == TOK_LT && is_generic_name(P, t.start, t.length))
+			return true;   /* stack<int> S */
 		if (t.length == 7 && memcmp(t.start, "address", 7) == 0 && (is_builtin_type_kw(n.kind) ||
 		    n.kind == TOK_KW_STRUCT || n.kind == TOK_KW_LIST))
 			return true;   /* address int A */
@@ -2533,6 +2803,21 @@ static ObjectDecl *parse_object(Parser *P, ObjectKind kind, Token kw)
 	}
 	ObjectDecl *obj = ast_object(P->arena, kind, tok_text(P, P->cur), loc_of(P, P->cur));
 	advance(P);
+	if (check(P, TOK_LT)) {
+		/* stack<T>: read once as it is (parse_top), then again for each
+		 * instance, named for its types */
+		if (kind == OBJ_UNION) {
+			error_at(P, P->cur, "a union can't be made for types (only an object or a struct)");
+			return NULL;
+		}
+		skip_generic_params(P);
+		if (P->instance_name) {
+			obj->name = P->instance_name;
+			obj->generic = P->own_generic;
+			for (int i = 0; i < P->nsubst; i++)
+				vec_push(P->arena, obj->targs, P->subst[i]);
+		}
+	}
 
 	if (check(P, TOK_COLON)) {
 		if (kind != OBJ_OBJECT) {
@@ -2786,6 +3071,11 @@ static bool body_follows(Parser *P)
 	copy.quiet = true;
 	lexer_next(&copy);                 /* the name */
 	Token n = lexer_next(&copy);
+	if (n.kind == TOK_LT) {            /* a generic's parameters: stack<T> */
+		while (n.kind != TOK_GT && n.kind != TOK_NEWLINE && n.kind != TOK_EOF)
+			n = lexer_next(&copy);
+		n = lexer_next(&copy);
+	}
 	if (n.kind == TOK_NEWLINE) {
 		n = lexer_next(&copy);
 		return n.kind == TOK_LBRACE && n.bol;
@@ -2861,7 +3151,188 @@ static void add_own_c(Parser *P, const char *path)
 	vec_push(P->arena, P->ld->prog->natives, nl);
 }
 
+static void parse_top_inner(Parser *P);
+
+/* A function's line written as a generic (`T lesser<T> T A, T B {`): its
+ * name, and its parameters put in names (0: not a generic) */
+static int generic_fn_params(Parser *P, Names *names, Token *fname)
+{
+	Lexer copy = P->lex;
+	copy.quiet = true;
+	Token prev = P->cur;
+	for (;;) {
+		Lexer before = copy;
+		Token t = lexer_next(&copy);
+		if (t.kind == TOK_NEWLINE || t.kind == TOK_EOF || t.kind == TOK_LBRACE || t.kind == TOK_EQ)
+			return 0;
+		if (t.kind == TOK_LT && prev.kind == TOK_IDENT && !is_type_name(P, prev.start, prev.length)) {
+			*fname = prev;
+			return generic_params_at(P, before, names);
+		}
+		prev = t;
+	}
+}
+
+/* A declaration at the top: a generic (stack<T>, lesser<T>) is read as it
+ * is, to find what's wrong with it, and kept to be read again for each
+ * set of types it's used with; anything else goes into the program. */
 static void parse_top(Parser *P)
+{
+	Token t = P->cur;
+	Names names = { 0 };
+	Token gname = { 0 };
+	bool is_fn = false;
+	if (!P->instance_name) {
+		if (t.kind == TOK_KW_OBJECT || t.kind == TOK_KW_STRUCT || t.kind == TOK_KW_UNION) {
+			Lexer copy = P->lex;
+			copy.quiet = true;
+			gname = lexer_next(&copy);
+			if (gname.kind == TOK_IDENT)
+				generic_params_at(P, copy, &names);
+		} else if (t.kind != TOK_USE && t.kind != TOK_KW_ENUM) {
+			if (generic_fn_params(P, &names, &gname))
+				is_fn = true;
+		}
+	}
+	if (names.len == 0) {
+		parse_top_inner(P);
+		return;
+	}
+	Loader *ld = P->ld;
+	int decls_before = ld->prog->decls.len, types_before = ld->types.len;
+	for (int i = 0; i < names.len; i++)
+		add_type_name(ld, names.items[i], (int)strlen(names.items[i]));
+	bool was_in = P->in_generic;
+	P->in_generic = true;
+	P->generic_params.len = 0;
+	for (int i = 0; i < names.len; i++)
+		vec_push(P->arena, P->generic_params, names.items[i]);
+	P->own_generic = is_fn ? NULL : tok_text(P, gname);
+	parse_top_inner(P);
+	P->in_generic = was_in;
+	P->generic_params.len = 0;
+	P->own_generic = NULL;
+	ld->types.len = types_before;
+	if (ld->prog->decls.len <= decls_before)
+		return;
+	Decl *d = ld->prog->decls.items[decls_before];
+	ld->prog->decls.len = decls_before;   /* (not itself in the program) */
+	GenericDecl *g = arena_alloc(P->arena, sizeof *g);
+	g->name = tok_text(P, gname);
+	g->is_fn = is_fn;
+	for (int i = 0; i < names.len; i++)
+		vec_push(P->arena, g->params, names.items[i]);
+	g->fn = is_fn && d->kind == DECL_FN ? d->as.fn : NULL;
+	g->loc = loc_of(P, gname);
+	g->file = P->file;
+	g->path = P->path;
+	g->src = P->lex.src;
+	g->start = t.start;
+	g->line = t.line;
+	for (int i = 0; i < ld->prog->generics.len; i++)
+		if (strcmp(ld->prog->generics.items[i]->name, g->name) == 0) {
+			error_at(P, gname, "'%s' is already made for types", g->name);
+			return;
+		}
+	if (is_fn && g->fn && (g->fn->is_extern || g->fn->is_prototype)) {
+		error_at(P, gname, "a generic function needs its body here");
+		return;
+	}
+	vec_push(P->arena, ld->prog->generics, g);
+}
+
+/* An instance of a generic: it read again, its parameters standing for
+ * these types, named name (stack<int>). It goes into the program. */
+static void parse_instance(Loader *ld, GenericDecl *g, TypeExpr **args, const char *name)
+{
+	Parser P;
+	memset(&P, 0, sizeof P);
+	P.ld = ld;
+	P.arena = ld->A;
+	P.file = g->file;
+	P.path = g->path;
+	diag_set_file(g->file);
+	lexer_init(&P.lex, ld->A, g->path, g->src);
+	P.lex.is_namespace = loader_is_namespace;
+	P.lex.ns_ctx = ld;
+	P.lex.cur = P.lex.line_start = g->start;
+	P.lex.line = g->line;
+	P.lex.at_line_start = true;
+	P.nsubst = g->params.len;
+	P.subst_names = g->params.items;
+	P.subst = args;
+	P.instance_name = name;
+	P.own_generic = g->is_fn ? NULL : g->name;
+	int types_before = ld->types.len;
+	for (int i = 0; i < g->params.len; i++)
+		add_type_name(ld, g->params.items[i], (int)strlen(g->params.items[i]));
+	advance(&P);
+	parse_top(&P);
+	ld->types.len = types_before;
+}
+
+static GenericDecl *find_generic(Program *prog, const char *name, bool is_fn)
+{
+	for (int i = 0; i < prog->generics.len; i++)
+		if (prog->generics.items[i]->is_fn == is_fn && strcmp(prog->generics.items[i]->name, name) == 0)
+			return prog->generics.items[i];
+	return NULL;
+}
+
+/* every generic object's instance wanted (stack<int>), and those wanted
+ * by them (a stack<int>'s node<int>), made */
+static void make_instances(Loader *ld)
+{
+	for (int i = 0; i < ld->wanted.len; i++) {
+		TypeExpr *w = ld->wanted.items[i];
+		if (name_listed((const char *const *)ld->made.items, ld->made.len, w->name, (int)strlen(w->name)))
+			continue;
+		vec_push(ld->A, ld->made, w->name);
+		GenericDecl *g = find_generic(ld->prog, w->generic, false);
+		if (!g)
+			continue;   /* (it had an error) */
+		if (g->params.len != w->args.len) {
+			diag_report_in(DIAG_ERROR, w->loc.file, w->loc.line, w->loc.col, "'%s' is made for %d type%s ('%s<%s%s>'), not %d", g->name,
+				    g->params.len, g->params.len == 1 ? "" : "s", g->name, g->params.items[0],
+				    g->params.len > 1 ? ", ..." : "", w->args.len);
+			continue;
+		}
+		if (ld->made.len > 1000) {
+			diag_report_in(DIAG_ERROR, w->loc.file, w->loc.line, w->loc.col, "too many instances of generics (is one made for itself, "
+				    "inside itself, for ever?)");
+			return;
+		}
+		int before = ld->prog->decls.len;
+		parse_instance(ld, g, w->args.items, w->name);
+		for (int k = before; k < ld->prog->decls.len; k++)
+			if (ld->prog->decls.items[k]->kind == DECL_OBJECT &&
+			    strcmp(ld->prog->decls.items[k]->as.object->name, w->name) == 0)
+				ld->prog->decls.items[k]->as.object->made_for = w->loc;
+	}
+}
+
+/* sema: a generic function's instance, for these types (as written: sema's
+ * own, preset), named name. Any object it needs that wasn't made already
+ * is counted in new_objects. */
+FnDecl *parse_function_instance(Program *prog, GenericDecl *g, TypeExpr **args, const char *name, int *new_objects)
+{
+	Loader *ld = prog->loader;
+	int before = prog->decls.len;
+	parse_instance(ld, g, args, name);
+	make_instances(ld);
+	FnDecl *fn = NULL;
+	*new_objects = 0;
+	for (int i = before; i < prog->decls.len; i++) {
+		Decl *d = prog->decls.items[i];
+		if (d->kind == DECL_FN && strcmp(d->as.fn->name, name) == 0)
+			fn = d->as.fn;
+		else if (d->kind == DECL_OBJECT)
+			(*new_objects)++;
+	}
+	return fn;
+}
+
+static void parse_top_inner(Parser *P)
 {
 	Token t = P->cur;
 	SrcLoc l = loc_of(P, t);
@@ -3227,7 +3698,12 @@ static void parse_top(Parser *P)
 		return;
 	}
 	advance(P);
-	FnDecl *fn = parse_fn_rest(P, ds.base, name, NULL, ds.is_extern, ds.is_static, t.bol ? t.indent : 0);
+	if (check(P, TOK_LT))
+		skip_generic_params(P);   /* lesser<T> */
+	FnDecl *fn = P->instance_name ?
+		parse_fn_rest_as(P, ds.base, P->instance_name, loc_of(P, name), NULL, ds.is_extern, ds.is_static,
+				 t.bol ? t.indent : 0) :
+		parse_fn_rest(P, ds.base, name, NULL, ds.is_extern, ds.is_static, t.bol ? t.indent : 0);
 	Decl *d = ast_decl(P->arena, DECL_FN, l);
 	d->is_static = ds.is_static;
 	d->as.fn = fn;
@@ -3350,11 +3826,6 @@ typedef struct {
 	const char *lo, *hi;   /* JK_INT: the range a value must be in ("" for long) */
 } JsonType;
 
-typedef struct {
-	char *s;
-	size_t len, cap;
-} Text;
-
 typedef VEC(const char *) NameVec;
 
 static const char *arena_sprintf(Arena *A, const char *fmt, ...)
@@ -3367,25 +3838,6 @@ static const char *arena_sprintf(Arena *A, const char *fmt, ...)
 	return arena_strndup(A, buf, strlen(buf));
 }
 
-static void tput(Text *t, const char *fmt, ...)
-{
-	va_list ap;
-	for (;;) {
-		va_start(ap, fmt);
-		int n = vsnprintf(t->s ? t->s + t->len : NULL, t->s ? t->cap - t->len : 0, fmt, ap);
-		va_end(ap);
-		if (t->s && t->len + (size_t)n < t->cap) {
-			t->len += (size_t)n;
-			return;
-		}
-		t->cap = (t->cap + (size_t)n + 1) * 2;
-		t->s = realloc(t->s, t->cap);
-		if (!t->s) {
-			fprintf(stderr, "out of memory\n");
-			exit(1);
-		}
-	}
-}
 
 static Decl *json_find_decl(Program *p, const char *name)
 {
@@ -3695,6 +4147,11 @@ static void add_json_for_structs(Loader *ld)
 		Decl *d = p->decls.items[i];
 		if (d->kind != DECL_OBJECT || d->as.object->kind != OBJ_STRUCT)
 			continue;
+		if (d->as.object->generic) {
+			vec_push(ld->A, p->json_skipped, d->as.object->name);
+			vec_push(ld->A, p->json_skipped, "it's a generic's instance (not yet)");
+			continue;
+		}
 		const char *why = json_struct(p, ld->A, d->as.object, &t, &enums);
 		if (why) {
 			vec_push(ld->A, p->json_skipped, d->as.object->name);
@@ -3709,22 +4166,25 @@ static void add_json_for_structs(Loader *ld)
 
 Program *parse_program(Arena *arena, const char *path, const char *const *lib_dirs)
 {
-	Loader ld;
-	memset(&ld, 0, sizeof ld);
+	Loader *ldp = arena_alloc(arena, sizeof *ldp);
+#define ld (*ldp)
 	ld.A = arena;
 	ld.lib_dirs = lib_dirs;
 	ld.prog = arena_alloc(arena, sizeof *ld.prog);
 	add_type_name(&ld, "handler", 7);   /* built in: a window's method (parameters only) */
 	ld.prog->main_file = path;
 	parse_file(&ld, path, (SrcLoc){ -1, 0, 0 });
+	ld.prog->loader = ldp;
+	make_instances(&ld);
 	add_json_for_structs(&ld);
 	return ld.prog;
+#undef ld
 }
 
 Program *parse_program_source(Arena *arena, const char *name, char *src, const char *const *lib_dirs)
 {
-	Loader ld;
-	memset(&ld, 0, sizeof ld);
+	Loader *ldp = arena_alloc(arena, sizeof *ldp);
+#define ld (*ldp)
 	ld.A = arena;
 	ld.lib_dirs = lib_dirs;
 	ld.prog = arena_alloc(arena, sizeof *ld.prog);
@@ -3732,6 +4192,9 @@ Program *parse_program_source(Arena *arena, const char *name, char *src, const c
 	ld.prog->main_file = name;
 	vec_push(ld.A, ld.loaded, name);
 	parse_source(&ld, name, src);
+	ld.prog->loader = ldp;
+	make_instances(&ld);
 	add_json_for_structs(&ld);
 	return ld.prog;
+#undef ld
 }

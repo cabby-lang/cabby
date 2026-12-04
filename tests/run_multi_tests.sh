@@ -35,6 +35,7 @@ check_output headers_and_impl "$DIR/multi/main.cby" $'42 true 12\n5 10\nprintf 7
 check_output example "$DIR/../examples/example.cby" $'The char you chose is...\nf\n5'
 check_output headerless_module "$DIR/multi/headerless.cby" '42'
 check_output local_prefix "$DIR/multi/prefixed.cby" '5.0 7.0'
+check_output generics "$DIR/multi/generic.cby" $'a\n- b\n- 1.5\n- 2.0'
 # C of one's own beside a header, or a file of plain functions: built by
 # the interpreter into a kept .so (in CABBY_CACHE), or compiled in by -c
 export CABBY_CACHE="$TMP/cache"
