@@ -232,6 +232,36 @@ newest Cabby and runs its tests).
   a terminal program expects; in a gui window, and with `use tui` inside
   another terminal too, as `tmux` runs.
 
+## Bigger programs in Cabby
+
+In this order: each one shows what Cabby still lacks, and the language
+grows to meet it.
+
+- [ ] Cabman, a tiling window manager for Wayland: light and quick, with
+  very simple animations (a window sliding to its place, a fade), but
+  everything a tiling window manager needs (tiling, workspaces, floating
+  windows, fullscreen, several screens, keys of your own).
+  - [ ] *Cabby programs and scripts as its widgets (a bar, a clock, a
+    launcher) and its settings: a settings window, which most tiling
+    window managers lack, changing what's on screen as it's changed.*
+  - [ ] *What it asks of Cabby: a Wayland compositor library (wlroots)
+    used through `extern` and `callback`, with its structs, its lists of
+    listeners and its event loop; and a way for scripts to talk to it
+    (a socket, as Sway's `swaymsg`).*
+- [ ] A web browser, and a server, both in Cabby: the browser syncs its
+  settings, bookmarks, history and passwords with the server, on your own
+  computer, so every computer has the same.
+  - [ ] *The browser: Cabby's own window, tabs and settings round an
+    engine that draws web pages (WebKitGTK, through `extern`); a page
+    drawn by Cabby's own code is far off.*
+  - [ ] *The server: HTTP(S), an account, and the passwords encrypted
+    before they leave the browser (a real cryptography library, such as
+    libsodium, not one of our own).*
+- [ ] A tiling window manager in a terminal (as `tmux` and `dvtm` are), for
+  SSH sessions: panes, each a shell through a pseudo-terminal, sharing
+  Cabman's tiling and its settings; the terminal emulator (in "Tools
+  written in Cabby") is half of it.
+
 ## Further off
 
 - [ ] Android.
