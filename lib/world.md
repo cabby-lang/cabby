@@ -193,8 +193,18 @@ What comes with it:
 * **Its animations**: each of Blender's actions, by its name.
 
 A model is the size it was made: `set_scale` makes it bigger or smaller
-(`set_size` is for the built-in shapes). Its box, for `touches`, `top` and
-`bottom`, is the box round it as made.
+(`set_size` is for the built-in shapes). Its box, for `top` and `bottom`,
+is the box round it as made.
+
+**A model is solid where its meshes are.** One that doesn't fall (a
+street, a room, a ring of rocks) is, for what falls onto it or runs into
+it, for `touches` and for the mouse, a box round each of its meshes
+(each of Blender's objects in it), not one box round all of it: two
+houses made in one file, with a street between them, let a hero walk
+down the street. One that falls (a hero, a crate) is the box round all
+of it, as it moves. A mesh with a hole in it (an arch) is still the box
+round it: make the arch's sides objects of their own, in Blender, to
+walk through it.
 
 | Member | What it does |
 |---|---|
@@ -478,7 +488,8 @@ each other apart, and stack.
 
 A ball is a ball; any other shape is the box round it, as it stands (see
 [Touching](#touching)): a cylinder lands as a box would, and a turned box
-on its box. It's quick, and right for the shapes games are mostly made
+on its box. A model that doesn't fall is a box round each of its meshes
+(see [Models from Blender](#models-from-blender)). It's quick, and right for the shapes games are mostly made
 of.
 
 A ball dropped from four metres, bouncing lower each time until it rests

@@ -1256,8 +1256,37 @@ static void shape_box(const Shape *s, V3 *lo, V3 *hi)
 	}
 }
 
+/* a model that doesn't fall is solid where its meshes are, each the box
+ * round it (two houses in one model, and the street between them clear);
+ * one that falls (a hero) is the box round all of it. How many boxes. */
+static int solid_parts(const Shape *s)
+{
+	return s->model >= 0 && !s->falls && models[s->model].nparts > 1 ? models[s->model].nparts : 0;
+}
+
+/* the box round mesh k of a model, as it stands in the world */
+static void part_box(const Shape *s, int k, V3 *lo, V3 *hi)
+{
+	M4 m = shape_matrix(s);
+	V3 mlo = models[s->model].plo[k], mhi = models[s->model].phi[k];
+	*lo = v3(1e30f, 1e30f, 1e30f);
+	*hi = v3(-1e30f, -1e30f, -1e30f);
+	for (int i = 0; i < 8; i++) {
+		V3 c = v3(i & 1 ? mhi.x : mlo.x, i & 2 ? mhi.y : mlo.y, i & 4 ? mhi.z : mlo.z);
+		V3 p = m_point(&m, c);
+		*lo = v3(fminf(lo->x, p.x), fminf(lo->y, p.y), fminf(lo->z, p.z));
+		*hi = v3(fmaxf(hi->x, p.x), fmaxf(hi->y, p.y), fmaxf(hi->z, p.z));
+	}
+}
+
+static int boxes_meet(V3 al, V3 ah, V3 bl, V3 bh)
+{
+	return al.x < bh.x && bl.x < ah.x && al.y < bh.y && bl.y < ah.y && al.z < bh.z && bl.z < ah.z;
+}
+
 /* touching: their boxes overlap (a ball's box is a little bigger than it,
- * so balls touch a little early at the corners) */
+ * so balls touch a little early at the corners; a model that doesn't
+ * fall, its meshes' boxes) */
 static int touching(const Shape *a, const Shape *b)
 {
 	if (!a->alive || !b->alive || a == b)
@@ -1265,7 +1294,22 @@ static int touching(const Shape *a, const Shape *b)
 	V3 al, ah, bl, bh;
 	shape_box(a, &al, &ah);
 	shape_box(b, &bl, &bh);
-	return al.x < bh.x && bl.x < ah.x && al.y < bh.y && bl.y < ah.y && al.z < bh.z && bl.z < ah.z;
+	if (!boxes_meet(al, ah, bl, bh))
+		return 0;
+	int na = solid_parts(a), nb = solid_parts(b);
+	for (int i = 0; i < (na ? na : 1); i++) {
+		V3 pl = al, ph = ah;
+		if (na)
+			part_box(a, i, &pl, &ph);
+		for (int j = 0; j < (nb ? nb : 1); j++) {
+			V3 ql = bl, qh = bh;
+			if (nb)
+				part_box(b, j, &ql, &qh);
+			if (boxes_meet(pl, ph, ql, qh))
+				return 1;
+		}
+	}
+	return 0;
 }
 
 int cby_world_shape_touches(int64_t a, int64_t b) { return touching(shape(a), shape(b)); }
@@ -1559,6 +1603,33 @@ static M4 lens_of(const World *w, float aspect)
 /* ---- what's under the mouse: the nearest shape whose box the ray from
  * the camera through that pixel goes into */
 
+/* how far along the ray (from eye, the way dir goes) it goes into the
+ * box (1e30: it misses it) */
+static float ray_into(V3 eye, V3 dir, V3 lo, V3 hi)
+{
+	float t0 = 0, t1 = 1e30f;
+	float o[3] = { eye.x, eye.y, eye.z }, d[3] = { dir.x, dir.y, dir.z };
+	float l[3] = { lo.x, lo.y, lo.z }, h[3] = { hi.x, hi.y, hi.z };
+	for (int k = 0; k < 3; k++) {
+		if (fabsf(d[k]) < 1e-12f) {
+			if (o[k] < l[k] || o[k] > h[k])
+				return 1e30f;
+			continue;
+		}
+		float a = (l[k] - o[k]) / d[k], b = (h[k] - o[k]) / d[k];
+		if (a > b) {
+			float x = a;
+			a = b;
+			b = x;
+		}
+		t0 = fmaxf(t0, a);
+		t1 = fminf(t1, b);
+		if (t0 > t1)
+			return 1e30f;
+	}
+	return t0;
+}
+
 static int64_t pick(int64_t id, double px, double py, int width, int height)
 {
 	World *w = world(id);
@@ -1587,29 +1658,18 @@ static int64_t pick(int64_t id, double px, double py, int width, int height)
 			continue;
 		V3 lo, hi;
 		shape_box(sh, &lo, &hi);
-		float t0 = 0, t1 = 1e30f;
-		float o[3] = { eye.x, eye.y, eye.z }, d[3] = { dir.x, dir.y, dir.z };
-		float l[3] = { lo.x, lo.y, lo.z }, h[3] = { hi.x, hi.y, hi.z };
-		int miss = 0;
-		for (int k = 0; k < 3 && !miss; k++) {
-			if (fabsf(d[k]) < 1e-12f) {
-				if (o[k] < l[k] || o[k] > h[k])
-					miss = 1;
-				continue;
+		float t = ray_into(eye, dir, lo, hi);
+		int nparts = solid_parts(sh);
+		if (nparts && t < best_t) {
+			/* (a model that doesn't fall: into one of its meshes' boxes) */
+			t = 1e30f;
+			for (int k = 0; k < nparts; k++) {
+				part_box(sh, k, &lo, &hi);
+				t = fminf(t, ray_into(eye, dir, lo, hi));
 			}
-			float a = (l[k] - o[k]) / d[k], b = (h[k] - o[k]) / d[k];
-			if (a > b) {
-				float x = a;
-				a = b;
-				b = x;
-			}
-			t0 = fmaxf(t0, a);
-			t1 = fminf(t1, b);
-			if (t0 > t1)
-				miss = 1;
 		}
-		if (!miss && t0 < best_t) {
-			best_t = t0;
+		if (t < best_t) {
+			best_t = t;
 			best = id_of(i);
 		}
 	}
@@ -2174,13 +2234,26 @@ static void physics_meet(int64_t world_id, int64_t id)
 			Shape *o = &shapes[j];
 			if (o->world != world_id || !o->alive || !o->solid || roots[j] == id)
 				continue;
-			Body b = still[j];
-			for (int k = 0; k < nown; k++) {
+			Body whole = still[j];
+			int nparts = solid_parts(o);
+			for (int k = 0; k < nown; k++)
+			for (int pk = 0; pk < (nparts ? nparts : 1); pk++) {
 				Body a = still[own_parts[k] - 1];
+				Body b = whole;
 				/* (quickly: their boxes apart, they don't meet) */
 				if (a.lo.x > b.hi.x || b.lo.x > a.hi.x || a.lo.y > b.hi.y || b.lo.y > a.hi.y || a.lo.z > b.hi.z ||
 				    b.lo.z > a.hi.z)
-					continue;
+					break;
+				if (nparts) {
+					/* (a model's meshes, each solid: the one it's met) */
+					V3 lo, hi;
+					part_box(o, pk, &lo, &hi);
+					b.ball = 0;
+					b.lo = (D3){ lo.x, lo.y, lo.z }, b.hi = (D3){ hi.x, hi.y, hi.z };
+					if (a.lo.x > b.hi.x || b.lo.x > a.hi.x || a.lo.y > b.hi.y || b.lo.y > a.hi.y ||
+					    a.lo.z > b.hi.z || b.lo.z > a.hi.z)
+						continue;
+				}
 				D3 n;
 				double depth;
 				if (!contact(&a, &b, o->model < 0 && o->mesh == MESH_PLANE, &n, &depth) || depth <= 0)
@@ -2196,7 +2269,7 @@ static void physics_meet(int64_t world_id, int64_t id)
 						/* (it's the one standing: the other goes up off it) */
 						o->y -= n.y * depth;
 						moved(world_id, roots[j]);
-						b = still[j];
+						whole = still[j];
 						if (o->vy < 0)
 							o->vy = 0;
 						o->on_ground = 1;
@@ -2210,7 +2283,7 @@ static void physics_meet(int64_t world_id, int64_t id)
 				if (both) {
 					o->x -= n.x * depth * 0.5, o->y -= n.y * depth * 0.5, o->z -= n.z * depth * 0.5;
 					moved(world_id, roots[j]);
-					b = still[j];
+					whole = still[j];
 				}
 				/* the velocity into it, turned back as much as it bounces
 				 * (slowly, not at all: it comes to rest) */

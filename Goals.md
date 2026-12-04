@@ -36,7 +36,9 @@ what's still to come has the detail.*
 - [x] *3D, `use world` (0.10.0 on): shapes, light, a camera, text over it,
   models from Blender (glTF) with their bones and animations, shadows
   (1.4.0), physics (1.5.0), wedges (1.15.0), glowing shapes (1.20.0),
-  models' colors as Blender shows them, and older materials (1.26.0).*
+  models' colors as Blender shows them, and older materials (1.26.0); a
+  model solid where its meshes are, two boxes in one file with a gap a
+  hero walks through (1.72.0).*
 - [x] *Cabby Quest in 2D (tutorials 077 to 088).*
 - [x] *Cabby Quest in 3D, parts 1 to 18 (tutorials 108 to 125, 1.6.0 to
   1.30.0): the town, areas joined edge to edge, people, the hills,

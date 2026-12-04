@@ -177,6 +177,7 @@ changing for.
 | 1.69.0 | 4 December | Three for the language: `?:` (`Ready ? "go" : "wait"`), defaults for fields (`int Legs = 4`), and `.copy` made by Cabby for structs and objects, a field at a time |
 | 1.70.0 | 4 December | Generics: `object stack<T>`, `struct pair<K, V>`, and `T lesser<T> T A, T B`, each made for the types it's used with (a function's worked out from what it's given) |
 | 1.71.0 | 4 December | Enums whose cases carry data (`enum shape { circle double Radius ... }`), made as `shape.circle{2}` and taken apart by `switch S { case circle C: ... }`, every case handled |
+| 1.72.0 | 4 December | A model that doesn't fall is solid where its meshes are (a box round each), not one box round all of it: two boxes in one .glb, and a hero walks between them; `touches` and the mouse the same |
 
 ---
 
@@ -2753,6 +2754,17 @@ number, the name a borrow made first in its section (the last case, when
 every one is handled, its default, so nothing gets past the switch as far
 as returning goes). Not yet: made for types (`enum option<T>`), printed,
 or compared.
+
+*Version 1.72.0, a model solid where its meshes are.* Asked for with a
+.glb of two boxes a couple of metres apart: brought in with `add_model`,
+the hero couldn't walk between them, as a model was one box round all of
+it. Now a model that doesn't fall is a box round each of its meshes (each
+node with meshes, and each skin, their primitives' boxes together, at
+rest, worked out once as the model's read), for what falls onto it or
+runs into it, for `touches` and for the mouse; one that falls is still the
+box round all of it, as a hero is better. The box round all of it is
+looked at first, so a model far away costs no more than before.
+tools/make-two-boxes.py makes the test's model.
 
 ## Along the way (dates not recorded)
 
