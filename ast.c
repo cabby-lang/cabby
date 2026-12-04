@@ -62,6 +62,7 @@ FnDecl *ast_fn(Arena *a, const char *name, SrcLoc loc)
 	f->name = name;
 	f->loc = loc;
 	f->vtable_slot = -1;
+	f->made_for.file = -1;
 	return f;
 }
 

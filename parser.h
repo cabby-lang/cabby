@@ -40,6 +40,12 @@ Program *parse_program_source(Arena *arena, const char *name, char *src, const c
  * so an indentation message counts only the ones typed. NULL elsewhere. */
 extern int (*parser_tabs_added)(int file, int line);
 
+/* sema: a generic function's instance, made for these types (TYPEX_PRESET,
+ * named as Cabby writes them), named name (lesser<int>); it's put in the
+ * program. new_objects counts generic objects' instances it needed that
+ * weren't made already (sema can't take those so late). */
+FnDecl *parse_function_instance(Program *prog, GenericDecl *g, TypeExpr **args, const char *name, int *new_objects);
+
 /* AST printer (ast_print.c): used by tests and `cabby --dump-ast`. */
 void ast_print_program(FILE *out, const Program *prog);
 void ast_print_expr(FILE *out, const Expr *e);

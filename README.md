@@ -17,7 +17,7 @@ cabby --check     prog.cby              type- and ownership-check only
 cabby --style     prog.cby              list names and calls that don't follow STYLE.md
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
-cabby --version                         which Cabby this is: "Cabby 1.69.0 (2026-12-04)"
+cabby --version                         which Cabby this is: "Cabby 1.70.0 (2026-12-04)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -680,6 +680,43 @@ object catbot : pet, worker {               // multiple inheritance
   it. Destructors can't call handlers. Objects live in blocks that don't
   move, so a handler stays valid when its object moves.
 
+**Generics.** An object, a struct or a function can be written once for
+any type: its types' names, written `<T>` (or `<K, V>`) after its name,
+stand for the types it's used with.
+
+```
+object stack<T> {
+	list T Items
+	void push T Item {
+		Items.add Item
+	}
+	T pop {
+		return Items.take_last
+	}
+}
+
+T lesser<T> T A, T B {
+	return A < B ? A : B
+}
+
+stack<str> Words                  // a stack of strings
+Words.push "hi"
+println lesser(3, 7), lesser("pear", "apple")   // 3 apple
+```
+
+An object's or struct's types are given where it's used (`stack<int>`,
+`pair<str, list int>`; inside its own methods, `stack` alone is the one
+they're in). A function's are worked out from what it's given (two
+numbers of different kinds are made the same, as `+` makes them), so
+every parameter's type should name them. Each set of types gets its own
+copy, checked as if written out for them: `lesser` of two `animal`s is an
+error saying `<` isn't defined for them, with a note at the call it was
+made for. A generic function that uses a generic object for its types
+(`stack<T>` inside it) needs that object used outside it too, for now.
+Unions, methods with types of their own, and `json` for a generic struct
+aren't made yet. `.copy` works on every type that can be copied (a
+number's copy is itself), so a generic can copy a `T` whatever it is.
+
 ---
 
 ## 9. Ownership and borrowing
@@ -1284,7 +1321,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.69.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.70.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1771,6 +1808,9 @@ was built for (`PREFIX`), then `/usr/local/lib/cabby` and `/usr/lib/cabby`.
   library.
 * In a browser: sound, 3D (`use world`), and gui's file choosers.
 * `long double`, and backward `goto`.
+* Generics: methods with types of their own, unions made for types, and a
+  generic function making a generic object for its types that nothing
+  else uses.
 * Borrowing tells apart elements at positions written as numbers, but not
   at positions worked out as it runs (`Scores[i]` and `Scores[j]` count as
   the same). Borrows in two branches of an `if` can occasionally conflict

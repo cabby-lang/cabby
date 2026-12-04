@@ -6033,3 +6033,150 @@ int main {
 	println Q.X, Q.Y
 }
 
+### generics
+//> 3 2
+//> world 2
+//> age 42
+//> 3 1.5 apple 7.5
+//> 2
+//> 1 a
+//> world
+//> hello
+object stack<T> {
+	list T Items
+
+	void push T Item {
+		Items.add Item
+	}
+
+	T pop {
+		return Items.take_last
+	}
+
+	bool empty const {
+		return Items.length == 0
+	}
+
+	int size const {
+		return (int)Items.length
+	}
+}
+
+struct pair<A, B> {
+	A First
+	B Second
+}
+
+T lesser<T> T A, T B {
+	return A < B ? A : B
+}
+
+T greater<T> T A, T B {
+	return A > B ? A : B
+}
+
+int count_in<T> const list T &Items, T Wanted {
+	int N = 0
+	for X in Items {
+		if X == Wanted {
+			N++
+		}
+	}
+	return N
+}
+
+T top<T> const stack<T> &S {
+	return S.Items[S.Items.length - 1].copy
+}
+
+int main {
+	stack<int> Numbers
+	Numbers.push 1
+	Numbers.push 2
+	Numbers.push 3
+	println Numbers.pop, Numbers.size
+	stack<str> Words
+	Words.push "hello"
+	Words.push "world"
+	println top(Words), Words.size
+	pair<str, int> P = {"age", 42}
+	println P.First, P.Second
+	println lesser(3, 7), lesser(2.5, 1.5), lesser("pear", "apple"), greater(3, 7.5)
+	list str Fruit = {"apple", "pear", "apple"}
+	println count_in(Fruit, "apple")
+	stack<pair<str, int>> Pairs
+	Pairs.push pair<str, int>{"a", 1}
+	println Pairs.size, top(Pairs).First
+	while !Words.empty {
+		println Words.pop
+	}
+}
+
+
+### generics_more
+//> Grace [Ada]
+//> 2.5 Grace
+//> 9 c
+//> [b, b, c, c, a, a]
+//> 1 true
+use json
+
+struct pair<A, B> {
+	A First
+	B Second
+
+}
+
+object box<T> {
+	T Value
+	list T Old
+
+	void set T New {
+		Old.add Value.copy
+		Value = New
+	}
+
+	box copy_of const {
+		box B = {Value.copy}
+		return B
+	}
+}
+
+T biggest<T> const list T &Items {
+	T Best = Items[0].copy
+	for X in Items {
+		if X > Best {
+			Best = X.copy
+		}
+	}
+	return Best
+}
+
+T first_of<T> const box<T> &B {
+	return B.Value.copy
+}
+
+list T doubled<T> const list T &Items {
+	list T Out
+	for X in Items {
+		Out.add X.copy
+		Out.add X.copy
+	}
+	return Out
+}
+
+int main {
+	box<str> Name = {"Ada"}
+	Name.set "Grace"
+	println Name.Value, Name.Old
+	box<double> Speed
+	Speed.set 2.5
+	box<double> Again = Speed.copy_of
+	println first_of(Again), first_of(Name)
+	list int Ns = {3, 9, 4}
+	list str Ss = {"b", "c", "a"}
+	println biggest(Ns), biggest(Ss)
+	println doubled(Ss)
+	pair<int, bool> P = {1, true}
+	println P.First, P.Second
+}

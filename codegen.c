@@ -1778,6 +1778,8 @@ static Op gen_str_builtin(CG *G, Expr *e, Op *sret)
 		return r;
 	}
 	case BUILTIN_OBJ_COPY: {
+		if (e->ty->kind != TY_OBJECT && !is_agg(e->ty))
+			return gen_val(G, args->items[0]);   /* (a number's copy is itself) */
 		Op src = gen_read(G, args->items[0]);
 		if (!is_agg(e->ty)) {
 			/* an object: its handle, a value (whoever takes it drops it) */

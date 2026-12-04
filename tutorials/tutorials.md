@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.69.0 (2026-12-04).*
+*For Cabby 1.70.0 (2026-12-04).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -4614,6 +4614,59 @@ its own to let go of, so it writes how it's copied), one others are made
 from ([Chapter 24](#chapter-24-inheritance): a value of it may be one of
 those), and one with a field that can't be copied. Cabby says which.
 
+#### Made for any type: generics
+
+A stack of numbers and a stack of names are the same object but for
+what's in it. Written once, with a name for that type (`T`) in `<>` after
+its name, it's made for each type it's used with: `stack<int>`,
+`stack<str>`. A function can be written the same way; what its `T` is
+comes from what it's given:
+
+<!-- run -->
+```cabby
+object stack<T> {
+	list T Items
+
+	void push T Item {
+		Items.add Item
+	}
+
+	T pop {
+		return Items.take_last
+	}
+
+	bool empty const {
+		return Items.length == 0
+	}
+}
+
+T lesser<T> T A, T B {
+	return A < B ? A : B
+}
+
+int main {
+	stack<str> Plates
+	Plates.push "blue"
+	Plates.push "green"
+	while !Plates.empty {
+		println Plates.pop
+	}
+	println lesser(3, 7), lesser(2.5, 9), lesser("pear", "apple")
+}
+```
+
+```text
+green
+blue
+3 2.5 apple
+```
+
+Each type gets its own copy, checked as if it had been written out for
+that type, so a mistake shows where it is and which type it was made for:
+`lesser` of two objects is an error (`<` doesn't compare them), with a
+note at the call. Two or more types go in the `<>` with commas:
+`object pair<K, V>`, used as `pair<str, int>`.
+
 #### In short
 
 * `object name { fields  methods }`; fields and methods by bare name inside.
@@ -4625,6 +4678,8 @@ those), and one with a field that can't be copied. Cabby says which.
 * `self` is the object itself; `static` methods have none and are called on
   the type.
 * Objects always move; `.copy` makes a new one, a field at a time.
+* `object stack<T>` and `T lesser<T> T A, T B` are written once, for any
+  type: `stack<int>`, `lesser(3, 7)`.
 * A struct is a value (plain data, copied, small and fast); an object is a
   thing (methods, a life of its own, moved).
 * `L.sort_by Field`, or `L.sort_with comes_before`, puts objects in order.
@@ -20492,7 +20547,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.69.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.70.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -20824,6 +20879,9 @@ CABBY_GUI_SCRIPT="type 1 Ada; click Say hello; shot greeter.png; close" cabby 05
 * Panels and bars of a desktop (a dock, a system tray) in the gui
   library.
 * `long double`, and backward `goto`.
+* Generics: methods with types of their own, unions made for types, and a
+  generic function making a generic object for its types that nothing
+  else uses.
 * Borrowing tells apart elements at positions written as numbers
   (`Scores[0]`, `Scores[1]`), but not at positions worked out as it runs
   (`Scores[i]` and `Scores[j]` count as the same). This only ever refuses

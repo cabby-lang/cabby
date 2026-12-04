@@ -1,6 +1,7 @@
 /* sema_expr.c — stage 3, expressions: typing, conversions, borrows. */
 #include <math.h>
 #include "sema_int.h"
+#include "parser.h"
 #include "diag.h"
 #include "runtime/rt.h"
 
@@ -2730,6 +2731,15 @@ static Type *builtin_member(Checker *C, Expr *e, Expr *recv, Type *rt, const cha
 		make_builtin(C, e, BUILTIN_SLICE_LEN, name, recv, NULL);
 		return &t_long;
 	}
+	if ((rt->kind == TY_INT || rt->kind == TY_FLOAT || rt->kind == TY_BOOL || rt->kind == TY_LINK) && is_copy) {
+		/* N.copy: N itself (so a generic's T.copy works whatever T is) */
+		if (nargs) {
+			sema_error(e->loc, "'.copy' takes no arguments");
+			return &t_error;
+		}
+		make_builtin(C, e, BUILTIN_OBJ_COPY, name, recv, NULL);
+		return rt;
+	}
 	if ((rt->kind == TY_INT || rt->kind == TY_FLOAT || rt->kind == TY_BOOL) && strcmp(name, "text") == 0) {
 		if (nargs == 1 && rt->kind != TY_BOOL && !rt->is_char) {
 			/* Price.text 2: with that many decimal places */
@@ -2890,6 +2900,139 @@ static Type *struct_json_call(Checker *C, Expr *call, Expr *recv, bool fill)
 }
 
 
+
+/* ---- generic functions: `T lesser<T> T A, T B {`, called as lesser(3, 4) */
+
+static GenericDecl *find_generic_fn(Checker *C, const char *name)
+{
+	for (int i = 0; i < C->prog->generics.len; i++)
+		if (C->prog->generics.items[i]->is_fn && strcmp(C->prog->generics.items[i]->name, name) == 0)
+			return C->prog->generics.items[i];
+	return NULL;
+}
+
+/* what the generic's parameters are, worked out from one of its
+ * parameters' types as written (te) and what's given for it (at); false,
+ * with a message, if they don't fit */
+static bool unify(Checker *C, GenericDecl *g, TypeExpr *te, Type *at, Type **bound, SrcLoc where)
+{
+	if (!te || !at || is_err(at))
+		return true;
+	while (at->kind == TY_REF)
+		at = at->inner;
+	switch (te->kind) {
+	case TYPEX_REF:
+		return unify(C, g, te->inner, at, bound, where);
+	case TYPEX_SLICE:
+		if (at->kind == TY_ARRAY || at->kind == TY_SLICE)
+			return unify(C, g, te->inner, at->inner, bound, where);
+		return true;
+	case TYPEX_LIST:
+	case TYPEX_LINK:
+	case TYPEX_ARRAY:
+		if ((te->kind == TYPEX_LIST && at->kind == TY_LIST) || (te->kind == TYPEX_LINK && at->kind == TY_LINK) ||
+		    (te->kind == TYPEX_ARRAY && at->kind == TY_ARRAY))
+			return unify(C, g, te->inner, at->inner, bound, where);
+		return true;
+	case TYPEX_LOOKUP:
+		if (at->kind == TY_LOOKUP)
+			return unify(C, g, te->key, at->key, bound, where) && unify(C, g, te->inner, at->inner, bound, where);
+		return true;
+	case TYPEX_NAMED:
+		for (int k = 0; k < g->params.len; k++) {
+			if (strcmp(te->name, g->params.items[k]) != 0)
+				continue;
+			if (!bound[k]) {
+				bound[k] = at;
+			} else if (!type_eq(bound[k], at)) {
+				if (type_is_arith(bound[k]) && type_is_arith(at) && !bound[k]->kind_name && !at->kind_name &&
+				    bound[k]->kind != TY_BOOL && at->kind != TY_BOOL) {
+					bound[k] = type_common(bound[k], at);
+				} else {
+					sema_error(where, "'%s' takes the same type for each '%s', but it's given a '%s' and a '%s'",
+						   g->name, g->params.items[k], ts(bound[k]), ts(at));
+					return false;
+				}
+			}
+			return true;
+		}
+		if (te->generic && at->kind == TY_OBJECT && at->obj->decl->generic &&
+		    strcmp(at->obj->decl->generic, te->generic) == 0 && at->obj->decl->targs.len == te->args.len) {
+			for (int i = 0; i < te->args.len; i++) {
+				Type *ti = resolve_type(C, at->obj->decl->targs.items[i], 0, "a generic's types");
+				if (!unify(C, g, te->args.items[i], ti, bound, where))
+					return false;
+			}
+		}
+		return true;
+	default:
+		return true;
+	}
+}
+
+/* The generic function's instance for what a call gives it: made (once
+ * for each set of types), its signature known, its body checked with the
+ * rest. NULL, with a message, if it can't be. */
+static FnDecl *generic_instance(Checker *C, GenericDecl *g, Expr *call)
+{
+	FnDecl *tmpl = g->fn;
+	Type *bound[16] = { 0 };
+	if (g->params.len > 16) {
+		sema_error(call->loc, "'%s' has too many types to work out", g->name);
+		return NULL;
+	}
+	if (call->as.call.args.len != tmpl->params.len) {
+		sema_error(call->loc, "'%s' takes %d argument%s, but is given %d", g->name, tmpl->params.len,
+			   tmpl->params.len == 1 ? "" : "s", call->as.call.args.len);
+		return NULL;
+	}
+	for (int i = 0; i < tmpl->params.len; i++) {
+		Type *at = sema_peek_type(C, call->as.call.args.items[i]);
+		if (!at) {
+			check_expr(C, &call->as.call.args.items[i], CTX_READ, NULL);   /* (says what's wrong) */
+			return NULL;
+		}
+		if (!unify(C, g, tmpl->params.items[i]->type, at, bound, call->as.call.args.items[i]->loc))
+			return NULL;
+	}
+	char name[512];
+	int n = snprintf(name, sizeof name, "%s<", g->name);
+	for (int k = 0; k < g->params.len; k++) {
+		if (!bound[k]) {
+			sema_error(call->loc, "what '%s' is, in '%s', can't be told from what it's given", g->params.items[k],
+				   g->name);
+			return NULL;
+		}
+		if (bound[k]->kind == TY_STR)
+			bound[k] = &t_str;   /* (a literal's) */
+		n += snprintf(name + n, sizeof name - (size_t)(n < (int)sizeof name ? n : (int)sizeof name), "%s%s",
+			      k ? ", " : "", ts(bound[k]));
+	}
+	snprintf(name + (n < (int)sizeof name ? n : (int)sizeof name - 1), sizeof name - (size_t)(n < (int)sizeof name ? n : (int)sizeof name - 1), ">");
+	GlobalName *existing = find_global(C, name, call->loc);
+	if (existing && existing->kind == GN_FN)
+		return existing->fn;
+	TypeExpr **args = arena_alloc(C->A, sizeof(TypeExpr *) * (size_t)g->params.len);
+	for (int k = 0; k < g->params.len; k++) {
+		args[k] = ast_type_expr(C->A, TYPEX_PRESET, call->loc);
+		args[k]->resolved = bound[k];
+		const char *tn = ts(bound[k]);
+		args[k]->name = arena_strndup(C->A, tn, strlen(tn));
+	}
+	int new_objects = 0;
+	const char *iname = arena_strndup(C->A, name, strlen(name));
+	FnDecl *fn = parse_function_instance(C->prog, g, args, iname, &new_objects);
+	if (!fn)
+		return NULL;
+	fn->made_for = call->loc;
+	if (new_objects) {
+		sema_error(call->loc, "'%s' uses a generic object, for these types, that isn't used anywhere else: "
+			   "use it outside '%s' too (a variable of it in main will do), for now", iname, g->name);
+		return NULL;
+	}
+	sema_add_function(C, fn);
+	return fn;
+}
 
 /* X.copy of a struct or object with no copy method of its own: Cabby's, a
  * field at a time (e becomes the call; recv, checked, is X) */
@@ -3242,6 +3385,14 @@ static Type *check_call(Checker *C, Expr **ep)
 		} else if ((g = find_global(C, name, callee->loc)) && g->kind == GN_FN) {
 			e->as.call.fn = g->fn;
 			t = check_args(C, e, g->fn, name);
+		} else if (!g && find_generic_fn(C, name)) {
+			/* lesser(A, B): the instance for what's given (lesser<int>) */
+			FnDecl *fn = generic_instance(C, find_generic_fn(C, name), e);
+			if (fn) {
+				callee->as.ident.name = fn->name;
+				e->as.call.fn = fn;
+				t = check_args(C, e, fn, fn->name);
+			}
 		} else if (g) {
 			if (e->as.call.bare && e->as.call.args.len == 0)
 				sema_error(e->loc, "this statement does nothing ('%s' is %s)", name,

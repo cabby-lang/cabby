@@ -1,0 +1,19 @@
+object queue<T> {
+	list T Items
+
+	void put T Item {
+		Items.add Item
+	}
+
+	T take {
+		T First = Items[0].copy
+		Items.remove_at 0
+		return First
+	}
+}
+
+void show_each<T> const list T &Items {
+	for X in Items {
+		println "-", X
+	}
+}
