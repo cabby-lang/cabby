@@ -23,7 +23,7 @@
  *             | "for" [ type ] name "in" range [ "by" expr ] block
  *   range     = expr | expr "to" expr | expr "down" "to" expr
  *
- * Expressions use C's operators and C's precedence, without ?: and without
+ * Expressions use C's operators and C's precedence, ?: included, without
  * unary & and * (references are declared, not taken; see README §9).
  *
  * The parser builds the tree; fields marked "sema" are filled by the checker
@@ -134,7 +134,8 @@ typedef enum {
 	EXPR_CALLBACK,  /* sema: a function passed to C as a callback (as.callback.fn) */
 	EXPR_LINK_TO,   /* sema: a link to the object at a place (as.link.operand: the place) */
 	EXPR_LINK_GET,  /* sema: the object a link points at, as a place (as.link.operand: the link); a panic if it's gone */
-	EXPR_AT,        /* sema: what's at an address (A.value, A[i]): a place */     /* inserted by sema where a reference is bound */
+	EXPR_AT,        /* sema: what's at an address (A.value, A[i]): a place */
+	EXPR_COND,      /* C ? A : B: A if C is true, else B */     /* inserted by sema where a reference is bound */
 } ExprKind;
 
 typedef enum { UN_NEG, UN_NOT, UN_BITNOT } UnaryOp;
@@ -255,6 +256,7 @@ struct Expr {
 
 		struct { Expr *operand; bool is_mut; } borrow;
 		struct { Expr *address; Expr *step; } at;   /* EXPR_AT: step may be NULL */
+		struct { Expr *cond, *then, *else_; } cond;  /* EXPR_COND */
 		struct { Expr *operand; const char *name; } link;   /* EXPR_LINK_TO, EXPR_LINK_GET (name: for its panic) */
 
 		struct {

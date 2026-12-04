@@ -313,6 +313,8 @@ static void check_var(Checker *C, VarDecl *v)
 	Symbol *s = new_symbol(C, v->name, SYM_LOCAL, t ? t : &t_error, v->is_const, v->loc);
 	s->is_register = v->is_register;
 	s->is_volatile = v->is_volatile;
+	if (!v->init && t && !type_is_error(t) && (t->kind != TY_ARRAY || t->len != UINT64_MAX))
+		v->init = sema_made_with_defaults(C, t, v->loc);   /* (its fields' defaults) */
 	if (v->init) {
 		Type *it = check_expr(C, &v->init, CTX_VALUE, t);
 		if (!t) {

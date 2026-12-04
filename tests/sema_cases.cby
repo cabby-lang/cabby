@@ -1859,6 +1859,8 @@ int main {
 // expect: a 'list box' can't be copied
 object box {
 	int N
+	~box {
+	}
 }
 int main {
 	list box Boxes
@@ -1953,6 +1955,8 @@ int main {
 // expect: '.copy' copies the values, and the values of a 'lookup str box' can't be copied
 object box {
 	int N
+	~box {
+	}
 }
 int main {
 	lookup str box A
@@ -3443,4 +3447,127 @@ int main {
 // expect: a callback takes what C passes
 callback int namer str S
 int main {
+}
+
+### err_conditional_two_kinds
+// expect: ?: gives one kind of value: this gives a 'str' if true, but a 'int' if not
+int main {
+	int X = 1
+	str S = X > 0 ? "a" : 2
+	return 0
+}
+
+### err_conditional_nothing
+// expect: both sides of ?: must give a value
+void nothing {
+}
+int main {
+	int X = 1
+	int Y = X > 0 ? 1 : nothing
+	return 0
+}
+
+### err_conditional_moves
+// expect: 'A' may have been moved on some paths to here
+object animal {
+	str Name
+}
+int main {
+	int X = 1
+	animal A = {"cat"}
+	animal B = {"dog"}
+	animal C = X > 0 ? A : B
+	println A.Name
+	return 0
+}
+
+### err_conditional_colon
+// expect: expected ':' after the value ?: gives when it's true
+int main {
+	int X = 1
+	int Z = X ? 1
+	return 0
+}
+
+### err_field_default_not_constant
+// expect: a field's default must be a constant
+int count {
+	return 3
+}
+struct a {
+	int N = count()
+}
+int main {
+	return 0
+}
+
+### err_union_field_default
+// expect: a union's fields can't have defaults
+union u {
+	int I = 1
+	double D
+}
+int main {
+	return 0
+}
+
+### err_field_default_type
+// expect: expected 'str' for the default of field 'S', found 'int'
+struct b {
+	str S = 4
+}
+int main {
+	return 0
+}
+
+### err_copy_destructor
+// expect: 'res' has a destructor, so it says how it's copied
+object res {
+	int Fd
+	~res {
+	}
+}
+int main {
+	res R
+	res R2 = R.copy
+	return 0
+}
+
+### err_copy_file_field
+// expect: field 'F' of 'holder' can't be copied (a 'file' can't be copied)
+use files
+object holder {
+	file F
+}
+int main {
+	holder H
+	holder H2 = H.copy
+	return 0
+}
+
+### err_copy_derived
+// expect: other objects are made from 'base'
+object base {
+	int N
+}
+object kid : base {
+	int M
+}
+int main {
+	base B
+	base B2 = B.copy
+	return 0
+}
+
+### err_copy_list_of_uncopyable
+// expect: a 'list res' can't be copied: its elements can't be ('res' has a destructor
+object res {
+	int Fd
+	~res {
+	}
+}
+int main {
+	list res Rs
+	list res Rs2 = Rs.copy
+	return 0
 }

@@ -78,7 +78,7 @@ expect_tokens ellipsis       'f int a, ...\n' 'identifier f|int|identifier a|,|.
 expect_tokens destructor     '~window {\n' '~|identifier window|{|'
 expect_tokens case_colon     'case 1:\n' 'case|integer literal 1|:|'
 expect_error  arrow          'a->b\n' "there is no '->' in Cabby"
-expect_error  ternary        'a ? b : c\n' "there is no '?:' operator"
+expect_tokens ternary        'a ? b : c\n' 'identifier a|?|identifier b|:|identifier c|'
 
 # --- keywords -------------------------------------------------------------------
 expect_tokens c_keywords 'auto break case char const continue default do double else enum extern float for goto if int long register return short signed sizeof static struct switch typedef union unsigned void volatile while aka is not and or until inner callback link\n' \

@@ -133,6 +133,8 @@ static bool bc_refuse_expr(Expr *e)
 	case EXPR_AT:     return bc_refuse_expr(e->as.at.address) || bc_refuse_expr(e->as.at.step);
 	case EXPR_UNARY:  return bc_refuse_expr(e->as.unary.operand);
 	case EXPR_CAST:   return bc_refuse_expr(e->as.cast.value);
+	case EXPR_COND:
+		return bc_refuse_expr(e->as.cond.cond) || bc_refuse_expr(e->as.cond.then) || bc_refuse_expr(e->as.cond.else_);
 	case EXPR_BINARY: return bc_refuse_expr(e->as.binary.lhs) || bc_refuse_expr(e->as.binary.rhs);
 	case EXPR_ASSIGN: return bc_refuse_expr(e->as.assign.target) || bc_refuse_expr(e->as.assign.value);
 	case EXPR_CALL:
@@ -244,6 +246,7 @@ static bool bc_calm(Expr *e)
 		return true;
 	case EXPR_UNARY:  return bc_calm(e->as.unary.operand);
 	case EXPR_CAST:   return bc_calm(e->as.cast.value);
+	case EXPR_COND:   return bc_calm(e->as.cond.cond) && bc_calm(e->as.cond.then) && bc_calm(e->as.cond.else_);
 	case EXPR_BINARY: return bc_calm(e->as.binary.lhs) && bc_calm(e->as.binary.rhs);
 	default:          return false;
 	}
@@ -578,6 +581,22 @@ static int bc_expr(BcComp *C, Expr *e)
 	}
 	case EXPR_BINARY:
 		return bc_binary(C, e);
+	case EXPR_COND: {
+		/* a number: the condition, then one side or the other, into one working */
+		if (!bc_plain(e->ty))
+			return bc_eval(C, e);
+		int dst = bc_temp(C);
+		int c = bc_expr(C, e->as.cond.cond);
+		int to_else = bc_emit(C, BC_JF, 0, c, 0, NULL, NULL);
+		int a = bc_expr(C, e->as.cond.then);
+		bc_emit(C, BC_MOV, dst, a, 0, NULL, NULL);
+		int over = bc_emit(C, BC_JMP, 0, 0, 0, NULL, NULL);
+		bc_patch(C, to_else, bc_here(C));
+		int b = bc_expr(C, e->as.cond.else_);
+		bc_emit(C, BC_MOV, dst, b, 0, NULL, NULL);
+		bc_patch(C, over, bc_here(C));
+		return dst;
+	}
 	case EXPR_CAST: {
 		Expr *v = e->as.cast.value;
 		if (!bc_plain(v->ty))

@@ -17,7 +17,7 @@ cabby --check     prog.cby              type- and ownership-check only
 cabby --style     prog.cby              list names and calls that don't follow STYLE.md
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
-cabby --version                         which Cabby this is: "Cabby 1.68.0 (2026-11-30)"
+cabby --version                         which Cabby this is: "Cabby 1.69.0 (2026-12-04)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -557,8 +557,24 @@ enum color {
 * An **enum** defines named `int` constants. A value of type `color` is an
   `int` and converts freely.
 
+**Defaults.** A field can say what it starts at: `int Legs = 4`,
+`str Name = "untitled"`, `point Where = {1, 2}`. The default is a constant,
+as a global's value is (literals, enum constants, other constants, and
+operators on them). Without one, a field starts at zero (0, `false`, `""`,
+an empty list).
+
+```
+object animal {
+	str Name = "nobody"
+	int Legs = 4
+}
+animal A                       // nobody, 4
+animal B = {.Name = "cat"}     // cat, 4
+```
+
 Values are initialized with `{...}`, either positionally or by field name,
-and missing fields are zeroed. In an expression the type can be given in
+and missing fields get their defaults (or zero). A declaration without a
+value is the same as `{}`. In an expression the type can be given in
 front: `draw(point{1, 2})`. An initializer cannot appear directly in an
 `if`, `while`, `for` or `switch` condition; put it in parentheses there.
 
@@ -715,6 +731,25 @@ The rules, all checked before the program runs:
 * A string literal is a static string. It converts to an owned `str` (a heap
   copy) wherever one is needed.
 
+**Copies.** Anything that moves can be copied instead with `.copy`: a
+`str`, a list or a lookup (each element copied), and a struct or object,
+field by field (an object's copy is a new object, its fields copies of the
+first's). Cabby makes an object's `.copy` itself, unless the object writes
+its own `copy` method (then `.copy` calls that), or it can't be copied that
+way: it has a destructor (it holds something only it can let go of, so it
+says how it's copied), other objects are made from it (a value of it may
+be one of those), or a field can't be copied (a file, a handler). The error
+says which.
+
+```
+object photo {
+	str Picture
+	list str Notes
+}
+photo A = {"a.png"}
+photo B = A.copy              // A is still A's; B has its own Picture and Notes
+```
+
 Every value is dropped exactly once. Locals are dropped at the end of their
 block in reverse order, including when the block is left early by `return`,
 `break`, `continue` or `goto`. Temporaries are dropped at the end of their
@@ -805,6 +840,16 @@ program that has them.)
 
 Operator precedence is C's. As in C, `x & 1 == 0` means `x & (1 == 0)`.
 Cabby warns about it and suggests `(x & 1) == 0`.
+
+**`?:`** chooses between two values: `C ? A : B` is `A` if `C` is true,
+else `B`, and only the one chosen is worked out. It's C's: the loosest of
+the operators (but assignment), and grouped from the right, so
+`N == 1 ? "one" : N == 2 ? "two" : "many"` reads as it looks. Both sides
+give one kind of value (two numbers are made the same, as `+` makes them).
+A line may end with `?` or `:` and go on below. The side chosen is moved
+or copied, as `=` would: an object or a list given by `?:` is moved, but a
+`str` that's somewhere (a variable, a field) is copied when it's only read
+(`println Ready ? Name : "nobody"` leaves `Name` as it was).
 
 Each `case` section is its own scope, so a variable declared after one
 `case` label is not visible after the next.
@@ -1239,7 +1284,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.68.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.69.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1725,7 +1770,7 @@ was built for (`PREFIX`), then `/usr/local/lib/cabby` and `/usr/lib/cabby`.
 * Panels and bars for a desktop (a dock, a system tray) in the gui
   library.
 * In a browser: sound, 3D (`use world`), and gui's file choosers.
-* The `?:` operator, `long double`, and backward `goto`.
+* `long double`, and backward `goto`.
 * Borrowing tells apart elements at positions written as numbers, but not
   at positions worked out as it runs (`Scores[i]` and `Scores[j]` count as
   the same). Borrows in two branches of an `if` can occasionally conflict

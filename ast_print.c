@@ -202,6 +202,15 @@ void ast_print_expr(FILE *o, const Expr *e)
 		ast_print_expr(o, e->as.index.index);
 		fputc(')', o);
 		break;
+	case EXPR_COND:
+		fputs("(?: ", o);
+		ast_print_expr(o, e->as.cond.cond);
+		fputc(' ', o);
+		ast_print_expr(o, e->as.cond.then);
+		fputc(' ', o);
+		ast_print_expr(o, e->as.cond.else_);
+		fputc(')', o);
+		break;
 	case EXPR_CAST:
 		fputs(e->as.cast.implicit ? "(convert " : "(cast ", o);
 		ast_print_type(o, e->as.cast.target);

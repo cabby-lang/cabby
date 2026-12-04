@@ -103,6 +103,12 @@ static bool ceval(Checker *C, Expr *e, int64_t *out);
 bool const_eval_float(Checker *C, Expr *e, double *out)
 {
 	switch (e->kind) {
+	case EXPR_COND: {
+		int64_t c;
+		if (!ceval(C, e->as.cond.cond, &c))
+			return false;
+		return const_eval_float(C, c ? e->as.cond.then : e->as.cond.else_, out);
+	}
 	case EXPR_FLOAT:
 		*out = e->as.float_lit.value;
 		if (e->ty && e->ty->kind == TY_FLOAT && e->ty->bits == 32)
@@ -158,6 +164,12 @@ static bool ceval(Checker *C, Expr *e, int64_t *out)
 	switch (e->kind) {
 	case EXPR_INT:  *out = (int64_t)e->as.int_lit.value; return true;
 	case EXPR_CHAR: *out = (int8_t)e->as.char_val; return true;
+	case EXPR_COND: {
+		int64_t c;
+		if (!ceval(C, e->as.cond.cond, &c))
+			return false;
+		return ceval(C, c ? e->as.cond.then : e->as.cond.else_, out);
+	}
 	case EXPR_BOOL: *out = e->as.bool_val; return true;
 	case EXPR_IDENT: {
 		Symbol *s = e->as.ident.sym;
@@ -299,6 +311,13 @@ typedef struct {
 	bool ok;         /* false for temporaries */
 	bool via_link;   /* reached through a link: what the borrow checker can't see */
 } PlaceInfo;
+
+/* written as a place (a name, a field, an element), before it's checked */
+static bool is_place_expr_syntax(const Expr *e)
+{
+	return e->kind == EXPR_IDENT || e->kind == EXPR_SELF || e->kind == EXPR_FIELD ||
+	       (e->kind == EXPR_INDEX && !e->as.index.is_slice);
+}
 
 static bool is_place_expr(const Expr *e)
 {
@@ -2067,12 +2086,10 @@ static Type *check_builtin(Checker *C, Expr *call, Builtin b)
 /* ====================================================== lists */
 
 /* Elements that .copy (and slices) can duplicate: plain values, strings,
- * and lists of those. Objects can't be copied. */
+ * lists of those, and structs and objects made of those (type_auto_copyable) */
 static bool list_elem_copyable(const Type *t)
 {
-	if (type_is_copy(t) || t->kind == TY_STR)
-		return true;
-	return (t->kind == TY_LIST || t->kind == TY_LOOKUP) && list_elem_copyable(t->inner);
+	return type_auto_copyable(t, NULL, 0);
 }
 
 /* Elements that .contains and .find can compare: numbers, bool, char, str. */
@@ -2239,8 +2256,9 @@ static Type *list_member(Checker *C, Expr *e, Expr *recv, Type *lt, const char *
 											     : &t_error;
 		}
 		if (b == BUILTIN_LIST_COPY && !list_elem_copyable(el)) {
-			sema_error(e->loc, "a '%s' can't be copied: its elements can't be (objects are never "
-				   "copied, only moved)", ts(lt));
+			char why[300];
+			type_auto_copyable(el, why, sizeof why);
+			sema_error(e->loc, "a '%s' can't be copied: its elements can't be (%s)", ts(lt), why);
 			ok = false;
 		}
 		if (members[m].changes && !list_change(C, recv, name))
@@ -2361,8 +2379,10 @@ static Type *lookup_member(Checker *C, Expr *e, Expr *recv, Type *lt, const char
 		Builtin b = members[m].b;
 		bool ok = true;
 		if ((b == BUILTIN_LOOKUP_COPY || b == BUILTIN_LOOKUP_VALUES) && !list_elem_copyable(lt->inner)) {
-			sema_error(e->loc, "'.%s' copies the values, and the values of a '%s' can't be copied (objects are "
-				   "never copied, only moved)", name, ts(lt));
+			char why[300];
+			type_auto_copyable(lt->inner, why, sizeof why);
+			sema_error(e->loc, "'.%s' copies the values, and the values of a '%s' can't be copied (%s)", name,
+				   ts(lt), why);
 			ok = false;
 		}
 		if (members[m].changes && !list_change(C, recv, name))
@@ -2871,6 +2891,25 @@ static Type *struct_json_call(Checker *C, Expr *call, Expr *recv, bool fill)
 
 
 
+/* X.copy of a struct or object with no copy method of its own: Cabby's, a
+ * field at a time (e becomes the call; recv, checked, is X) */
+static Type *auto_copy(Checker *C, Expr *e, Expr *recv, Type *t)
+{
+	char why[300];
+	if (!type_auto_copyable(t, why, sizeof why)) {
+		sema_error(e->loc, "a '%s' can't be copied by '.copy': %s", ts(t), why);
+		return &t_error;
+	}
+	make_builtin(C, e, BUILTIN_OBJ_COPY, "copy", recv, NULL);
+	return t;
+}
+
+static bool wants_auto_copy(Type *t, const char *name, int nargs)
+{
+	return t->kind == TY_OBJECT && t->obj->kind != OBJ_UNION && nargs == 0 && strcmp(name, "copy") == 0 &&
+	       !(t->obj->kind == OBJ_OBJECT && lookup_method(t->obj, "copy"));
+}
+
 static Type *check_method_call_on(Checker *C, Expr *call, bool recv_checked)
 {
 	Expr *callee = call->as.call.callee;
@@ -2934,6 +2973,8 @@ static Type *check_method_call_on(Checker *C, Expr *call, bool recv_checked)
 			check_expr(C, &call->as.call.args.items[i], CTX_READ, NULL);
 		return &t_error;
 	}
+	if (wants_auto_copy(rt, name, call->as.call.args.len))
+		return auto_copy(C, call, recv, rt);
 	if (rt->kind != TY_OBJECT || rt->obj->kind != OBJ_OBJECT) {
 		if (rt->kind == TY_OBJECT && lookup_field(rt->obj, name))
 			sema_error(callee->loc, "'%s' is a field, not a method", name);
@@ -3238,6 +3279,51 @@ static Type *check_call(Checker *C, Expr **ep)
 
 /* ====================================================== initializers */
 
+/* ---- field defaults (`int Legs = 4`) */
+
+/* whether a value of t, made from nothing, has a field with a default
+ * (its own, or a struct's or object's inside it, or an array's elements') */
+bool type_has_defaults(const Type *t)
+{
+	if (!t)
+		return false;
+	if (t->kind == TY_ARRAY)
+		return type_has_defaults(t->inner);
+	if (t->kind != TY_OBJECT || !t->obj || t->obj->kind == OBJ_UNION)
+		return false;
+	for (int i = 0; i < t->obj->field_count; i++)
+		if (t->obj->fields[i].def || type_has_defaults(t->obj->fields[i].type))
+			return true;
+	return false;
+}
+
+/* what a part of a value (a field, def its default; or an element) starts
+ * at when it isn't given: a copy of its default, or a value of its type
+ * made with its own fields' defaults; NULL: zero */
+static Expr *default_value(Checker *C, Type *t, Expr *def, SrcLoc at, const char *what)
+{
+	Expr *d;
+	if (def) {
+		d = ast_clone_expr(C->A, def);
+	} else if (type_has_defaults(t)) {
+		d = ast_expr(C->A, EXPR_INIT, at);
+	} else {
+		return NULL;
+	}
+	check_expr(C, &d, CTX_VALUE, t);
+	coerce(C, &d, t, what);
+	return d;
+}
+
+/* a declaration without a value, of a type with defaults: `animal A` is
+ * `animal A = {}`, its fields' defaults given */
+Expr *sema_made_with_defaults(Checker *C, Type *t, SrcLoc at)
+{
+	if (!type_has_defaults(t))
+		return NULL;
+	return ast_expr(C->A, EXPR_INIT, at);
+}
+
 static Type *check_init(Checker *C, Expr *e, Type *expected)
 {
 	Type *T = expected;
@@ -3293,6 +3379,13 @@ static Type *check_init(Checker *C, Expr *e, Type *expected)
 			coerce(C, &it->value, ft, what);
 			slots[slot] = it->value;
 		}
+		if (o->kind != OBJ_UNION)
+			for (int i = 0; i < n; i++)
+				if (!slots[i]) {
+					char what[160];
+					snprintf(what, sizeof what, "the default of field '%s'", o->fields[i].name);
+					slots[i] = default_value(C, o->fields[i].type, o->fields[i].def, e->loc, what);
+				}
 		e->as.init.slots = slots;
 		e->as.init.nslots = n;
 		return T;
@@ -3376,6 +3469,10 @@ static Type *check_init(Checker *C, Expr *e, Type *expected)
 			coerce(C, &it->value, T->inner, what);
 			slots[i] = it->value;
 		}
+		if (type_has_defaults(T->inner))
+			for (uint64_t i = 0; i < len; i++)
+				if (!slots[i])
+					slots[i] = default_value(C, T->inner, NULL, e->loc, "an element");
 		e->as.init.slots = slots;
 		e->as.init.nslots = (int)len;
 		return T;
@@ -3386,10 +3483,55 @@ static Type *check_init(Checker *C, Expr *e, Type *expected)
 
 /* ====================================================== expressions */
 
+/* `C ? A : B`: A if C is true, else B. Both are values the ?: gives (moved
+ * or copied, as `=` would), of one type: two numbers are made the same, as
+ * `+` makes them. A str that's somewhere is copied: a field or an element
+ * always (it can't be moved out), a variable when the ?: is only read
+ * (printed, compared, given to a const borrow), so it isn't moved for that. */
+static Type *check_conditional(Checker *C, Expr *e, Ctx ctx, Type *expected)
+{
+	check_cond(C, &e->as.cond.cond, "a ?: condition (before the '?')");
+	Expr **sides[2] = { &e->as.cond.then, &e->as.cond.else_ };
+	Type *t[2];
+	for (int i = 0; i < 2; i++) {
+		Expr *b = *sides[i];
+		if (is_place_expr_syntax(b) && (ctx != CTX_VALUE || b->kind == EXPR_FIELD || b->kind == EXPR_INDEX)) {
+			Type *pt = sema_peek_type(C, b);
+			if (pt && type_deref(pt)->kind == TY_STR) {
+				Expr *f = ast_expr(C->A, EXPR_FIELD, b->loc);
+				f->as.field.object = b;
+				f->as.field.name = "copy";
+				*sides[i] = f;
+			}
+		}
+		t[i] = check_expr(C, sides[i], CTX_VALUE, expected ? expected : (i ? t[0] : NULL));
+	}
+	if (is_err(t[0]) || is_err(t[1]))
+		return &t_error;
+	if (t[0]->kind == TY_VOID || t[1]->kind == TY_VOID) {
+		sema_error(e->loc, "both sides of ?: must give a value; the one %s gives nothing",
+			   t[0]->kind == TY_VOID ? "before the ':'" : "after the ':'");
+		return &t_error;
+	}
+	if (type_eq(t[0], t[1]))
+		return t[0];
+	if (type_is_arith(t[0]) && type_is_arith(t[1]) && !t[0]->kind_name && !t[1]->kind_name &&
+	    t[0]->kind != TY_BOOL && t[1]->kind != TY_BOOL) {
+		Type *c = type_common(t[0], t[1]);
+		convert_to(C, sides[0], c);
+		convert_to(C, sides[1], c);
+		return c;
+	}
+	sema_error(e->loc, "?: gives one kind of value: this gives a '%s' if true, but a '%s' if not", ts(t[0]), ts(t[1]));
+	return &t_error;
+}
+
 static Type *check_expr_inner(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 {
 	Expr *e = *ep;
 	switch (e->kind) {
+	case EXPR_COND:
+		return check_conditional(C, e, ctx, expected);
 	case EXPR_INT: {
 		Type *t = int_literal_type(e, false);
 		if (!t) {
@@ -3686,6 +3828,8 @@ static Type *check_expr_inner(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 			return &t_error;
 		}
 		FieldInfo *f = lookup_field(ot->obj, e->as.field.name);
+		if (!f && wants_auto_copy(ot, e->as.field.name, 0))
+			return auto_copy(C, e, *op, ot);
 		if (!f) {
 			if (ot->obj->kind == OBJ_OBJECT && lookup_method(ot->obj, e->as.field.name)) {
 				/* a method named without parentheses calls it: `w.area * 2` */
@@ -3754,8 +3898,10 @@ static Type *check_expr_inner(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 				return &t_error;
 			}
 			if (bt->kind == TY_LIST && !list_elem_copyable(bt->inner)) {
-				sema_error(e->loc, "a slice of a '%s' would copy its elements, and they can't be copied "
-					   "(objects are only moved)", ts(bt));
+				char why[300];
+				type_auto_copyable(bt->inner, why, sizeof why);
+				sema_error(e->loc, "a slice of a '%s' would copy its elements, and they can't be copied (%s)",
+					   ts(bt), why);
 				return &t_error;
 			}
 			if (bt->kind != TY_STR && bt->kind != TY_LIST) {

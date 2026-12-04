@@ -161,6 +161,15 @@ static void flow_expr(Flow *F, Expr *e, FState *s)
 	case EXPR_UNARY:  flow_expr(F, e->as.unary.operand, s); break;
 	case EXPR_BORROW: flow_expr(F, e->as.borrow.operand, s); break;
 	case EXPR_CAST:   flow_expr(F, e->as.cast.value, s); break;
+	case EXPR_COND: {
+		flow_expr(F, e->as.cond.cond, s);
+		FState r = fs_copy(s, F->n);
+		flow_expr(F, e->as.cond.then, s);
+		flow_expr(F, e->as.cond.else_, &r);
+		fs_merge(s, &r, F->n);
+		fs_free(&r);
+		break;
+	}
 	case EXPR_BINARY:
 		flow_expr(F, e->as.binary.lhs, s);
 		if (ast_binop_is_logical(e->as.binary.op)) {

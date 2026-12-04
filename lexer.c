@@ -585,6 +585,7 @@ static Token lex_raw(Lexer *L)
 		case '}': k = TOK_RBRACE; break;
 		case ',': k = TOK_COMMA; break;
 		case ':': k = TOK_COLON; break;
+		case '?': k = TOK_QUESTION; break;
 		case ';': k = TOK_SEMI; break;
 		case '~': k = TOK_TILDE; break;
 		case '.':
@@ -648,8 +649,6 @@ static Token lex_raw(Lexer *L)
 			}
 			else if (c == '#')
 				lex_error(L, s, "Cabby has no '#' directives; comments are // and /* */");
-			else if (c == '?')
-				lex_error(L, s, "there is no '?:' operator in Cabby; use if/else");
 			else if (c == '`' || c == '@' || c == '$' || c == '\\')
 				lex_error(L, s, "unexpected character '%c'", c);
 			else if ((unsigned char)c >= 0x80)

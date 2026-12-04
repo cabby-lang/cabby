@@ -458,6 +458,11 @@ static void empty_parens(Calls *K, const Expr *e)
 		empty_parens(K, e->as.index.to);
 		break;
 	case EXPR_CAST:    empty_parens(K, e->as.cast.value); break;
+	case EXPR_COND:
+		empty_parens(K, e->as.cond.cond);
+		empty_parens(K, e->as.cond.then);
+		empty_parens(K, e->as.cond.else_);
+		break;
 	case EXPR_INIT:
 		for (int i = 0; i < e->as.init.entries.len; i++) {
 			empty_parens(K, e->as.init.entries.items[i].key);

@@ -1614,12 +1614,23 @@ static Value lk_copy(const Lookup *k, SrcLoc loc)
 	return (Value){ .kind = V_LOOKUP, .as.lk = n };
 }
 
-/* A deep copy, for .copy and slices: strings and inner lists are copied too
- * (sema allows only plain values, strings and lists of those). */
+/* A deep copy, for .copy and slices: strings and inner lists are copied too,
+ * and structs' and objects' fields (sema allows only what can be copied:
+ * type_auto_copyable). An object's copy is a new object, its fields copied
+ * (what's made when one's made doesn't run again). */
 static Value deep_copy(const Value *v, SrcLoc loc)
 {
 	if (v->kind == V_LOOKUP)
 		return lk_copy(v->as.lk, loc);
+	if (v->kind == V_OBJECT) {
+		const Object *o = v->as.obj;
+		Object *n = rt_alloc(sizeof *n + sizeof(Value) * (size_t)o->cls->field_count);
+		n->life = 0;
+		n->cls = o->cls;
+		for (int i = 0; i < o->cls->field_count; i++)
+			n->fields[i] = deep_copy(&o->fields[i], loc);
+		return (Value){ .kind = V_OBJECT, .as.obj = n };
+	}
 	if (v->kind == V_STR)
 		return (Value){ .kind = V_STR, .as.s = str_new(v->as.s->data, v->as.s->len) };
 	if (v->kind == V_LIST) {
@@ -2240,6 +2251,8 @@ static bool calm_number(const Expr *e)
 	case EXPR_INT: case EXPR_FLOAT: case EXPR_BOOL: case EXPR_CHAR: case EXPR_IDENT: case EXPR_SELF:
 		return true;
 	case EXPR_UNARY:  return calm_number(e->as.unary.operand);
+	case EXPR_COND:
+		return calm_number(e->as.cond.cond) && calm_number(e->as.cond.then) && calm_number(e->as.cond.else_);
 	case EXPR_CAST:   return calm_number(e->as.cast.value);
 	case EXPR_BINARY: return calm_number(e->as.binary.lhs) && calm_number(e->as.binary.rhs);
 	default:          return false;
@@ -2714,6 +2727,7 @@ static Value eval_str_builtin(Interp *I, Expr *e)
 		return e->as.call.builtin == BUILTIN_LIST_FIND ? v_int(at) : v_bool(at >= 0);
 	}
 	case BUILTIN_LIST_COPY:
+	case BUILTIN_OBJ_COPY:
 		return deep_copy(deref_all(eval_read(I, args->items[0])), e->loc);
 	case BUILTIN_LIST_SLICE: {
 		List *l = list_of(eval_read(I, args->items[0]));
@@ -3841,6 +3855,9 @@ static Value eval(Interp *I, Expr *e)
 
 	case EXPR_BINARY:
 		return eval_binary(I, e);
+
+	case EXPR_COND:
+		return eval(I, eval(I, e->as.cond.cond).as.b ? e->as.cond.then : e->as.cond.else_);
 
 	case EXPR_ASSIGN:
 		exec_assign(I, e);
