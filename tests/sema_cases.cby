@@ -3628,3 +3628,82 @@ int main {
 	return 0
 }
 
+### err_data_enum_missing_cases
+// expect: this switch on a 'shape' doesn't handle box, point: add their cases, or a default
+enum shape {
+	circle double Radius
+	box double Width, double Height
+	point
+}
+int main {
+	shape S = shape.circle{1}
+	switch S {
+		case circle C:
+			println C.Radius
+	}
+	return 0
+}
+
+### err_data_enum_unknown_case
+// expect: a case of a switch on a 'shape' is one of its cases' names (circle, box, point)
+enum shape {
+	circle double Radius
+	box double Width, double Height
+	point
+}
+int main {
+	shape S = shape.point
+	switch S {
+		case square Q:
+			println 1
+		default:
+			println 2
+	}
+	return 0
+}
+
+### err_data_enum_switch_on_call
+// expect: a switch on a 'shape' takes it from somewhere
+enum shape {
+	circle double Radius
+	box double Width, double Height
+	point
+}
+shape make {
+	return shape.point
+}
+int main {
+	switch make() {
+		default:
+			println 2
+	}
+	return 0
+}
+
+### err_case_name_on_plain_enum
+// expect: 'X' would name a case's data, but only an enum whose cases carry data has any
+enum color {
+	RED
+	GREEN
+}
+int main {
+	int C = RED
+	switch C {
+		case RED X:
+			println 1
+		default:
+			println 2
+	}
+	return 0
+}
+
+### err_data_enum_numbered
+// expect: an enum whose cases carry data counts its cases itself
+enum reply {
+	ok = 3
+	failed int Code
+}
+int main {
+	return 0
+}
+

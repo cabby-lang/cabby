@@ -176,6 +176,7 @@ changing for.
 | 1.68.0 | 30 November | Big meshes, quick: `set_mesh` gives C a mesh's points and triangles all at once, and the world library's meshes grow by half again, not a point at a time |
 | 1.69.0 | 4 December | Three for the language: `?:` (`Ready ? "go" : "wait"`), defaults for fields (`int Legs = 4`), and `.copy` made by Cabby for structs and objects, a field at a time |
 | 1.70.0 | 4 December | Generics: `object stack<T>`, `struct pair<K, V>`, and `T lesser<T> T A, T B`, each made for the types it's used with (a function's worked out from what it's given) |
+| 1.71.0 | 4 December | Enums whose cases carry data (`enum shape { circle double Radius ... }`), made as `shape.circle{2}` and taken apart by `switch S { case circle C: ... }`, every case handled |
 
 ---
 
@@ -2736,6 +2737,22 @@ works on numbers too now (itself), so a generic can copy a `T` whatever it
 is. Not yet: methods with types of their own, unions made for types, json
 for a generic struct, and a generic object made only inside a generic
 function (it needs a use outside too).
+
+*Version 1.71.0, enums whose cases carry data* (Rust's enums, ML's and
+Haskell's data types): `enum shape { circle double Radius \n box double
+Width, double Height \n point }`. A value is one case, with its data,
+made as `shape.circle{2}` (`shape.point` alone for a case carrying
+nothing); `switch S { case circle C: ... }` goes to the case it is, `C` a
+const borrow of the circle's data for its section. A switch on one handles
+every case or has a default, checked before it runs: add a case, and each
+switch that misses it says so. The parser makes it a struct (a hidden
+" kind", then each case's struct, shape.circle, as a hidden field), so it
+moves and copies as a struct does; sema makes a case's value a shape where
+a shape is wanted, and a switch on it one on " kind", each case its
+number, the name a borrow made first in its section (the last case, when
+every one is handled, its default, so nothing gets past the switch as far
+as returning goes). Not yet: made for types (`enum option<T>`), printed,
+or compared.
 
 ## Along the way (dates not recorded)
 

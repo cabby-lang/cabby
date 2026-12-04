@@ -341,6 +341,8 @@ typedef struct SwitchCase {
 	bool is_default;
 	Block *body;             /* statements up to the next case label */
 	int64_t *consts;         /* sema: folded values (one per entry in values) */
+	const char *bind;        /* `case circle C:` (an enum carrying data): what its data is called here */
+	SrcLoc bind_loc;
 } SwitchCase;
 
 typedef VEC(SwitchCase) CaseVec;
@@ -475,6 +477,13 @@ struct ObjectDecl {
 	const char *generic;
 	VEC(TypeExpr *) targs;
 	SrcLoc made_for;         /* (where it was first wanted) */
+	/* an enum whose cases carry data (`enum shape { circle double Radius }`):
+	 * a struct of a hidden " kind" (which case), then each case's own
+	 * struct (shape.circle) as a hidden field (" circle") */
+	bool is_data_enum;
+	VEC(const char *) cases;
+	ObjectDecl *case_of;     /* a case's own struct: its enum */
+	int case_index;
 };
 
 typedef struct EnumItem {

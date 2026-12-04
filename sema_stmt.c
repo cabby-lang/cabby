@@ -339,8 +339,102 @@ static void check_var(Checker *C, VarDecl *v)
 	declare(C, s);
 }
 
+/* A switch on an enum whose cases carry data (`switch S { case circle C:
+ * ... }`) is one on its hidden " kind", each case's name its number, and
+ * `C` a const borrow of that case's data, made first in its section:
+ *
+ *     switch S." kind" { case 0: const shape.circle &C = S." circle" ... }
+ *
+ * Every case is handled, or there's a default. false: it's wrong (said). */
+static bool data_switch(Checker *C, Stmt *s, ObjectDecl *en)
+{
+	Expr *v = s->as.switch_.value;
+	if (!(v->kind == EXPR_IDENT || v->kind == EXPR_SELF || v->kind == EXPR_FIELD ||
+	      (v->kind == EXPR_INDEX && !v->as.index.is_slice))) {
+		sema_error(v->loc, "a switch on a '%s' takes it from somewhere (a variable, a field): put it in a "
+			   "variable first", en->name);
+		return false;
+	}
+	bool *done = arena_alloc(C->A, sizeof(bool) * (size_t)(en->cases.len ? en->cases.len : 1));
+	bool ok = true;
+	for (int i = 0; i < s->as.switch_.cases.len; i++) {
+		SwitchCase *c = &s->as.switch_.cases.items[i];
+		if (c->is_default)
+			continue;
+		Expr *name = c->values.len == 1 ? c->values.items[0] : NULL;
+		int which = -1;
+		if (name && name->kind == EXPR_IDENT)
+			for (int k = 0; k < en->cases.len; k++)
+				if (strcmp(en->cases.items[k], name->as.ident.name) == 0)
+					which = k;
+		if (which < 0) {
+			char list[400] = "";
+			for (int k = 0; k < en->cases.len; k++)
+				snprintf(list + strlen(list), sizeof list - strlen(list), "%s%s", k ? ", " : "", en->cases.items[k]);
+			sema_error(name ? name->loc : c->loc, "a case of a switch on a '%s' is one of its cases' names (%s)",
+				   en->name, list);
+			ok = false;
+			continue;
+		}
+		done[which] = true;
+		Expr *k = ast_expr(C->A, EXPR_INT, name->loc);
+		k->as.int_lit.value = (uint64_t)which;
+		c->values.items[0] = k;
+		if (c->bind) {
+			char *hidden = arena_alloc(C->A, strlen(en->cases.items[which]) + 2);
+			sprintf(hidden, " %s", en->cases.items[which]);
+			Expr *data = ast_expr(C->A, EXPR_FIELD, c->bind_loc);
+			data->as.field.object = ast_clone_expr(C->A, v);
+			data->as.field.name = hidden;
+			char *full = arena_alloc(C->A, strlen(en->name) + strlen(en->cases.items[which]) + 2);
+			sprintf(full, "%s.%s", en->name, en->cases.items[which]);
+			VarDecl *b = ast_var(C->A, c->bind, c->bind_loc);
+			b->type = ast_type_expr(C->A, TYPEX_REF, c->bind_loc);
+			b->type->is_const = true;
+			b->type->inner = ast_type_named(C->A, full, false, c->bind_loc);
+			b->init = data;
+			Stmt *decl = ast_stmt(C->A, STMT_DECL, c->bind_loc);
+			vec_push(C->A, decl->as.decl, b);
+			vec_push(C->A, c->body->stmts, decl);   /* (then moved to the front) */
+			for (int j = c->body->stmts.len - 1; j > 0; j--)
+				c->body->stmts.items[j] = c->body->stmts.items[j - 1];
+			c->body->stmts.items[0] = decl;
+			c->bind = NULL;
+		}
+	}
+	if (ok && s->as.switch_.default_index < 0) {
+		char missing[400] = "";
+		for (int k = 0; k < en->cases.len; k++)
+			if (!done[k])
+				snprintf(missing + strlen(missing), sizeof missing - strlen(missing), "%s%s", *missing ? ", " : "",
+					 en->cases.items[k]);
+		if (*missing) {
+			sema_error(s->loc, "this switch on a '%s' doesn't handle %s: add %s, or a default",
+				   en->name, missing, strchr(missing, ',') ? "their cases" : "its case");
+			ok = false;
+		} else if (s->as.switch_.cases.len > 0) {
+			/* every case handled: the last is the default (so nothing gets
+			 * past the switch without one of them, as far as returning goes) */
+			int last = s->as.switch_.cases.len - 1;
+			s->as.switch_.cases.items[last].is_default = true;
+			s->as.switch_.cases.items[last].values.len = 0;
+			s->as.switch_.default_index = last;
+		}
+	}
+	Expr *kind = ast_expr(C->A, EXPR_FIELD, v->loc);
+	kind->as.field.object = v;
+	kind->as.field.name = " kind";
+	s->as.switch_.value = kind;
+	return ok;
+}
+
 static void check_switch(Checker *C, Stmt *s)
 {
+	Type *pt = sema_peek_type(C, s->as.switch_.value);
+	while (pt && pt->kind == TY_REF)
+		pt = pt->inner;
+	if (pt && pt->kind == TY_OBJECT && pt->obj->decl->is_data_enum && !data_switch(C, s, pt->obj->decl))
+		return;
 	Type *vt = check_expr(C, &s->as.switch_.value, CTX_VALUE, NULL);
 	if (!type_is_error(vt)) {
 		if (vt->kind != TY_INT && vt->kind != TY_BOOL) {
@@ -358,6 +452,11 @@ static void check_switch(Checker *C, Stmt *s)
 	C->breakables++;
 	for (int i = 0; i < s->as.switch_.cases.len; i++) {
 		SwitchCase *c = &s->as.switch_.cases.items[i];
+		if (c->bind && !(pt && pt->kind == TY_OBJECT && pt->obj->decl->is_data_enum)) {
+			sema_error(c->bind_loc, "'%s' would name a case's data, but only an enum whose cases carry data "
+				   "has any", c->bind);
+			c->bind = NULL;
+		}
 		c->consts = arena_alloc(C->A, sizeof(int64_t) * (size_t)(c->values.len ? c->values.len : 1));
 		for (int j = 0; j < c->values.len; j++) {
 			Expr **ep = &c->values.items[j];

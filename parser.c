@@ -31,6 +31,7 @@ typedef struct Loader {
 	 * instance's name, then the generic's, then its types */
 	VEC(TypeExpr *) wanted;
 	VEC(const char *) made;      /* instances made */
+	VEC(const char *) bare_cases;   /* enums' cases carrying nothing (shape.point): a value alone */
 } Loader;
 
 typedef struct Parser {
@@ -1436,6 +1437,13 @@ static Expr *parse_primary(Parser *P)
 				if (!ty)
 					return ast_expr(P->arena, EXPR_INT, loc_of(P, t));
 			}
+			if (!ty && !(check(P, TOK_LBRACE) && !P->no_init) &&
+			    name_listed((const char *const *)P->ld->bare_cases.items, P->ld->bare_cases.len, t.start, t.length)) {
+				/* shape.point: a case that carries nothing, as a value */
+				e = ast_expr(P->arena, EXPR_INIT, loc_of(P, t));
+				e->as.init.type = ast_type_named(P->arena, tok_text(P, t), false, loc_of(P, t));
+				return e;
+			}
 			if (ty && !(check(P, TOK_LBRACE) && !P->no_init)) {
 				if (check(P, TOK_DOT) && ty->kind == TYPEX_NAMED) {
 					e = ast_expr(P->arena, EXPR_IDENT, loc_of(P, t));   /* stack<int>.make */
@@ -2435,7 +2443,18 @@ static Stmt *parse_switch(Parser *P, Token kw, int indent)
 				c.is_default = true;
 				s->as.switch_.default_index = s->as.switch_.cases.len;
 			} else {
-				vec_push(P->arena, c.values, parse_expr(P));
+				if (check(P, TOK_IDENT) && peek(P).kind == TOK_IDENT && peek2(P).kind == TOK_COLON) {
+					/* case circle C: the data of an enum's case, called C here */
+					Expr *n = ast_expr(P->arena, EXPR_IDENT, loc_of(P, P->cur));
+					n->as.ident.name = tok_text(P, P->cur);
+					advance(P);
+					vec_push(P->arena, c.values, n);
+					c.bind = tok_text(P, P->cur);
+					c.bind_loc = loc_of(P, P->cur);
+					advance(P);
+				} else {
+					vec_push(P->arena, c.values, parse_expr(P));
+				}
 			}
 			if (!P->panic && !expect(P, TOK_COLON, "':' after the case label")) {
 				synchronize(P);
@@ -3083,6 +3102,8 @@ static bool body_follows(Parser *P)
 	return n.kind == TOK_LBRACE || n.kind == TOK_COLON;
 }
 
+static void push_decl(Parser *P, Decl *d);
+
 static EnumDecl *parse_enum(Parser *P)
 {
 	if (!check(P, TOK_IDENT)) {
@@ -3094,6 +3115,8 @@ static EnumDecl *parse_enum(Parser *P)
 	en->loc = loc_of(P, P->cur);
 	advance(P);
 	brace_on_next_line(P);
+	VEC(ObjectDecl *) data_cases = { 0 };
+	bool carries = false;
 	if (!expect(P, TOK_LBRACE, "'{' to open the enum"))
 		return en;
 	for (;;) {
@@ -3112,6 +3135,27 @@ static EnumDecl *parse_enum(Parser *P)
 		if (match(P, TOK_EQ))
 			it.value = parse_expr(P);
 		vec_push(P->arena, en->items, it);
+		/* `circle double Radius`: a case carrying data (the enum is a data one) */
+		ObjectDecl *data = ast_object(P->arena, OBJ_STRUCT, it.name, it.loc);
+		vec_push(P->arena, data_cases, data);
+		while (!it.value && starts_type(P, P->cur)) {
+			DeclSpec ds;
+			if (!parse_decl_spec(P, &ds, false))
+				return en;
+			if (!check(P, TOK_IDENT)) {
+				error_at(P, P->cur, "expected the name of what '%s' carries, after its type, found %s", it.name,
+					 describe(P->cur));
+				return en;
+			}
+			VarDecl *f = ast_var(P->arena, tok_text(P, P->cur), loc_of(P, P->cur));
+			f->type = ds.base;
+			advance(P);
+			vec_push(P->arena, data->fields, f);
+			carries = true;
+			if (!check(P, TOK_COMMA) || !starts_type(P, peek(P)))
+				break;
+			advance(P);   /* , then the next one's type */
+		}
 		if (P->panic)
 			return en;
 		if (!match(P, TOK_COMMA) && !check(P, TOK_NEWLINE) && !check(P, TOK_RBRACE)) {
@@ -3122,7 +3166,43 @@ static EnumDecl *parse_enum(Parser *P)
 	block_end_layout(P, 0);
 	if (expect(P, TOK_RBRACE, "'}' to close the enum"))
 		expect_newline(P, "'}'");
-	return en;
+	if (!carries)
+		return en;
+	/* an enum carrying data: each case's struct (shape.circle), then the
+	 * enum's own (which case it is, and each case's data) */
+	ObjectDecl *whole = ast_object(P->arena, OBJ_STRUCT, en->name, en->loc);
+	whole->is_data_enum = true;
+	VarDecl *kind = ast_var(P->arena, " kind", en->loc);
+	kind->type = ast_type_named(P->arena, "int", true, en->loc);
+	vec_push(P->arena, whole->fields, kind);
+	for (int i = 0; i < data_cases.len; i++) {
+		ObjectDecl *c = data_cases.items[i];
+		if (en->items.items[i].value)
+			error_at(P, P->prev, "an enum whose cases carry data counts its cases itself: '%s' can't be given a "
+				 "number", c->name);
+		const char *case_name = c->name;
+		char *full = arena_alloc(P->arena, strlen(en->name) + strlen(case_name) + 2);
+		sprintf(full, "%s.%s", en->name, case_name);
+		c->name = full;
+		c->case_of = whole;
+		c->case_index = i;
+		add_type_name(P->ld, full, (int)strlen(full));
+		if (c->fields.len == 0)
+			vec_push(P->arena, P->ld->bare_cases, full);
+		vec_push(P->arena, whole->cases, case_name);
+		Decl *d = ast_decl(P->arena, DECL_OBJECT, c->loc);
+		d->as.object = c;
+		push_decl(P, d);
+		char *hidden = arena_alloc(P->arena, strlen(case_name) + 2);
+		sprintf(hidden, " %s", case_name);
+		VarDecl *f = ast_var(P->arena, hidden, c->loc);
+		f->type = ast_type_named(P->arena, full, false, c->loc);
+		vec_push(P->arena, whole->fields, f);
+	}
+	Decl *d = ast_decl(P->arena, DECL_OBJECT, en->loc);
+	d->as.object = whole;
+	push_decl(P, d);
+	return NULL;
 }
 
 static void push_decl(Parser *P, Decl *d) { vec_push(P->arena, P->ld->prog->decls, d); }
@@ -4147,7 +4227,7 @@ static void add_json_for_structs(Loader *ld)
 		Decl *d = p->decls.items[i];
 		if (d->kind != DECL_OBJECT || d->as.object->kind != OBJ_STRUCT)
 			continue;
-		if (d->as.object->generic) {
+		if (d->as.object->generic || d->as.object->is_data_enum || d->as.object->case_of) {
 			vec_push(ld->A, p->json_skipped, d->as.object->name);
 			vec_push(ld->A, p->json_skipped, "it's a generic's instance (not yet)");
 			continue;

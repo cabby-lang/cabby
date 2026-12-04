@@ -686,6 +686,30 @@ bool coerce(Checker *C, Expr **ep, Type *to, const char *what)
 	}
 	if (from->kind == TY_ARRAY && to->kind == TY_ARRAY && from->len == to->len && type_eq(from->inner, to->inner))
 		return true;
+	if (from->kind == TY_OBJECT && to->kind == TY_OBJECT && to->obj->decl->is_data_enum &&
+	    from->obj->decl->case_of == to->obj->decl) {
+		/* shape.circle{2.5} as a shape: which case it is, and its data */
+		ObjectDecl *en = to->obj->decl;
+		int n = to->obj->field_count, which = from->obj->decl->case_index;
+		Expr *init = ast_expr(C->A, EXPR_INIT, e->loc);
+		init->ty = to;
+		init->use = USE_MOVE;
+		Expr **slots = arena_alloc(C->A, sizeof(Expr *) * (size_t)n);
+		Expr *k = ast_expr(C->A, EXPR_INT, e->loc);
+		k->as.int_lit.value = (uint64_t)which;
+		k->ty = &t_int;
+		for (int i = 0; i < n; i++)
+			if (strcmp(to->obj->fields[i].name, " kind") == 0)
+				slots[i] = k;
+			else if (to->obj->fields[i].name[0] == ' ' && strcmp(to->obj->fields[i].name + 1, en->cases.items[which]) == 0)
+				slots[i] = e;
+		InitEntry entry = { .field = NULL, .key = NULL, .loc = e->loc, .value = e };
+		vec_push(C->A, init->as.init.entries, entry);
+		init->as.init.slots = slots;
+		init->as.init.nslots = n;
+		*ep = init;
+		return true;
+	}
 	if (from->kind == TY_OBJECT && to->kind == TY_OBJECT && from->obj->kind == OBJ_OBJECT && to->obj->kind == OBJ_OBJECT &&
 	    object_is_subclass(from->obj, to->obj)) {
 		/* a square as a shape: the same object, used as one (its own

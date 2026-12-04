@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.70.0 (2026-12-04).*
+*For Cabby 1.71.0 (2026-12-04).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -3921,10 +3921,66 @@ underneath: they print as numbers, and arithmetic and mixing with plain
 Enums make good `switch` values and good tags for unions
 ([Chapter 18](#chapter-18-unions)).
 
+#### Cases that carry data
+
+A shape is a circle, a box or a point, and each of those has its own
+numbers: a circle a radius, a box a width and a height, a point none.
+Each of an enum's cases can carry its own data, written after its name
+as a function's parameters are. A value says which case it is, and is
+made with that case's data: `shape.circle{2}`, `shape.box{2, 3}`, or
+`shape.point` alone. A `switch` on it goes to the case it is, and
+`case circle C:` gives that case's data a name for its section:
+
+<!-- run -->
+```cabby
+enum shape {
+	circle double Radius
+	box double Width, double Height
+	point
+}
+
+double area const shape &S {
+	switch S {
+		case circle C:
+			return 3.14159 * C.Radius * C.Radius
+		case box B:
+			return B.Width * B.Height
+		case point:
+			return 0
+	}
+}
+
+int main {
+	list shape Shapes
+	Shapes.add shape.circle{1}
+	Shapes.add shape.box{2, 3}
+	Shapes.add shape.point
+	for S in Shapes {
+		println area(S).text(2)
+	}
+}
+```
+
+```text
+3.14
+6.00
+0.00
+```
+
+The switch has to handle every case (or have a `default`): add a
+`triangle` to `shape`, and every switch that doesn't handle it says so,
+before the program runs. A case's data can only be reached by a switch,
+so a box's radius can't be read by mistake. Such an enum's values
+aren't numbers: they can't be printed or compared, only switched on (and
+moved, and copied with `.copy`).
+
 #### In short
 
 * `enum name { A  B = 5  C }`: names for `int` constants, counting up.
 * The enum's name is a type; its values are `int`s.
+* `enum shape { circle double Radius  point }`: cases carrying data, made
+  as `shape.circle{2}` or `shape.point`, and taken apart by `switch S {
+  case circle C: ... }`, every case handled.
 
 #### Try this
 
@@ -20547,7 +20603,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.70.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.71.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -20879,6 +20935,8 @@ CABBY_GUI_SCRIPT="type 1 Ada; click Say hello; shot greeter.png; close" cabby 05
 * Panels and bars of a desktop (a dock, a system tray) in the gui
   library.
 * `long double`, and backward `goto`.
+* An enum carrying data made for types (`enum option<T>`), or printed, or
+  compared with `==`.
 * Generics: methods with types of their own, unions made for types, and a
   generic function making a generic object for its types that nothing
   else uses.
