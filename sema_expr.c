@@ -475,11 +475,79 @@ Symbol *address_of_local(const Expr *e)
 	return pi.root->kind == SYM_LOCAL || pi.root->kind == SYM_PARAM ? pi.root : NULL;
 }
 
+/* the variable an element's position is, written alone (Parts[I]): a
+ * number variable of this function (NULL: anything else) */
+static Symbol *index_var(const Expr *ix)
+{
+	while (ix && ix->kind == EXPR_CAST && ix->as.cast.implicit)
+		ix = ix->as.cast.value;
+	if (!ix || ix->kind != EXPR_IDENT)
+		return NULL;
+	Symbol *s = ix->as.ident.sym;
+	if (!s || (s->kind != SYM_LOCAL && s->kind != SYM_PARAM) || !s->type || s->type->kind != TY_INT || s->is_register)
+		return NULL;
+	return s;
+}
+
+/* an element of a list or an array that's a part of its own, in a path:
+ * at a position written as a number (k, set), or as a variable (its
+ * symbol); false: all of them (a lookup's [k] can add a key and move the
+ * rest; a position worked out otherwise isn't known) */
+static bool own_element(Checker *C, const Expr *e, int64_t *k, bool *is_num, Symbol **var)
+{
+	const Type *bt = e->as.index.base->ty;
+	if (!bt || (bt->kind != TY_ARRAY && bt->kind != TY_LIST) || e->as.index.is_slice || !e->as.index.index)
+		return false;
+	*var = NULL;
+	*is_num = const_eval_int(C, e->as.index.index, k) && *k >= 0;
+	if (*is_num)
+		return true;
+	*var = index_var(e->as.index.index);
+	return *var != NULL;
+}
+
+/* each [..] of place_path's path: where its position is in the program,
+ * and the variable it's at (NULL: a number), in order */
+#define MAX_SLOTS 16
+
+static void place_slots(Checker *C, Expr *e, Expr ***slots, Symbol **vars, int *n)
+{
+	if (e->kind == EXPR_FIELD) {
+		place_slots(C, e->as.field.object, slots, vars, n);
+	} else if (e->kind == EXPR_INDEX) {
+		place_slots(C, e->as.index.base, slots, vars, n);
+		int64_t k;
+		bool num;
+		Symbol *v;
+		if (own_element(C, e, &k, &num, &v) && *n < MAX_SLOTS) {
+			slots[*n] = &e->as.index.index;
+			vars[(*n)++] = v;
+		}
+	}
+}
+
+static const char *place_path(Checker *C, const Expr *e);
+
+/* an access's path and, for checking positions as it runs, its slots */
+static void set_access_place(Checker *C, Access *a, Expr *place)
+{
+	Expr **slots[MAX_SLOTS];
+	Symbol *vars[MAX_SLOTS];
+	int n = 0;
+	a->path = place_path(C, place);
+	place_slots(C, place, slots, vars, &n);
+	a->nslots = n;
+	a->slots = arena_alloc(C->A, sizeof *a->slots * (size_t)(n ? n : 1));
+	memcpy(a->slots, slots, sizeof *slots * (size_t)n);
+}
+
 /* Which part of its variable a place is: "" for all of it, or the fields
  * and elements after it ("Things", "Shown.Id", "Scores[2]", "Grid[0][1]").
- * An element is its own part only at a position known before the program
- * runs, and only in a list or an array (a lookup's [k] can add a key and
- * move the rest); at a position worked out as it runs, it's all of them. */
+ * An element is its own part only in a list or an array (a lookup's [k]
+ * can add a key and move the rest), at a position known before the
+ * program runs, or one that's a variable ("Parts[I]": two such elements
+ * are checked to differ as it runs); at a position worked out otherwise,
+ * it's all of them. */
 static const char *place_path(Checker *C, const Expr *e)
 {
 	switch (e->kind) {
@@ -498,14 +566,17 @@ static const char *place_path(Checker *C, const Expr *e)
 	}
 	case EXPR_INDEX: {
 		const char *base = place_path(C, e->as.index.base);
-		const Type *bt = e->as.index.base->ty;
 		int64_t k;
-		if (!bt || (bt->kind != TY_ARRAY && bt->kind != TY_LIST) || e->as.index.is_slice || !e->as.index.index ||
-		    !const_eval_int(C, e->as.index.index, &k) || k < 0)
+		bool num;
+		Symbol *var;
+		if (!own_element(C, e, &k, &num, &var))
 			return base;
-		size_t nb = strlen(base);
-		char *p = arena_alloc(C->A, nb + 24);
-		snprintf(p, nb + 24, "%s[%lld]", base, (long long)k);
+		size_t nb = strlen(base), n = nb + 24 + (var ? strlen(var->name) : 0);
+		char *p = arena_alloc(C->A, n);
+		if (num)
+			snprintf(p, n, "%s[%lld]", base, (long long)k);
+		else
+			snprintf(p, n, "%s[%s]", base, var->name);
 		return p;
 	}
 	default:
@@ -526,6 +597,44 @@ static void explain_immutable(const PlaceInfo *pi)
 			  "use a C-style for ('for int %s = 0; ...')", s->name, s->name);
 	else
 		sema_note(s->loc, "'%s' is declared const", s->name);
+}
+
+/* an access of a place (Parts[I].Name): its path, and its positions' slots */
+static void record_place_access(Checker *C, Symbol *root, Expr *place, AccessKind k, SrcLoc loc)
+{
+	int before = C->acc.len;
+	record_access_at(C, root, place_path(C, place), k, loc);
+	if (C->acc.len > before)
+		set_access_place(C, &C->acc.items[C->acc.len - 1], place);
+}
+
+/* a loan of a place: and, for each element in it at a variable's position
+ * (Parts[I]), that variable borrowed too, so it can't change while the
+ * element's lent (the check that another element differs reads it) */
+static void place_loan(Checker *C, Symbol *root, Expr *place, const char *path, bool is_mut, SrcLoc loc,
+		       Symbol *binding)
+{
+	int before = C->loans.len;
+	add_loan(C, root, path, is_mut, loc, binding);
+	if (C->loans.len == before)
+		return;
+	Expr **slots[MAX_SLOTS];
+	Symbol *vars[MAX_SLOTS];
+	int n = 0;
+	place_slots(C, place, slots, vars, &n);
+	Loan *l = &C->loans.items[C->loans.len - 1];
+	l->nisyms = n;
+	l->isyms = arena_alloc(C->A, sizeof *l->isyms * (size_t)(n ? n : 1));
+	memcpy(l->isyms, vars, sizeof *vars * (size_t)n);
+	char *element = arena_alloc(C->A, strlen(root->name) + strlen(path) + 1);
+	sprintf(element, "%s%s", root->name, path);
+	for (int i = 0; i < n; i++)
+		if (vars[i] && vars[i] != root) {
+			int at = C->loans.len;
+			add_loan(C, vars[i], "", false, loc, binding);
+			if (C->loans.len > at)
+				C->loans.items[at].element = element;
+		}
 }
 
 static void borrow_place(Checker *C, Expr *place, bool is_mut, SrcLoc loc, Symbol *binding)
@@ -565,14 +674,14 @@ static void borrow_place(Checker *C, Expr *place, bool is_mut, SrcLoc loc, Symbo
 	if (place->kind == EXPR_IDENT || place->kind == EXPR_SELF)
 		place->use = USE_BORROW;
 	const char *path = place_path(C, place);
-	record_access_at(C, pi.root, path, is_mut ? ACC_BORROW_MUT : ACC_BORROW, loc);
+	record_place_access(C, pi.root, place, is_mut ? ACC_BORROW_MUT : ACC_BORROW, loc);
 	if (pi.via_ref) {
 		if (pi.root->type->is_mut)
-			add_loan(C, pi.root, path, is_mut, loc, binding);   /* reborrow freezes the outer borrow */
+			place_loan(C, pi.root, place, path, is_mut, loc, binding);   /* reborrow freezes the outer borrow */
 		if (binding)
 			add_source(C, binding, pi.root, loc);
 	} else {
-		add_loan(C, pi.root, path, is_mut, loc, binding);
+		place_loan(C, pi.root, place, path, is_mut, loc, binding);
 	}
 }
 
@@ -2596,7 +2705,7 @@ static Type *builtin_member(Checker *C, Expr *e, Expr *recv, Type *rt, const cha
 			return &t_error;
 		}
 		if (pi.ok && pi.root)
-			record_access_at(C, pi.root, place_path(C, recv), ACC_WRITE, recv->loc);
+			record_place_access(C, pi.root, recv, ACC_WRITE, recv->loc);
 		make_builtin(C, e, BUILTIN_LINK_CLEAR, name, recv, NULL);
 		return &t_void;
 	}
@@ -3952,9 +4061,9 @@ static Type *check_expr_inner(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 	assigned:
 		if (pi.root && pi.root->kind != SYM_GLOBAL && !C->unevaluated) {
 			if (compound)
-				record_access_at(C, pi.root, place_path(C, target), ACC_READ, target->loc);
+				record_place_access(C, pi.root, target, ACC_READ, target->loc);
 			bool whole = target->kind == EXPR_IDENT && !pi.via_ref;
-			record_access_at(C, pi.root, place_path(C, target), pi.via_ref ? ACC_READ : ACC_WRITE, target->loc);
+			record_place_access(C, pi.root, target, pi.via_ref ? ACC_READ : ACC_WRITE, target->loc);
 			(void)whole;
 		}
 		return res;
@@ -3993,13 +4102,13 @@ static Type *check_expr_inner(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 			return ot;
 		/* reading a field reads that part of the variable, not all of it:
 		 * `Said.add VaultPort.text` reads VaultPort while Said is lent */
-		if (bctx == CTX_READ && C->acc.len == acc_before + 1 && ot->kind == TY_OBJECT && is_place_expr(*op)) {
+		if (bctx == CTX_READ && C->acc.len > acc_before && ot->kind == TY_OBJECT && is_place_expr(*op)) {
 			Access *a = &C->acc.items[acc_before];
 			PlaceInfo bpi = analyze_place(*op);
 			const char *bp = place_path(C, *op);
 			if (bpi.ok && a->sym == bpi.root && a->kind == ACC_READ && strcmp(a->path, bp) == 0 &&
 			    lookup_field(ot->obj, e->as.field.name))
-				a->path = place_path(C, e);
+				set_access_place(C, a, e);
 		}
 		if (ot->kind == TY_LINK && strcmp(e->as.field.name, "is_set") != 0 && strcmp(e->as.field.name, "clear") != 0)
 			ot = through_the_link(C, op, ot);
@@ -4108,7 +4217,9 @@ static Type *check_expr_inner(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 			return bt->kind == TY_LIST ? bt : &t_str;
 		}
 		Ctx bctx = ctx == CTX_PLACE ? CTX_PLACE : CTX_READ;
+		int acc_before = C->acc.len;
 		Type *bt = check_expr(C, &e->as.index.base, bctx, NULL);
+		int acc_base = C->acc.len;
 		if (!is_err(bt) && (object_with(bt, "item") || object_with(bt, "item_at"))) {
 			/* J["name"] and J[2]: an object that can be indexed (a json value)
 			 * calls its item (by name) or item_at (by number) method */
@@ -4180,6 +4291,15 @@ static Type *check_expr_inner(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 			sema_note(e->loc, "borrow it with a 'const %s &' variable or parameter, copy it with "
 				  ".copy, or take it out with .take_last", ts(bt->inner));
 			return &t_error;
+		}
+		/* reading an element reads that part of the variable, when it's a
+		 * part of its own (Parts[2], Parts[I]): not all of it */
+		if (bctx == CTX_READ && acc_base > acc_before && (bt->kind == TY_LIST || bt->kind == TY_ARRAY) &&
+		    is_place_expr(e->as.index.base)) {
+			Access *a = &C->acc.items[acc_before];
+			PlaceInfo bpi = analyze_place(e->as.index.base);
+			if (bpi.ok && a->sym == bpi.root && a->kind == ACC_READ && strcmp(a->path, place_path(C, e->as.index.base)) == 0)
+				set_access_place(C, a, e);
 		}
 		int64_t k;
 		if (bt->kind == TY_ARRAY && const_eval_int(C, e->as.index.index, &k) && (k < 0 || (uint64_t)k >= bt->len))

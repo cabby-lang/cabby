@@ -84,6 +84,7 @@ typedef struct CG {
 	int try_depth;                /* inside an else's statement: flags are written volatile */
 	bool keep_released;           /* the else's statement's temporaries, kept for its catch */
 	VEC(CTemp) released;
+	int apart_count;       /* @.apart.N: what a check that two elements differ says */
 } CG;
 
 static void out(FILE *f, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -1993,6 +1994,28 @@ static Op gen_str_builtin(CG *G, Expr *e, Op *sret)
 		emit(G, "call void @rt_out_pop()");
 		return r;
 	}
+	case BUILTIN_APART: {
+		/* Parts[J] while Parts[I] is lent: J isn't I */
+		Expr *a0 = args->items[0], *a1 = args->items[1];
+		Op v = gen_val(G, a0), o = gen_val(G, a1);
+		Op v64 = to_i64(G, v, a0->ty), o64 = to_i64(G, o, a1->ty), f = file_ref(G, e->loc);
+		int id = G->apart_count++;
+		const char *w = args->items[2]->as.str.data;
+		out(G->glob, "@.apart.%d = private unnamed_addr constant [%zu x i8] c\"", id, strlen(w) + 1);
+		for (const char *p = w; *p; p++) {
+			unsigned char c = (unsigned char)*p;
+			if (c < 0x20 || c > 0x7E || c == '"' || c == '\\')
+				out(G->glob, "\\%02X", c);
+			else
+				fputc(c, G->glob);
+		}
+		out(G->glob, "\\00\"\n");
+		emit(G, "call void @rt_check_apart(i64 %s, i64 %s, ptr @.apart.%d, ptr %s, i32 %d, i32 %d)", v64.s, o64.s, id,
+		     f.s, e->loc.line, e->loc.col);
+		if (sret)
+			store(G, e->ty, v, *sret, false);
+		return v;
+	}
 	case BUILTIN_ABS: {
 		Type *t = e->ty;
 		Op v = gen_val(G, args->items[0]), r = tmp(G);
@@ -3812,6 +3835,7 @@ static const char *runtime_decls =
 	"declare void @cby_print_str(ptr)\n"
 	"declare void @rt_check_div(i64, i64, i32, i1 zeroext, i1 zeroext, ptr, i32, i32)\n"
 	"declare void @rt_check_shift(i64, i32, ptr, i32, i32)\n"
+	"declare void @rt_check_apart(i64, i64, ptr, ptr, i32, i32)\n"
 	"declare void @rt_bounds_check(i64, i64, ptr, i32, i32)\n"
 	"declare void @rt_str_bounds(i64, i64, ptr, i32, i32)\n"
 	"declare void @cby_str_concat_n(ptr, ptr, i32)\n"

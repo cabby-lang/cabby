@@ -17,7 +17,7 @@ cabby --check     prog.cby              type- and ownership-check only
 cabby --style     prog.cby              list names and calls that don't follow STYLE.md
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
-cabby --version                         which Cabby this is: "Cabby 1.73.0 (2026-12-04)"
+cabby --version                         which Cabby this is: "Cabby 1.74.0 (2026-12-04)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -796,8 +796,12 @@ The rules, all checked before the program runs:
   while changing another. A method call that can change the object counts
   as changing all of it. Elements of an array or a list at positions
   written as numbers are separate too (`Scores[0]` borrowed, `Scores[1]`
-  changed); at a position worked out as it runs (`Scores[i]`), an element
-  counts as all of them, and `.add` or `.remove_at` changes the whole list.
+  changed), and so are those at positions that are variables (`Scores[i]`
+  lent, `Scores[j]` used), checked as it runs: if `i` and `j` are the same,
+  it panics rather than lend one element twice, and `i` can't change while
+  `Scores[i]` is lent. At a position worked out otherwise (`Scores[i + 1]`),
+  an element counts as all of them, and `.add` or `.remove_at` changes the
+  whole list.
 * References cannot be returned, stored in fields or put in arrays, so a
   borrow can never outlive what it points to.
 * A string literal is a static string. It converts to an owned `str` (a heap
@@ -1356,7 +1360,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.73.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.74.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1847,8 +1851,8 @@ was built for (`PREFIX`), then `/usr/local/lib/cabby` and `/usr/lib/cabby`.
 * Generics: methods with types of their own, unions made for types, and a
   generic function making a generic object for its types that nothing
   else uses.
-* Borrowing tells apart elements at positions written as numbers, but not
-  at positions worked out as it runs (`Scores[i]` and `Scores[j]` count as
-  the same). Borrows in two branches of an `if` can occasionally conflict
+* Borrowing tells apart elements at positions written as numbers or as
+  variables (checked as it runs), but not at positions worked out otherwise
+  (`Scores[i + 1]` counts as all of them). Borrows in two branches of an `if` can occasionally conflict
   when Rust would accept them. Both only ever reject programs; they never
   let an unsafe one through.

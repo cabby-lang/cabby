@@ -467,6 +467,71 @@ static const char *conflict_message(const Loan *l, AccessKind k, char *buf, size
 	return buf;
 }
 
+/* An access of an element (Parts[J]) while another (Parts[I]) is lent:
+ * its position checked, as it runs, to differ from the lent one's (which
+ * can't change while it's lent: its variable is borrowed with it). The
+ * access's position at its at'th [..] is wrapped in that check. false: it
+ * can't be (a position that isn't a variable or a number). */
+/* how much of a path goes as far as its at'th [..], and that */
+static int upto_bracket(const char *p, int at)
+{
+	int n = 0;
+	for (int k = 0; p[n]; n++)
+		if (p[n] == ']' && k++ == at)
+			return n + 1;
+	return n;
+}
+
+static bool keep_apart(Checker *C, Access *a, Loan *l, int at)
+{
+	if (at >= a->nslots || at >= l->nisyms)
+		return false;
+	Expr **slot = a->slots[at];
+	Symbol *var = l->isyms[at];
+	Expr *other;
+	if (var) {
+		other = ast_expr(C->A, EXPR_IDENT, (*slot)->loc);
+		other->as.ident.name = var->name;
+		other->as.ident.sym = var;
+		other->use = USE_COPY;
+		other->ty = var->type;
+	} else {
+		/* (a number: from the loan's path, its at'th [..]) */
+		const char *p = l->path;
+		for (int k = 0; p && k <= at; k++) {
+			p = strchr(p, '[');
+			if (p && k < at)
+				p++;
+		}
+		if (!p)
+			return false;
+		other = ast_expr(C->A, EXPR_INT, (*slot)->loc);
+		other->as.int_lit.value = (uint64_t)strtoll(p + 1, NULL, 10);
+		other->ty = &t_long;
+	}
+	/* what's said if they're the same: Parts[K] and Parts[I] are one element */
+	char what[300];
+	snprintf(what, sizeof what, "'%s%.*s' and '%s%.*s' are the same element: it's %s at line %d, and still is",
+		 a->sym->name, upto_bracket(a->path, at), a->path, l->root->name, upto_bracket(l->path, at), l->path,
+		 l->is_mut ? "lent as mutable" : "borrowed", l->loc.line);
+	Expr *msg = ast_expr(C->A, EXPR_STRING, (*slot)->loc);
+	msg->as.str.data = arena_strndup(C->A, what, strlen(what));
+	msg->as.str.len = strlen(what);
+	msg->ty = &t_str;
+	Expr *call = ast_expr(C->A, EXPR_CALL, (*slot)->loc);
+	Expr *callee = ast_expr(C->A, EXPR_IDENT, (*slot)->loc);
+	callee->as.ident.name = "apart";
+	call->as.call.callee = callee;
+	call->as.call.builtin = BUILTIN_APART;
+	call->as.call.slot = -1;
+	vec_push(C->A, call->as.call.args, *slot);
+	vec_push(C->A, call->as.call.args, other);
+	vec_push(C->A, call->as.call.args, msg);
+	call->ty = (*slot)->ty;
+	*slot = call;
+	return true;
+}
+
 void check_loans(Checker *C, FnDecl *fn)
 {
 	for (int i = 0; i < fn->frame.len; i++) {
@@ -506,14 +571,20 @@ void check_loans(Checker *C, FnDecl *fn)
 		Loan *l = &C->loans.items[i];
 		for (int j = 0; j < C->acc.len; j++) {
 			Access *a = &C->acc.items[j];
+			int at = 0;
+			PathsMeet meet = PATHS_MEET;
+			if (a->sym == l->root)
+				meet = paths_meet(a->path, l->path, &at);
 			if (a->sym != l->root || a->pos == l->created - 1 || a->pos < l->start || a->pos > l->end ||
-			    !paths_overlap(a->path, l->path))
+			    meet == PATHS_APART)
 				continue;
 			if (a->pos <= l->created && !l->loop)
 				continue;
 			char msg[256];
 			if (!conflict_message(l, a->kind, msg, sizeof msg))
 				continue;
+			if (meet == PATHS_MEET_UNLESS && keep_apart(C, a, l, at))
+				continue;   /* (Parts[J] while Parts[I] is lent: checked as it runs) */
 			bool dup = false;
 			for (int k = 0; k < reported.len && !dup; k++)
 				dup = reported.items[k] == j;
@@ -527,6 +598,16 @@ void check_loans(Checker *C, FnDecl *fn)
 					  l->borrower->type->inner->kind == TY_LOOKUP;
 				sema_note(l->loc, "the loop over '%s' starts here; collect the changes in another %s "
 					  "and make them after the loop", l->root->name, lk ? "lookup (or a list)" : "list");
+				continue;
+			}
+			if (l->element) {
+				/* (Parts[I] lent: I says which element it is) */
+				sema_error(a->loc, "can't change '%s' while '%s' is %s: it says which element that is",
+					   l->root->name, l->element, l->is_mut ? "lent as mutable" : "lent");
+				sema_note(l->loc, "'%s' is lent here", l->element);
+				if (l->borrower && l->borrower->index < C->last_use.len && C->last_use.items[l->borrower->index].line)
+					sema_note(C->last_use.items[l->borrower->index], "and still in use here, through '%s'",
+						  l->borrower->name);
 				continue;
 			}
 			sema_error(a->loc, "%s", msg);

@@ -380,6 +380,14 @@ void rt_check_shift(int64_t amount, int bits, const char *file, int line, int co
 		rt_panic(file, line, col, "can't shift by %lld: it must be 0 to %d", (long long)amount, bits - 1);
 }
 
+/* an element at position at, while the one at lent is lent (Parts[J] and
+ * Parts[I]): they must be two */
+void rt_check_apart(int64_t at, int64_t lent, const char *what, const char *file, int line, int col)
+{
+	if (at == lent)
+		rt_panic(file, line, col, "%s (both at %lld)", what, (long long)at);
+}
+
 void rt_str_bounds(int64_t index, int64_t len, const char *file, int line, int col)
 {
 	if (len == 0)

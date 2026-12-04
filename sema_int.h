@@ -26,7 +26,9 @@ typedef struct {
 	AccessKind kind;
 	int pos;
 	SrcLoc loc;
-	const char *path;    /* the part of sym: "" all of it, "Things", "Shown.Id" (fields) */
+	const char *path;    /* the part of sym: "" all of it, "Things", "Shown.Id" (fields), "Parts[I]" */
+	Expr ***slots;       /* each [..] in path, its index's place in the program (to check it as it runs) */
+	int nslots;
 } Access;
 
 typedef struct {
@@ -38,6 +40,9 @@ typedef struct {
 	Symbol *borrower;    /* named reference holding the loan; NULL for a temporary */
 	LoopInfo *loop;      /* loop the loan must span (borrower declared outside it) */
 	SrcLoc loc;
+	Symbol **isyms;      /* each [..] in path: the variable it's at (NULL: a number) */
+	const char *element; /* a variable's loan as it says which element is lent ("Parts[I]") */
+	int nisyms;
 } Loan;
 
 typedef VEC(Access) AccessVec;
@@ -186,6 +191,11 @@ void record_access(Checker *C, Symbol *s, AccessKind k, SrcLoc loc);
 void record_access_at(Checker *C, Symbol *s, const char *path, AccessKind k, SrcLoc loc);
 /* Whether two parts of a variable overlap: one is the other, or inside it */
 bool paths_overlap(const char *a, const char *b);
+/* how two parts of a variable meet: not at all, surely, or (an element at
+ * a variable's position, and another's) unless the two positions differ,
+ * as it runs: which [..] of a to check (its number), in *at */
+typedef enum { PATHS_APART, PATHS_MEET, PATHS_MEET_UNLESS } PathsMeet;
+PathsMeet paths_meet(const char *a, const char *b, int *at);
 void add_loan(Checker *C, Symbol *root, const char *path, bool is_mut, SrcLoc loc, Symbol *borrower);
 void add_source(Checker *C, Symbol *borrower, Symbol *src, SrcLoc loc);
 void release_temps(Checker *C, int mark);

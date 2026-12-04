@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.73.0 (2026-12-04).*
+*For Cabby 1.74.0 (2026-12-04).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -2914,10 +2914,46 @@ int main {
 40
 ```
 
-At a position worked out as the program runs, `Totals[i]`, Cabby can't
-tell before it runs which element that is, so it counts as all of them;
-and adding to a list or taking from it changes all of it, since the rest
-can move.
+At a position that's a variable, `Totals[i]` and `Totals[j]`, Cabby
+can't tell before the program runs whether they're the same element. So
+it checks as it runs: if `i` and `j` are the same number, the program
+stops (a panic) and says so, rather than lend one element twice. While
+`Totals[i]` is lent, `i` can't change, as it says which element is lent.
+Pushing every pair of balls apart, each pair once:
+
+<!-- run -->
+```cabby
+struct ball {
+	double X
+	double Pushed
+}
+
+void push ball &A, ball &B {
+	double D = B.X - A.X
+	A.Pushed -= D
+	B.Pushed += D
+}
+
+int main {
+	list ball Balls = {{0, 0}, {1, 0}, {3, 0}}
+	for I in Balls.length {
+		for J in Balls.length {
+			if I < J {
+				push Balls[I], Balls[J]   // two elements, checked to be two
+			}
+		}
+	}
+	println Balls[0].Pushed, Balls[1].Pushed, Balls[2].Pushed
+}
+```
+
+```text
+-4.0 -1.0 5.0
+```
+
+At a position worked out some other way, `Totals[i + 1]`, an element
+counts as all of them; and adding to a list or taking from it changes
+all of it, since the rest can move.
 
 #### Which to use
 
@@ -20643,7 +20679,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.73.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.74.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -20980,8 +21016,9 @@ CABBY_GUI_SCRIPT="type 1 Ada; click Say hello; shot greeter.png; close" cabby 05
   generic function making a generic object for its types that nothing
   else uses.
 * Borrowing tells apart elements at positions written as numbers
-  (`Scores[0]`, `Scores[1]`), but not at positions worked out as it runs
-  (`Scores[i]` and `Scores[j]` count as the same). This only ever refuses
+  (`Scores[0]`, `Scores[1]`) and as variables (`Scores[i]`, `Scores[j]`,
+  checked as it runs), but not at positions worked out otherwise
+  (`Scores[i + 1]` counts as all of them). This only ever refuses
   programs; it never lets an unsafe one through.
 
 [Contents](#contents)
