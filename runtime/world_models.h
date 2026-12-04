@@ -83,6 +83,8 @@ typedef struct Model {
 	Anim *anims;
 	int nanims;
 	V3 lo, hi;            /* the box round it at rest, turned to face -z */
+	V3 *plo, *phi;        /* and round each of its meshes (each node's, at rest): what's solid of it */
+	int nparts;
 } Model;
 
 static Model *models;
@@ -534,8 +536,24 @@ static int model_load(const char *path)
 	M4 face = model_facing();
 	m.lo = v3(1e30f, 1e30f, 1e30f);
 	m.hi = v3(-1e30f, -1e30f, -1e30f);
+	/* (a box for each node with meshes, and each skin: its primitives' together) */
+	int *box_of = malloc(sizeof *box_of * (size_t)(nn + 1));
+	for (int i = 0; i <= nn; i++)
+		box_of[i] = -1;
 	for (int i = 0; i < m.nprims; i++) {
 		Prim *p = &m.prims[i];
+		int at = p->skin >= 0 ? nn : p->node;
+		if (box_of[at] < 0) {
+			box_of[at] = m.nparts++;
+			m.plo = realloc(m.plo, sizeof *m.plo * (size_t)m.nparts);
+			m.phi = realloc(m.phi, sizeof *m.phi * (size_t)m.nparts);
+			m.plo[m.nparts - 1] = v3(1e30f, 1e30f, 1e30f);
+			m.phi[m.nparts - 1] = v3(-1e30f, -1e30f, -1e30f);
+		}
+	}
+	for (int i = 0; i < m.nprims; i++) {
+		Prim *p = &m.prims[i];
+		int b = box_of[p->skin >= 0 ? nn : p->node];
 		Mesh tmp = { 0 };
 		const Mesh *src = p->mesh;
 		M4 place = face;
@@ -552,11 +570,17 @@ static int model_load(const char *path)
 			V3 q = m_point(&place, v3(o[0], o[1], o[2]));
 			m.lo = v3(fminf(m.lo.x, q.x), fminf(m.lo.y, q.y), fminf(m.lo.z, q.z));
 			m.hi = v3(fmaxf(m.hi.x, q.x), fmaxf(m.hi.y, q.y), fmaxf(m.hi.z, q.z));
+			m.plo[b] = v3(fminf(m.plo[b].x, q.x), fminf(m.plo[b].y, q.y), fminf(m.plo[b].z, q.z));
+			m.phi[b] = v3(fmaxf(m.phi[b].x, q.x), fmaxf(m.phi[b].y, q.y), fmaxf(m.phi[b].z, q.z));
 		}
 		free(tmp.v);
 		mesh_bounds(p->mesh);
 	}
 	free(world);
+	free(box_of);
+	for (int b = 0; b < m.nparts; b++)
+		if (m.plo[b].x > m.phi[b].x)
+			m.plo[b] = m.phi[b] = v3(0, 0, 0);   /* (a mesh with nothing in it) */
 	if (m.lo.x > m.hi.x)
 		m.lo = m.hi = v3(0, 0, 0);   /* (nothing to draw in it) */
 	models = realloc(models, sizeof *models * (size_t)(nmodels + 1));

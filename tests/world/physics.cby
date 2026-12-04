@@ -1,6 +1,7 @@
 // Physics, for run_world_tests.sh: falling, landing, bouncing, stacking,
 // jumping, walls, platforms, joined shapes, things that aren't solid,
-// gravity and friction, each in a world of its own, run for a few seconds
+// gravity and friction, a model of two boxes (solid where they are, not
+// between them), each in a world of its own, run for a few seconds
 // by its script, and its numbers printed.
 use world
 
@@ -173,6 +174,35 @@ object moon : world.window {
 	}
 }
 
+// ---- a model of two boxes, apart: solid where they are, and not between
+object boxes : world.window {
+	world.shape Model
+	world.shape Between
+	world.shape OnOne
+	world.shape Runner
+
+	void build {
+		add_plane 20, 20, "green", 0, 0, 0
+		Model = add_model "two_boxes.glb", 0, 0, 0
+		Between = add_ball 0.25, "orange", 0, 3, 0
+		Between.set_falls true
+		OnOne = add_ball 0.25, "orange", 1.5, 3, 0
+		OnOne.set_falls true
+		Runner = add_box 0.5, 0.5, 0.5, "red", 0, 0.25, -4
+		Runner.set_falls true
+		on_frame step
+	}
+
+	void step {
+		Runner.set_velocity 0, Runner.velocity_y, 3   // through the gap
+		if frame == 120 {
+			println "between the boxes:", Between.y.text(2), "on one:", OnOne.y.text(2)
+			println "through the gap to", Runner.z.text(1) + ", touching them:", Runner.touches(Model)
+			close
+		}
+	}
+}
+
 int main {
 	falling F
 	F.run
@@ -186,10 +216,12 @@ int main {
 	O.run
 	moon M
 	M.run
+	boxes B
+	B.run
 }
 
-// (for run_world_tests.sh: a script for the six windows, each closing itself)
-// script: frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000
+// (for run_world_tests.sh: a script for the seven windows, each closing itself)
+// script: frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000
 
 // ---------------------------------------------------------------- output
 //> bounced: true resting at 0.5 true
@@ -205,3 +237,5 @@ int main {
 //> through the coin: 0.25 true solid: false
 //> slid 0.94 metres; on ice, 5.95 and still going at 3.0
 //> with the Moon's gravity, 1.6 fallen 0.79 metres in a second
+//> between the boxes: 0.25 on one: 1.25
+//> through the gap to 1.9, touching them: false
