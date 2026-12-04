@@ -17,7 +17,7 @@ cabby --check     prog.cby              type- and ownership-check only
 cabby --style     prog.cby              list names and calls that don't follow STYLE.md
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
-cabby --version                         which Cabby this is: "Cabby 1.72.0 (2026-12-04)"
+cabby --version                         which Cabby this is: "Cabby 1.73.0 (2026-12-04)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -585,6 +585,12 @@ enum color {
   moved and copied (`.copy`) as a struct is. It isn't a number: it can't be
   printed or compared, only switched on. A switch on one takes it from a
   variable or a field (not a call's result).
+
+  Such an enum can be made for types, as a generic object is (see
+  **Generics**, below): `enum option<T> { some T Value \n none }`, used
+  as `option<int>`, its cases `option<int>.some{3}` and
+  `option<int>.none` (inside a generic function, `option<T>.some{X}`).
+  `result<T, E>`, with `ok T Value` and `failed E Why`, is another.
 
 **Defaults.** A field can say what it starts at: `int Legs = 4`,
 `str Name = "untitled"`, `point Where = {1, 2}`. The default is a constant,
@@ -1350,7 +1356,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.72.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.73.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1837,8 +1843,7 @@ was built for (`PREFIX`), then `/usr/local/lib/cabby` and `/usr/lib/cabby`.
   library.
 * In a browser: sound, 3D (`use world`), and gui's file choosers.
 * `long double`, and backward `goto`.
-* An enum carrying data made for types (`enum option<T>`), or printed, or
-  compared with `==`.
+* An enum carrying data printed, or compared with `==`.
 * Generics: methods with types of their own, unions made for types, and a
   generic function making a generic object for its types that nothing
   else uses.

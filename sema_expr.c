@@ -3043,6 +3043,13 @@ static FnDecl *generic_instance(Checker *C, GenericDecl *g, Expr *call)
 		const char *tn = ts(bound[k]);
 		args[k]->name = arena_strndup(C->A, tn, strlen(tn));
 	}
+	for (int i = 0; i < C->prog->decls.len; i++)
+		if (C->prog->decls.items[i]->kind == DECL_FN && strcmp(C->prog->decls.items[i]->as.fn->name, name) == 0) {
+			/* (made already, needing what it uses used elsewhere: a look ahead at its type, the first time) */
+			sema_error(call->loc, "'%s' uses a generic object, for these types, that isn't used anywhere else: "
+				   "use it outside '%s' too (a variable of it in main will do), for now", name, g->name);
+			return NULL;
+		}
 	int new_objects = 0;
 	const char *iname = arena_strndup(C->A, name, strlen(name));
 	FnDecl *fn = parse_function_instance(C->prog, g, args, iname, &new_objects);
@@ -3050,6 +3057,7 @@ static FnDecl *generic_instance(Checker *C, GenericDecl *g, Expr *call)
 		return NULL;
 	fn->made_for = call->loc;
 	if (new_objects) {
+		fn->body = NULL;   /* (not checked: its types aren't all known) */
 		sema_error(call->loc, "'%s' uses a generic object, for these types, that isn't used anywhere else: "
 			   "use it outside '%s' too (a variable of it in main will do), for now", iname, g->name);
 		return NULL;

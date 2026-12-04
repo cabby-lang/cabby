@@ -6248,3 +6248,85 @@ int main {
 			println F.Why
 	}
 }
+
+### enums_carrying_data_made_for_types
+//> at 1 / not there
+//> first: Ada
+//> empty
+//> 2.0
+//> 7 is odd
+enum option<T> {
+	some T Value
+	none
+}
+
+enum result<T, E> {
+	ok T Value
+	failed E Why
+}
+
+option<int> find const list int &L, int Want {
+	for I in L.length {
+		if L[I] == Want {
+			return option<int>.some{(int)I}
+		}
+	}
+	return option<int>.none
+}
+
+str show const option<int> &O {
+	switch O {
+		case some S:
+			return "at " + S.Value.text
+		case none:
+			return "not there"
+	}
+}
+
+option<T> first<T> const list T &L {
+	if L.length == 0 {
+		return option<T>.none
+	}
+	return option<T>.some{L[0].copy}
+}
+
+result<double, str> halve int N {
+	if N % 2 != 0 {
+		return result<double, str>.failed{N.text + " is odd"}
+	}
+	return result<double, str>.ok{N / 2.0}
+}
+
+int main {
+	list int L = {4, 8, 15}
+	println show(find(L, 8)), "/", show(find(L, 3))
+	list str Names = {"Ada", "Bo"}
+	option<str> F = first(Names)
+	switch F {
+		case some S:
+			println "first:", S.Value
+			break
+		case none:
+			println "none"
+	}
+	list int Empty
+	option<int> E = first(Empty)
+	switch E {
+		case some S:
+			println S.Value
+			break
+		case none:
+			println "empty"
+	}
+	list int Ns = {4, 7}
+	for N in Ns {
+		result<double, str> R = halve(N)
+		switch R {
+			case ok H:
+				println H.Value
+				break
+			case failed W:
+				println W.Why
+		}
+	}
+}

@@ -27,6 +27,7 @@ typedef struct Loader {
 	VEC(const char *) fields;    /* field names of objects, structs and unions */
 	int depth;
 	VEC(const char *) generic_names;   /* objects and structs made for types: stack (of stack<T>) */
+	VEC(const char *) generic_enums;   /* and enums: option (of option<T>) */
 	/* generic objects' instances wanted (`stack<int>` read): each the
 	 * instance's name, then the generic's, then its types */
 	VEC(TypeExpr *) wanted;
@@ -147,13 +148,17 @@ static void prescan_types(Loader *ld, const char *path, const char *src)
 			add_type_name(ld, t.start, (int)(end - t.start));
 			{
 				Lexer copy = L;
-				if (prev != TOK_KW_ENUM && lexer_next(&copy).kind == TOK_LT) {   /* object stack<T> */
+				if (lexer_next(&copy).kind == TOK_LT) {   /* object stack<T>, enum option<T> */
 					bool known = false;
 					for (int i = 0; i < ld->generic_names.len && !known; i++)
 						known = (int)strlen(ld->generic_names.items[i]) == (int)(end - t.start) &&
 							memcmp(ld->generic_names.items[i], t.start, (size_t)(end - t.start)) == 0;
-					if (!known)
+					if (!known) {
 						vec_push(ld->A, ld->generic_names, arena_strndup(ld->A, t.start, (size_t)(end - t.start)));
+						if (prev == TOK_KW_ENUM)
+							vec_push(ld->A, ld->generic_enums,
+								 arena_strndup(ld->A, t.start, (size_t)(end - t.start)));
+					}
 				}
 			}
 			/* an enum's name is also where its methods' names start (weekday.text) */
@@ -1436,6 +1441,25 @@ static Expr *parse_primary(Parser *P)
 				ty = parse_instance_type(P, t);
 				if (!ty)
 					return ast_expr(P->arena, EXPR_INT, loc_of(P, t));
+			}
+			if (ty && ty->kind == TYPEX_NAMED && ty->generic && check(P, TOK_DOT) && peek(P).kind == TOK_IDENT &&
+			    name_listed((const char *const *)P->ld->generic_enums.items, P->ld->generic_enums.len,
+					ty->generic, (int)strlen(ty->generic))) {
+				/* option<int>.some{3}, option<int>.none: a case of an enum made for types */
+				advance(P);
+				Token c = P->cur;
+				advance(P);
+				char *full = arena_alloc(P->arena, strlen(ty->name) + (size_t)c.length + 2);
+				sprintf(full, "%s.%.*s", ty->name, c.length, c.start);
+				TypeExpr *ct = ast_type_named(P->arena, full, false, loc_of(P, t));
+				if (check(P, TOK_LBRACE) && !P->no_init) {
+					Token open = P->cur;
+					advance(P);
+					return parse_initializer_list(P, ct, open);
+				}
+				e = ast_expr(P->arena, EXPR_INIT, loc_of(P, t));
+				e->as.init.type = ct;
+				return e;
 			}
 			if (!ty && !(check(P, TOK_LBRACE) && !P->no_init) &&
 			    name_listed((const char *const *)P->ld->bare_cases.items, P->ld->bare_cases.len, t.start, t.length)) {
@@ -3114,6 +3138,14 @@ static EnumDecl *parse_enum(Parser *P)
 	en->name = tok_text(P, P->cur);
 	en->loc = loc_of(P, P->cur);
 	advance(P);
+	bool generic = false;
+	if (check(P, TOK_LT) && (P->in_generic || P->instance_name)) {
+		/* enum option<T>: read as written, or again as option<int> */
+		generic = true;
+		skip_generic_params(P);
+		if (P->instance_name)
+			en->name = P->instance_name;
+	}
 	brace_on_next_line(P);
 	VEC(ObjectDecl *) data_cases = { 0 };
 	bool carries = false;
@@ -3166,8 +3198,12 @@ static EnumDecl *parse_enum(Parser *P)
 	block_end_layout(P, 0);
 	if (expect(P, TOK_RBRACE, "'}' to close the enum"))
 		expect_newline(P, "'}'");
-	if (!carries)
+	if (!carries) {
+		if (generic)
+			diag_report_in(DIAG_ERROR, en->loc.file, en->loc.line, en->loc.col,
+				    "an enum made for types has cases carrying data ('some T Value'): '%s' has none", en->name);
 		return en;
+	}
 	/* an enum carrying data: each case's struct (shape.circle), then the
 	 * enum's own (which case it is, and each case's data) */
 	ObjectDecl *whole = ast_object(P->arena, OBJ_STRUCT, en->name, en->loc);
@@ -3187,7 +3223,7 @@ static EnumDecl *parse_enum(Parser *P)
 		c->case_of = whole;
 		c->case_index = i;
 		add_type_name(P->ld, full, (int)strlen(full));
-		if (c->fields.len == 0)
+		if (c->fields.len == 0 && !generic)
 			vec_push(P->arena, P->ld->bare_cases, full);
 		vec_push(P->arena, whole->cases, case_name);
 		Decl *d = ast_decl(P->arena, DECL_OBJECT, c->loc);
@@ -3263,13 +3299,13 @@ static void parse_top(Parser *P)
 	Token gname = { 0 };
 	bool is_fn = false;
 	if (!P->instance_name) {
-		if (t.kind == TOK_KW_OBJECT || t.kind == TOK_KW_STRUCT || t.kind == TOK_KW_UNION) {
+		if (t.kind == TOK_KW_OBJECT || t.kind == TOK_KW_STRUCT || t.kind == TOK_KW_UNION || t.kind == TOK_KW_ENUM) {
 			Lexer copy = P->lex;
 			copy.quiet = true;
 			gname = lexer_next(&copy);
 			if (gname.kind == TOK_IDENT)
 				generic_params_at(P, copy, &names);
-		} else if (t.kind != TOK_USE && t.kind != TOK_KW_ENUM) {
+		} else if (t.kind != TOK_USE) {
 			if (generic_fn_params(P, &names, &gname))
 				is_fn = true;
 		}

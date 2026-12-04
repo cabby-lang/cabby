@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.72.0 (2026-12-04).*
+*For Cabby 1.73.0 (2026-12-04).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -3974,6 +3974,44 @@ so a box's radius can't be read by mistake. Such an enum's values
 aren't numbers: they can't be printed or compared, only switched on (and
 moved, and copied with `.copy`).
 
+Such an enum can be made for types, as a generic object is
+([Chapter 22](#chapter-22-objects-and-methods), "Made for any type").
+`option<T>` is something or nothing, and
+`find` gives one back where another language would give -1:
+
+<!-- run -->
+```cabby
+enum option<T> {
+	some T Value
+	none
+}
+
+option<int> find const list str &Names, const str &Want {
+	for I in Names.length {
+		if Names[I] == Want {
+			return option<int>.some{(int)I}
+		}
+	}
+	return option<int>.none
+}
+
+int main {
+	list str Names = {"Ada", "Bo", "Cy"}
+	option<int> At = find Names, "Bo"
+	switch At {
+		case some S:
+			println "Bo is at", S.Value
+			break
+		case none:
+			println "no Bo"
+	}
+}
+```
+
+```text
+Bo is at 1
+```
+
 #### In short
 
 * `enum name { A  B = 5  C }`: names for `int` constants, counting up.
@@ -3981,6 +4019,8 @@ moved, and copied with `.copy`).
 * `enum shape { circle double Radius  point }`: cases carrying data, made
   as `shape.circle{2}` or `shape.point`, and taken apart by `switch S {
   case circle C: ... }`, every case handled.
+* `enum option<T> { some T Value  none }`: made for types, used as
+  `option<int>`, its cases `option<int>.some{3}` and `option<int>.none`.
 
 #### Try this
 
@@ -20603,7 +20643,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.72.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.73.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -20935,8 +20975,7 @@ CABBY_GUI_SCRIPT="type 1 Ada; click Say hello; shot greeter.png; close" cabby 05
 * Panels and bars of a desktop (a dock, a system tray) in the gui
   library.
 * `long double`, and backward `goto`.
-* An enum carrying data made for types (`enum option<T>`), or printed, or
-  compared with `==`.
+* An enum carrying data printed, or compared with `==`.
 * Generics: methods with types of their own, unions made for types, and a
   generic function making a generic object for its types that nothing
   else uses.
