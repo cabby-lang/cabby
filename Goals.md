@@ -194,9 +194,9 @@ newest Cabby and runs its tests).
   objects, a field at a time.
 - [x] Generics (1.70.0): `object stack<T>`, `T lesser<T> T A, T B`.
 - [x] Enums whose cases carry data, taken apart by `switch` (1.71.0).
+- [x] Enums carrying data made for types, `enum option<T>` (1.73.0).
 - [ ] Next for the language: borrowing that tells `Parts[I]` from
-  `Parts[J]` as it runs; enums carrying data made for types (`enum
-  option<T>`).
+  `Parts[J]` as it runs.
 
 - [x] C files of your own, seen by Cabby without making a library first:
   `use local mylib` with `mylib.c` beside `mylib.hby`.

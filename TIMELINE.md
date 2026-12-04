@@ -178,6 +178,7 @@ changing for.
 | 1.70.0 | 4 December | Generics: `object stack<T>`, `struct pair<K, V>`, and `T lesser<T> T A, T B`, each made for the types it's used with (a function's worked out from what it's given) |
 | 1.71.0 | 4 December | Enums whose cases carry data (`enum shape { circle double Radius ... }`), made as `shape.circle{2}` and taken apart by `switch S { case circle C: ... }`, every case handled |
 | 1.72.0 | 4 December | A model that doesn't fall is solid where its meshes are (a box round each), not one box round all of it: two boxes in one .glb, and a hero walks between them; `touches` and the mouse the same |
+| 1.73.0 | 4 December | Enums carrying data made for types: `enum option<T> { some T Value \n none }`, `option<int>.some{3}`, `option<T>.none` in a generic function |
 
 ---
 
@@ -2765,6 +2766,19 @@ runs into it, for `touches` and for the mouse; one that falls is still the
 box round all of it, as a hero is better. The box round all of it is
 looked at first, so a model far away costs no more than before.
 tools/make-two-boxes.py makes the test's model.
+
+*Version 1.73.0, enums carrying data made for types* (Rust's `Option`
+and `Result`): `enum option<T> { some T Value \n none }`, used as
+`option<int>`, a value made as `option<int>.some{3}` or
+`option<int>.none`, and taken apart by `switch` as any enum carrying data
+is. It's read as a generic object is: kept, and read again for each set of
+types, as `option<int>` (and its cases' structs, `option<int>.some`), so
+the switch, the checks that every case is handled and the copying all
+work as they did. The parser knows an enum made for types from the start
+(prescan), so `option<int>.none` is a case wherever it's written, even
+above the enum. A generic function's instance needing an instance nothing
+else uses (still not made, for now) says so once, and isn't checked
+further, where before it could crash.
 
 ## Along the way (dates not recorded)
 

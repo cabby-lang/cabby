@@ -3707,3 +3707,44 @@ int main {
 	return 0
 }
 
+
+### err_generic_enum_carrying_nothing
+// expect: an enum made for types has cases carrying data ('some T Value'): 'plain' has none
+enum plain<T> {
+	A
+	B
+}
+int main {
+	return 0
+}
+
+### err_generic_enum_missing_case
+// expect: this switch on a 'option<int>' doesn't handle none: add its case, or a default
+enum option<T> {
+	some T Value
+	none
+}
+int main {
+	option<int> X = option<int>.some{1}
+	switch X {
+		case some S:
+			println S.Value
+	}
+	return 0
+}
+
+### err_generic_enum_only_in_generic_function
+// expect: 'first<str>' uses a generic object, for these types, that isn't used anywhere else
+enum option<T> {
+	some T Value
+	none
+}
+option<T> first<T> const list T &L {
+	return option<T>.none
+}
+int main {
+	list str Names = {"Ada"}
+	option<int> Unused
+	first(Names)
+	return 0
+}
