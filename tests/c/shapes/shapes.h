@@ -47,3 +47,16 @@ struct scene_node { struct scene_tree *parent; int x, y; };
 struct scene_tree { struct scene_node node; struct wl_list children; };
 void scene_node_set_position(struct scene_node *node, int x, int y);
 struct scene_tree *scene_tree_create(struct scene_tree *parent);
+
+/* names C keeps for itself or writes in capitals, and a callback that
+ * gives an unsigned int */
+struct _LOUD {
+	int A_B;
+	struct { int x; } WLR_PRIVATE;
+	unsigned int (*count)(struct _LOUD *l);
+};
+void loud_reset(struct _LOUD *l);
+
+/* a struct and a function of one name (as wlr_xdg_toplevel_configure) */
+struct scene_configure { int serial; };
+void scene_configure(struct scene_configure *c);
