@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # The world library (3D). tests/world/api.cby prints its numbers (moving,
 # turning, touching, the camera, the mouse, keys, timers), and physics.cby
-# its (falling, landing, joined shapes, a model solid where its meshes are), and dialogs.cby its (file dialogs,
-# answered by the script), checked against their //> lines;
+# its (falling, landing, joined shapes, a model solid where its meshes are),
+# tumbling.cby its (ramps, steps, rays, shapes that tumble, water, fluids),
+# and dialogs.cby its (file dialogs, answered by the script), checked
+# against their //> lines;
 # mesh.cby (shapes of one's own, lines, the window's places, the mouse's
 # buttons and wheel) its, and its colors (mesh.pixels), as model.cby's;
 # panels.cby (panels over the world, a text's width and height) its, and
@@ -48,7 +50,7 @@ prog_for() {
 
 # api and physics: their output (physics's two_boxes.glb beside it)
 cp "$DIR/two_boxes.glb" "$TMP/"
-for name in api physics dialogs; do
+for name in api physics tumbling dialogs; do
 	if prog_for $name; then
 		script=$(sed -n 's/^\/\/ script: //p' "$DIR/$name.cby")
 		sed -n 's/^\/\/> \{0,1\}//p' "$DIR/$name.cby" > "$TMP/want"

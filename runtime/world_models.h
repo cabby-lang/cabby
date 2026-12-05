@@ -85,6 +85,8 @@ typedef struct Model {
 	V3 lo, hi;            /* the box round it at rest, turned to face -z */
 	V3 *plo, *phi;        /* and round each of its meshes (each node's, at rest): what's solid of it */
 	int nparts;
+	float *tris;          /* its triangles at rest, turned to face -z: 9 floats each (what's solid of it) */
+	int ntris;
 } Model;
 
 static Model *models;
@@ -565,14 +567,27 @@ static int model_load(const char *path)
 			memcpy(nw.m, world[p->node], sizeof nw.m);
 			place = m_mul(face, nw);
 		}
+		V3 *at = malloc(sizeof *at * (size_t)(src->nv ? src->nv : 1));
 		for (int v = 0; v < src->nv; v++) {
 			const float *o = src->v + VERT * v;
 			V3 q = m_point(&place, v3(o[0], o[1], o[2]));
+			at[v] = q;
 			m.lo = v3(fminf(m.lo.x, q.x), fminf(m.lo.y, q.y), fminf(m.lo.z, q.z));
 			m.hi = v3(fmaxf(m.hi.x, q.x), fmaxf(m.hi.y, q.y), fmaxf(m.hi.z, q.z));
 			m.plo[b] = v3(fminf(m.plo[b].x, q.x), fminf(m.plo[b].y, q.y), fminf(m.plo[b].z, q.z));
 			m.phi[b] = v3(fmaxf(m.phi[b].x, q.x), fmaxf(m.phi[b].y, q.y), fmaxf(m.phi[b].z, q.z));
 		}
+		/* (its triangles, for what meets it) */
+		m.tris = realloc(m.tris, sizeof *m.tris * 9 * (size_t)(m.ntris + src->ni / 3 + 1));
+		for (int t = 0; t + 2 < src->ni; t += 3)
+			for (int c = 0; c < 3; c++) {
+				V3 q = at[src->ix[t + c]];
+				float *o = m.tris + 9 * m.ntris + 3 * c;
+				o[0] = q.x, o[1] = q.y, o[2] = q.z;
+				if (c == 2)
+					m.ntris++;
+			}
+		free(at);
 		free(tmp.v);
 		mesh_bounds(p->mesh);
 	}

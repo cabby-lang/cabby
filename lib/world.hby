@@ -172,6 +172,38 @@ extern double cby_world_shape_velocity_y long shape
 extern double cby_world_shape_velocity_z long shape
 extern void cby_world_shape_set_bounce long shape, double bounce
 extern void cby_world_shape_set_friction long shape, double friction
+extern void cby_world_shape_set_climb long shape, double height
+extern double cby_world_shape_climb long shape
+extern long cby_world_ray long win, double x, double y, double z, double dx, double dy, double dz, double far
+extern double cby_world_ray_distance
+extern double cby_world_ray_x
+extern double cby_world_ray_y
+extern double cby_world_ray_z
+extern double cby_world_ray_nx
+extern double cby_world_ray_ny
+extern double cby_world_ray_nz
+extern void cby_world_shape_set_tumbles long shape, int on
+extern int cby_world_shape_tumbles long shape
+extern void cby_world_shape_set_mass long shape, double kg
+extern double cby_world_shape_mass long shape
+extern void cby_world_shape_set_density long shape, double density
+extern double cby_world_shape_spin_x long shape
+extern double cby_world_shape_spin_y long shape
+extern double cby_world_shape_spin_z long shape
+extern void cby_world_shape_set_spin long shape, double x, double y, double z
+extern long cby_world_add_water long win, double w, double h, double d, str color, double x, double y, double z
+extern void cby_world_shape_set_waves long shape, double height
+extern double cby_world_shape_in_water long shape
+extern long cby_world_add_fluid long win, double w, double h, double d, str color, double x, double y, double z
+extern long cby_world_fluid_pour long fluid, double x, double y, double z, double vx, double vy, double vz, long n
+extern long cby_world_fluid_count long fluid
+extern long cby_world_fluid_count_in long fluid, double x0, double y0, double z0, double x1, double y1, double z1
+extern void cby_world_fluid_set_viscosity long fluid, double v
+extern void cby_world_fluid_set_color long fluid, str color
+extern void cby_world_fluid_remove long fluid
+extern double cby_world_fluid_drop_x long fluid, long i
+extern double cby_world_fluid_drop_y long fluid, long i
+extern double cby_world_fluid_drop_z long fluid, long i
 extern void cby_world_set_gravity long win, double g
 extern double cby_world_gravity long win
 extern double cby_world_shape_distance_to long shape, long other
@@ -528,9 +560,81 @@ object world.shape {
 		cby_world_shape_set_bounce Id, Bounce
 	}
 
-	// how quickly it slows on the ground: 0 ice, 0.5 to begin with
+	// how quickly it slows on the ground: 0 ice, 0.5 to begin with. On a
+	// slope, it stands if its friction is at least the slope's steepness
+	// (0.5: a slope of about 27 degrees), and slides down one steeper
 	void set_friction double Friction const {
 		cby_world_shape_set_friction Id, Friction
+	}
+
+	// a step this high or lower (in metres), run into while it stands, it
+	// goes up onto, as a hero climbs stairs (0, none, to begin with)
+	void set_climb double Height const {
+		cby_world_shape_set_climb Id, Height
+	}
+
+	double climb const {
+		return cby_world_shape_climb Id
+	}
+
+	// it turns as it falls, as a real crate or ball does: tips over an
+	// edge, lands on a corner and rolls onto a face, rolls down a slope,
+	// spinning; pushed by what runs into it (it falls too)
+	void set_tumbles bool On const {
+		cby_world_shape_set_tumbles Id, On
+	}
+
+	bool tumbles const {
+		return cby_world_shape_tumbles(Id) != 0
+	}
+
+	// how heavy it is, in kilograms (what pushes what, and what floats):
+	// its size times its density, unless it's given
+	void set_mass double Kilograms const {
+		cby_world_shape_set_mass Id, Kilograms
+	}
+
+	double mass const {
+		return cby_world_shape_mass Id
+	}
+
+	// kilograms a cubic metre: 500 (wood) to begin with; water's is 1000,
+	// stone's about 2500
+	void set_density double Density const {
+		cby_world_shape_set_density Id, Density
+	}
+
+	// water's (add_pool): how high its waves are, in metres (0.04 to
+	// begin with; 0, still)
+	void set_waves double Height const {
+		cby_world_shape_set_waves Id, Height
+	}
+
+	// in water: some of it under (how much: under_water, 0 to 1), as a hero
+	// that swims, or a boat
+	bool in_water const {
+		return cby_world_shape_in_water(Id) > 0
+	}
+
+	double under_water const {
+		return cby_world_shape_in_water Id
+	}
+
+	// how fast it turns, tumbling: radians a second round x, y and z
+	void set_spin double X, double Y, double Z const {
+		cby_world_shape_set_spin Id, X, Y, Z
+	}
+
+	double spin_x const {
+		return cby_world_shape_spin_x Id
+	}
+
+	double spin_y const {
+		return cby_world_shape_spin_y Id
+	}
+
+	double spin_z const {
+		return cby_world_shape_spin_z Id
 	}
 
 	// the same shape: true for two names for one
@@ -562,6 +666,69 @@ object world.shape {
 }
 
 // ---- lamps: light from a place, falling off with distance
+
+// what a ray met (ray_hit): Hit false, it met nothing
+struct world.hit {
+	bool Hit
+	world.shape Shape               // what it met
+	double Distance                 // how far along the ray
+	double X                        // where
+	double Y
+	double Z
+	double Nx                       // the way the face it met looks (up: 0, 1, 0)
+	double Ny
+	double Nz
+}
+
+// a fluid (add_fluid): water in drops, that flows, pours and splashes
+object world.fluid {
+	long Id
+
+	// more of it: up to N drops from X, Y, Z (a tap: rounds of 7 a drop
+	// apart, one above another), moving at VX, VY, VZ; where a drop is
+	// already, none (the last pour's, still there). How many came.
+	int pour double X, double Y, double Z, double VX, double VY, double VZ, int N const {
+		return (int)cby_world_fluid_pour(Id, X, Y, Z, VX, VY, VZ, N)
+	}
+
+	// how many drops there are (each 10 cm across: a litre)
+	int count const {
+		return (int)cby_world_fluid_count(Id)
+	}
+
+	// how many are in a box, from one corner to the other (how full a
+	// glass is)
+	int count_in double X0, double Y0, double Z0, double X1, double Y1, double Z1 const {
+		return (int)cby_world_fluid_count_in(Id, X0, Y0, Z0, X1, Y1, Z1)
+	}
+
+	// a drop's place (I from 0 to count - 1)
+	double drop_x int I const {
+		return cby_world_fluid_drop_x Id, I
+	}
+
+	double drop_y int I const {
+		return cby_world_fluid_drop_y Id, I
+	}
+
+	double drop_z int I const {
+		return cby_world_fluid_drop_z Id, I
+	}
+
+	// how thick it is, from 0 (it runs freely) to 1 (honey, and thicker):
+	// 0.05, water, to begin with
+	void set_viscosity double Viscosity const {
+		cby_world_fluid_set_viscosity Id, Viscosity
+	}
+
+	void set_color const str &Color const {
+		cby_world_fluid_set_color Id, Color
+	}
+
+	void remove const {
+		cby_world_fluid_remove Id
+	}
+}
 
 object world.lamp {
 	long Id
@@ -813,6 +980,23 @@ object world.window {
 	world.shape add_box double Width, double Height, double Depth, const str &Color, double X, double Y, double Z {
 		open
 		return world.shape{.Id = cby_world_add_box(Win, Width, Height, Depth, Color, X, Y, Z)}
+	}
+
+	// water: a box of it, Width by Height by Depth, its middle at X, Y, Z
+	// (its top at Y + Height / 2), in waves; see-through, so give a color
+	// that is ("" for water's own: "#2f7fd8a0"). What falls into it floats
+	// or sinks, by its density; nothing's stopped by it.
+	world.shape add_pool double Width, double Height, double Depth, const str &Color, double X, double Y, double Z {
+		open
+		return world.shape{.Id = cby_world_add_water(Win, Width, Height, Depth, Color, X, Y, Z)}
+	}
+
+	// a fluid: a block of water in drops (each 10 cm across), Width by
+	// Height by Depth, its middle at X, Y, Z, that falls, flows and fills
+	// what holds it ("" for water's color)
+	world.fluid add_fluid double Width, double Height, double Depth, const str &Color, double X, double Y, double Z {
+		open
+		return world.fluid{.Id = cby_world_add_fluid(Win, Width, Height, Depth, Color, X, Y, Z)}
 	}
 
 	world.shape add_ball double Radius, const str &Color, double X, double Y, double Z {
@@ -1202,6 +1386,28 @@ object world.window {
 
 	world.shape shape_at_mouse const {
 		return world.shape{.Id = cby_world_shape_at_mouse(Win)}
+	}
+
+	// the first solid shape along a ray, from X, Y, Z the way DX, DY, DZ
+	// goes, no further than Far metres (0: as far as there is): what's
+	// under the hero's feet, what's in front of a car. A shape the ray
+	// starts inside isn't met (the hero, for a ray from its middle down).
+	world.hit ray_hit double X, double Y, double Z, double DX, double DY, double DZ, double Far const {
+		long Met = cby_world_ray(Win, X, Y, Z, DX, DY, DZ, Far)
+		world.hit H
+		if Met == 0 {
+			return H
+		}
+		H.Hit = true
+		H.Shape = world.shape{.Id = Met}
+		H.Distance = cby_world_ray_distance()
+		H.X = cby_world_ray_x()
+		H.Y = cby_world_ray_y()
+		H.Z = cby_world_ray_z()
+		H.Nx = cby_world_ray_nx()
+		H.Ny = cby_world_ray_ny()
+		H.Nz = cby_world_ray_nz()
+		return H
 	}
 
 	// the mouse hidden and kept in the window, for looking round as in a

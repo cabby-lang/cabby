@@ -180,9 +180,11 @@ newest Cabby and runs its tests).
   D, and jumps; the camera moves with the arrow keys. With 2D, and 3D on
   tiles, that's three kinds of game, each its own series, going into much
   more detail, every small step shown.
-  - [ ] *Physics with models that act on the world: fluids, cloth, glass
-    shattering, gravity's effects (building on 1.5.0's falling, landing,
-    bouncing and stacking).*
+  - [x] *Physics for an open world (1.75.0): shapes solid where their
+    triangles are (ramps, hills made in Blender, arches), slopes and
+    steps, rays, shapes that tumble (crates that tip, balls that roll),
+    water that holds up what floats, and fluids that pour.*
+  - [ ] *Cloth, glass shattering, a cylinder that rolls.*
   - [ ] *Your `play.cby` is the seed of it: Majd the Boy walking and
     running (Shift, from 1.31.0), a phoenix on his shoulder, coins to
     collect.*
