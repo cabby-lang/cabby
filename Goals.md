@@ -184,7 +184,10 @@ newest Cabby and runs its tests).
     triangles are (ramps, hills made in Blender, arches), slopes and
     steps, rays, shapes that tumble (crates that tip, balls that roll),
     water that holds up what floats, and fluids that pour.*
-  - [ ] *Cloth, glass shattering, a cylinder that rolls.*
+  - [x] *More physics (1.76.0): a hero shaped like a capsule
+    (`set_capsule`), cylinders that roll, joints (pins, hinges with
+    motors and limits, ropes) for doors, lanterns and wheels, cloth
+    (flags, curtains, capes) and shapes that shatter.*
   - [ ] *Your `play.cby` is the seed of it: Majd the Boy walking and
     running (Shift, from 1.31.0), a phoenix on his shoulder, coins to
     collect.*
