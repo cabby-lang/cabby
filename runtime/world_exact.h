@@ -53,6 +53,7 @@ static int is_exact(const Shape *s)
 }
 
 static int break_due(Shape *s, D3 p, D3 v, double speed);
+static void melt_due(Shape *s);
 
 static D3 d3_sub(D3 a, D3 b) { return (D3){ a.x - b.x, a.y - b.y, a.z - b.z }; }
 static double d3_dot(D3 a, D3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }

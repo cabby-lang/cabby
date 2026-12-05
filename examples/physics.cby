@@ -4,7 +4,9 @@
 // and stones sink, stand under a tap pouring water into a glass, push
 // open a door, watch a barrel roll down a hill and a flag in the wind,
 // break a window (F throws a crate at it), and watch crates carried down
-// a stream and over a waterfall into the pond.
+// a stream and over a waterfall into the pond, and touch a ball of ice
+// that melts and soaks into the ground. Thrown crates past the fortieth
+// are cleared away, oldest first, as a game would.
 //
 //     cabby examples/physics.cby
 use world
@@ -14,13 +16,20 @@ object playground : world.window {
 	world.shape Hero
 	world.fluid Water
 	int Thrown
+	list world.shape Crates
 	world.joint Hinge
 	world.fluid Falls
 	int Floated
 
 	void build {
 		set_title "Physics playground"
-		add_plane 60, 60, "forestgreen", 0, 0, 0
+		world.shape Ground = add_plane 60, 60, "forestgreen", 0, 0, 0
+		Ground.set_soaks 0.4
+		// a ball of ice on a stand: touch it
+		add_cylinder 0.3, 1, "silver", 3, 0.5, 2
+		world.shape Ice = add_ball 0.5, "#bfefff", 3, 1.25, 2
+		Ice.set_melts true
+		Ice.set_shine 0.9
 		// a ramp up to a platform, and steps down from it
 		world.shape Ramp = add_wedge 3, 1.5, 6, "slategray", -6, 0.75, -6
 		Ramp.set_angle 90
@@ -135,7 +144,12 @@ object playground : world.window {
 			C.set_tumbles true
 			C.set_velocity -sin(A) * 8, 3, -cos(A) * 8
 			C.set_spin 3, 0, 2
+			Crates.add C.copy
 			Thrown++
+			if Crates.length > 40 {
+				Crates[0].remove
+				Crates.remove_at 0
+			}
 		}
 		if Water.count < 2500 {
 			Water.pour -6.1, 2.4, 6, 0, -1, 0, 7

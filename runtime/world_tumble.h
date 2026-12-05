@@ -168,6 +168,9 @@ typedef struct TBody {
 	D3 inv_inertia;       /* (its own way) */
 	double friction, bounce;
 	int touching;
+	double iw[3][3];      /* (its inverse inertia, the world's way, as it's turned now) */
+	int iw_ok;
+	int on;               /* (what it stands on: a slot and 1; -1, nothing) */
 } TBody;
 
 typedef struct TContact {
@@ -182,6 +185,16 @@ typedef struct TContact {
 
 static TBody *tb;
 static int ntb, cap_tb;
+static D3 *tb_lo, *tb_hi;    /* (each body's box, this step) */
+static int *tb_order;        /* (the bodies, left to right) */
+static int *stills, cap_stills;   /* (what doesn't move, that they might meet) */
+static int cap_tb_box;
+
+static int by_left(const void *x, const void *y)
+{
+	double a = tb_lo[*(const int *)x].x, b = tb_lo[*(const int *)y].x;
+	return a < b ? -1 : a > b;
+}
 static TContact *tc;
 static int ntc, cap_tc;
 
@@ -192,9 +205,23 @@ static void add_contact(int a, int b, int o_slot, D3 p, D3 n, double depth)
 	tc[ntc++] = (TContact){ a, b, o_slot, p, n, depth, 0, { 0, 0, 0 }, 0 };
 }
 
+/* (its inverse inertia, the world's way, worked out once as it's turned:
+ * R, its own inverse inertia, R turned back) */
+static void body_iw(TBody *b)
+{
+	double (*R)[3] = b->R;
+	double d[3] = { b->inv_inertia.x, b->inv_inertia.y, b->inv_inertia.z };
+	for (int r = 0; r < 3; r++)
+		for (int c = 0; c < 3; c++)
+			b->iw[r][c] = R[r][0] * d[0] * R[c][0] + R[r][1] * d[1] * R[c][1] + R[r][2] * d[2] * R[c][2];
+	b->iw_ok = 1;
+}
+
 /* the inverse inertia, the world's way, times v */
 static D3 inv_inertia_times(const TBody *b, D3 v)
 {
+	if (b->iw_ok)
+		return m3_apply((double (*)[3])b->iw, v);
 	double R[3][3];
 	memcpy(R, b->R, sizeof R);
 	D3 l = m3_back(R, v);
@@ -924,6 +951,7 @@ static void tumble_step(int64_t world_id, double gravity)
 		}
 		b->friction = s->friction;
 		b->bounce = s->bounce;
+		body_iw(b);
 	}
 	if (!ntb)
 		return;
@@ -936,6 +964,25 @@ static void tumble_step(int64_t world_id, double gravity)
 	int any_joint = 0;
 	for (int k = 0; k < njoints; k++)
 		any_joint |= joints[k].alive && joints[k].world == world_id;
+	/* (what doesn't move, once: it doesn't, this step) */
+	int nstills = 0;
+	for (int j = 0; j < nshapes; j++) {
+		Shape *o = &shapes[j];
+		if (o->world != world_id || !o->alive || !o->solid)
+			continue;
+		Shape *root = &shapes[roots[j] - 1];
+		if (root->tumbles || root->falls)
+			continue;   /* (another that tumbles: below; one that falls meets it itself) */
+		if (nstills == cap_stills)
+			stills = realloc(stills, sizeof *stills * (size_t)(cap_stills = cap_stills * 2 + 64));
+		stills[nstills++] = j;
+	}
+	if (ntb > cap_tb_box) {
+		cap_tb_box = ntb * 2;
+		tb_lo = realloc(tb_lo, sizeof *tb_lo * (size_t)cap_tb_box);
+		tb_hi = realloc(tb_hi, sizeof *tb_hi * (size_t)cap_tb_box);
+		tb_order = realloc(tb_order, sizeof *tb_order * (size_t)cap_tb_box);
+	}
 	const int steps = 2;
 	double dt = PHYSICS_DT / steps;
 	for (int step = 0; step < steps; step++) {
@@ -944,7 +991,9 @@ static void tumble_step(int64_t world_id, double gravity)
 				continue;   /* (asleep: still, on something) */
 			tb[i].v.y -= gravity * dt;
 		}
-		/* what each meets */
+		/* what each meets: what doesn't move (unless it's asleep on it),
+		 * then each other, only those whose boxes overlap (found left to
+		 * right: many crates, not each against every other) */
 		ntc = 0;
 		for (int i = 0; i < ntb; i++) {
 			TBody *a = &tb[i];
@@ -952,16 +1001,19 @@ static void tumble_step(int64_t world_id, double gravity)
 					   : (D3){ fabs(a->R[0][0]) * a->r->half.x + fabs(a->R[0][1]) * a->r->half.y + fabs(a->R[0][2]) * a->r->half.z,
 						   fabs(a->R[1][0]) * a->r->half.x + fabs(a->R[1][1]) * a->r->half.y + fabs(a->R[1][2]) * a->r->half.z,
 						   fabs(a->R[2][0]) * a->r->half.x + fabs(a->R[2][1]) * a->r->half.y + fabs(a->R[2][2]) * a->r->half.z };
-			D3 lo = d3_sub(a->x, reach), hi = d3_add(a->x, reach);
-			for (int j = 0; j < nshapes; j++) {
-				Shape *o = &shapes[j];
-				if (o->world != world_id || !o->alive || !o->solid || j == a->slot)
-					continue;
-				if (roots[j] == a->slot + 1)
+			tb_lo[i] = d3_sub(a->x, reach), tb_hi[i] = d3_add(a->x, reach);
+			tb_order[i] = i;
+		}
+		qsort(tb_order, (size_t)ntb, sizeof *tb_order, by_left);
+		for (int i = 0; i < ntb; i++) {
+			TBody *a = &tb[i];
+			if (a->r->quiet > 30)
+				continue;   /* (asleep: it stays as it is on what it's on) */
+			D3 lo = tb_lo[i], hi = tb_hi[i];
+			for (int q = 0; q < nstills; q++) {
+				int j = stills[q];
+				if (j == a->slot || roots[j] == a->slot + 1)
 					continue;   /* (its own parts) */
-				Shape *root = &shapes[roots[j] - 1];
-				if (root->tumbles || root->falls)
-					continue;   /* (another that tumbles: below; one that falls meets it itself) */
 				Body ob = still[j];
 				if (ob.lo.x > hi.x || ob.hi.x < lo.x || ob.lo.y > hi.y || ob.hi.y < lo.y || ob.lo.z > hi.z ||
 				    ob.hi.z < lo.z)
@@ -970,9 +1022,19 @@ static void tumble_step(int64_t world_id, double gravity)
 					continue;   /* (a door doesn't meet the post it hangs on) */
 				contacts_still(i, j);
 			}
-			for (int k = i + 1; k < ntb; k++)
-				if (!any_joint || !held_together(a->slot, tb[k].slot))
-					contacts_between(i, k);
+		}
+		for (int oi = 0; oi < ntb; oi++) {
+			int i = tb_order[oi];
+			for (int ok = oi + 1; ok < ntb && tb_lo[tb_order[ok]].x <= tb_hi[i].x; ok++) {
+				int k = tb_order[ok];
+				if (tb_lo[k].y > tb_hi[i].y || tb_hi[k].y < tb_lo[i].y || tb_lo[k].z > tb_hi[i].z || tb_hi[k].z < tb_lo[i].z)
+					continue;
+				if (tb[i].r->quiet > 30 && tb[k].r->quiet > 30)
+					continue;   /* (both asleep) */
+				int x = i < k ? i : k, y = i < k ? k : i;
+				if (!any_joint || !held_together(tb[x].slot, tb[y].slot))
+					contacts_between(x, y);
+			}
 		}
 		/* blows that break something: what's due to break isn't met */
 		int kept = 0;
@@ -982,6 +1044,10 @@ static void tumble_step(int64_t world_id, double gravity)
 			double speed = -d3_dot(vrel, t->n);
 			Shape *sa = &shapes[tb[t->a].slot], *sb = t->b >= 0 ? &shapes[tb[t->b].slot] : &shapes[t->o_slot];
 			int gone = 0;
+			if (sa->melts && (sb->falls || sb->tumbles))
+				melt_due(sa);   /* (touched by what moves) */
+			if (sb->melts)
+				melt_due(sb);
 			if (speed > 0) {
 				gone |= break_due(sa, t->p, d3_scale(vrel, -1), speed);
 				gone |= break_due(sb, t->p, vrel, speed);
@@ -1029,10 +1095,13 @@ static void tumble_step(int64_t world_id, double gravity)
 		 * by their masses (moved, not given speed) */
 		for (int c = 0; c < ntc; c++) {
 			TContact *t = &tc[c];
+			/* (a pair's contacts are found together, one after another) */
 			int deepest = 1;
-			for (int d = 0; d < ntc && deepest; d++)
-				if (d != c && tc[d].a == t->a && tc[d].b == t->b && tc[d].o_slot == t->o_slot &&
-				    (tc[d].depth > t->depth || (tc[d].depth == t->depth && d < c)))
+			for (int d = c - 1; d >= 0 && deepest && tc[d].a == t->a && tc[d].b == t->b && tc[d].o_slot == t->o_slot; d--)
+				if (tc[d].depth >= t->depth)
+					deepest = 0;
+			for (int d = c + 1; d < ntc && deepest && tc[d].a == t->a && tc[d].b == t->b && tc[d].o_slot == t->o_slot; d++)
+				if (tc[d].depth > t->depth)
 					deepest = 0;
 			if (!deepest)
 				continue;
@@ -1063,13 +1132,28 @@ static void tumble_step(int64_t world_id, double gravity)
 			for (int k = 0; k < 4; k++)
 				b->r->q[k] /= len;
 			q_matrix(b->r->q, b->R);
+			body_iw(b);
 		}
+	}
+	/* what each stands on (an asleep one: as it was) */
+	for (int i = 0; i < ntb; i++)
+		tb[i].on = -1;
+	for (int c = 0; c < ntc; c++) {
+		int on = tc[c].b >= 0 ? tb[tc[c].b].slot + 1 : tc[c].o_slot + 1;
+		if (tc[c].n.y > 0.7)
+			tb[tc[c].a].on = on;
+		if (tc[c].b >= 0 && tc[c].n.y < -0.7)
+			tb[tc[c].b].on = tb[tc[c].a].slot + 1;
 	}
 	/* written back to the shapes */
 	for (int i = 0; i < ntb; i++) {
 		TBody *b = &tb[i];
 		Shape *s = &shapes[b->slot];
 		Rigid *r = b->r;
+		if (r->quiet > 30) {
+			s->vx = s->vy = s->vz = 0;
+			continue;   /* (asleep: as it was, on what it was on) */
+		}
 		/* (a little slowing in the air, and on the ground more, as rolling does) */
 		r->spin = d3_scale(r->spin, b->touching ? 0.995 : 0.999);
 		double speed = d3_len(b->v), turn = d3_len(r->spin);
@@ -1082,13 +1166,8 @@ static void tumble_step(int64_t world_id, double gravity)
 		s->vx = b->v.x, s->vy = b->v.y, s->vz = b->v.z;
 		angles_of_q(r->q, &s->yaw, &s->pitch, &s->roll);
 		r->yaw = s->yaw, r->pitch = s->pitch, r->roll = s->roll;
-		s->on_ground = 0;
-		s->standing_on = 0;
-		for (int c = 0; c < ntc; c++)
-			if ((tc[c].a == i && tc[c].n.y > 0.7) || (tc[c].b == i && tc[c].n.y < -0.7)) {
-				s->on_ground = 1;
-				s->standing_on = tc[c].b >= 0 ? tb[tc[c].b].slot + 1 : tc[c].o_slot + 1;
-			}
+		s->on_ground = b->on >= 0;
+		s->standing_on = b->on >= 0 ? b->on : 0;
 		moved(world_id, b->slot + 1);
 	}
 }

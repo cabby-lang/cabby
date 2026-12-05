@@ -20,6 +20,7 @@
 typedef struct Break {
 	int slot;
 	uint32_t gen;
+	int melt;             /* (it melts, rather than breaking) */
 	D3 at;                /* where it was hit */
 	D3 v;                 /* how fast what hit it was going (into it) */
 } Break;
@@ -38,8 +39,21 @@ static int break_due(Shape *s, D3 p, D3 v, double speed)
 			return 1;
 	if (nbreaks_due == cap_breaks_due)
 		breaks_due = realloc(breaks_due, sizeof *breaks_due * (size_t)(cap_breaks_due = cap_breaks_due * 2 + 8));
-	breaks_due[nbreaks_due++] = (Break){ (int)(s - shapes), s->gen, p, v };
+	breaks_due[nbreaks_due++] = (Break){ (int)(s - shapes), s->gen, 0, p, v };
 	return 1;
+}
+
+/* it's touched by something that moves: due to melt, if it melts */
+static void melt_due(Shape *s)
+{
+	if (!s->melts || s->melted || s->broken)
+		return;
+	for (int k = 0; k < nbreaks_due; k++)
+		if (breaks_due[k].slot == (int)(s - shapes) && breaks_due[k].gen == s->gen)
+			return;
+	if (nbreaks_due == cap_breaks_due)
+		breaks_due = realloc(breaks_due, sizeof *breaks_due * (size_t)(cap_breaks_due = cap_breaks_due * 2 + 8));
+	breaks_due[nbreaks_due++] = (Break){ (int)(s - shapes), s->gen, 1, { s->x, s->y, s->z }, { 0, 0, 0 } };
 }
 
 /* (the same pieces each time a shape breaks the same way) */
@@ -397,6 +411,49 @@ static void shatter(int64_t world_id, const Break *b)
 	free(group);
 }
 
+/* ---- melting: a shape gone to fluid, as much as it was (its drops where
+ * it was: in its ball, its cylinder or its box), its color, going as it
+ * went; it's gone (hidden, not solid). The fluid's id. */
+static int64_t melt(int64_t world_id, Shape *s)
+{
+	if (s->melted)
+		return s->melted;
+	int slot = (int)(s - shapes);
+	char col[16];
+	snprintf(col, sizeof col, "#%02x%02x%02x%02x", (int)(s->color.r * 255 + 0.5f), (int)(s->color.g * 255 + 0.5f),
+		 (int)(s->color.b * 255 + 0.5f), (int)(fmin(s->color.a, 0.85f) * 255 + 0.5f));
+	int64_t fid = cby_world_add_fluid(world_id, 0.001, 0.001, 0.001, col, 0, 0, 0);
+	s = &shapes[slot];   /* (shapes may have moved: the fluid's is new) */
+	Fluid *f = fluid(fid);
+	/* its box, its own way */
+	V3 lo, hi;
+	shape_box(s, &lo, &hi);
+	int ball = s->model < 0 && s->mesh == MESH_BALL, cyl = s->model < 0 && !s->own && s->mesh == MESH_CYLINDER;
+	double r = s->w / 2 * s->scale;
+	D3 c = { (lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2 };
+	D3 v = { s->vx, s->vy, s->vz };
+	for (double y = lo.y + drop_d / 2; y < hi.y; y += drop_d)
+		for (double z = lo.z + drop_d / 2; z < hi.z; z += drop_d)
+			for (double x = lo.x + drop_d / 2; x < hi.x; x += drop_d) {
+				D3 p = { x, y, z };
+				D3 d = d3_sub(p, c);
+				if (ball && d3_dot(d, d) > r * r)
+					continue;
+				if (cyl && d.x * d.x + d.z * d.z > r * r)
+					continue;
+				if (f->n >= DROP_MAX)
+					break;
+				add_drop(f, p, v);
+			}
+	s->melted = fid;
+	s->visible = 0;
+	s->solid = 0;
+	s->falls = 0;
+	s->tumbles = 0;
+	fluid_draw(f);
+	return fid;
+}
+
 /* at the end of a frame: what's due to break, broken */
 static void breaks_step(int64_t world_id)
 {
@@ -404,8 +461,12 @@ static void breaks_step(int64_t world_id)
 	nbreaks_due = 0;
 	for (int k = 0; k < n; k++) {
 		Break b = breaks_due[k];
-		if (shapes[b.slot].world == world_id)
-			shatter(world_id, &b);
+		if (shapes[b.slot].world == world_id) {
+			if (b.melt)
+				melt(world_id, &shapes[b.slot]);
+			else
+				shatter(world_id, &b);
+		}
 	}
 }
 
@@ -418,6 +479,31 @@ void cby_world_shape_set_breaks(int64_t id, double speed)
 
 int cby_world_shape_broken(int64_t id) { return shape(id)->broken; }
 
+void cby_world_shape_set_melts(int64_t id, int on) { shape(id)->melts = on; }
+int cby_world_shape_melts(int64_t id) { return shape(id)->melts; }
+int cby_world_shape_melted(int64_t id) { return shape(id)->melted != 0; }
+int64_t cby_world_shape_melt(int64_t id)
+{
+	Shape *s = shape(id);
+	return melt(s->world, s);
+}
+int64_t cby_world_shape_melted_into(int64_t id)
+{
+	Shape *s = shape(id);
+	if (!s->melted)
+		fail("%s", "it hasn't melted (melted is false): no fluid yet");
+	return s->melted;
+}
+
+/* drops on it soaked up (ground that drinks), about rate times over a second */
+void cby_world_shape_set_soaks(int64_t id, double rate)
+{
+	if (!(rate >= 0))
+		fail("%s", "how fast it soaks up a fluid is 0 (not at all) or more: 1, a drop on it gone in about a second");
+	shape(id)->soaks = rate;
+}
+double cby_world_shape_soaks(int64_t id) { return shape(id)->soaks; }
+
 /* it breaks into shards (to begin with), or blocks, cut straight */
 void cby_world_shape_set_shards(int64_t id, int on) { shape(id)->blocks = !on; }
 int cby_world_shape_shards(int64_t id) { return !shape(id)->blocks; }
@@ -428,6 +514,6 @@ void cby_world_shape_shatter(int64_t id)
 	Shape *s = shape(id);
 	if (s->broken)
 		return;
-	Break b = { (int)(s - shapes), s->gen, { s->x, s->y, s->z }, { 0, 0, 0 } };
+	Break b = { (int)(s - shapes), s->gen, 0, { s->x, s->y, s->z }, { 0, 0, 0 } };
 	shatter(s->world, &b);
 }
