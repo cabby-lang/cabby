@@ -181,6 +181,7 @@ changing for.
 | 1.73.0 | 4 December | Enums carrying data made for types: `enum option<T> { some T Value \n none }`, `option<int>.some{3}`, `option<T>.none` in a generic function |
 | 1.74.0 | 4 December | Borrowing tells `Parts[I]` from `Parts[J]`: elements at positions that are variables are parts of their own, checked as it runs to differ (a panic if they're the same), the lent one's variable kept from changing |
 | 1.75.0 | 5 December | Physics for an open world: shapes solid where their triangles are (a wedge a ramp, a hill from Blender a hill), slopes and steps (`set_climb`), rays (`ray_hit`), shapes that tumble (`set_tumbles`: crates tip and land on a face, balls roll, stacks stand), water (`add_pool`: what's lighter floats) and fluids in drops (`add_fluid`, `pour`) |
+| 1.76.0 | 5 December | More physics: a hero shaped like a capsule (`set_capsule`), cylinders that roll, joints (`pin`, `hinge` with motors and limits, `rope`) for doors, lanterns and wheels, cloth (`add_cloth`: flags, curtains, capes) and shapes that shatter (`set_breaks`, `shatter`) |
 
 ---
 
@@ -2844,6 +2845,39 @@ climbs, rays ("what's under my feet"), crates that tip over, and fluids.
   first tap made drops on top of each other, and they fountained).
   Drawn as small icosahedra, see-through, bigger than they are so they
   run together. Six thousand drops take about 17 milliseconds a frame.
+
+*Version 1.76.0, more physics.* Asked for after trying 1.75.0: should
+the hero be its model's shape, or stay a box? A box catches on edges and
+can't be the model (the model's triangles move with its walk), so the
+creator chooses a capsule instead.
+
+* **A capsule hero** (`set_capsule`): a shape that falls can be a
+  capsule, rounded at its ends, as wide as the radius given and as tall
+  as its box. It meets what's around it as balls swept along its height,
+  half a radius apart, so it slides along a wall's corner and rides up a
+  kerb's edge where a box would stop.
+* **Cylinders that roll.** A tumbling cylinder is its own rigid body,
+  with a cylinder's inertia; its contacts are points around its two rims
+  against what it meets, and what it meets's corners inside it. Rolling
+  off a ramp, a barrel at first sank and stopped: a corner was pushed out
+  through the wrong face of the ramp's triangles. Now the face it's least
+  far behind is chosen, and only if a ray from the corner finds it.
+* **Joints** (world_tumble.h): `pin` (two shapes held at a point),
+  `hinge` (held at a point and turning only about an axis, with
+  `set_motor` and `set_limits`, and `angle`), and `rope` (no further
+  apart than its length). Solved with the contacts, ten times a step;
+  what's joined doesn't collide with what it's joined to. A door, a
+  lantern on a rope, a car driven by its wheels and a bridge of planks.
+* **Cloth** (world_cloth.h): a grid of points 10 centimetres apart, held
+  to their neighbours, their diagonals and the next but one; pinned to
+  the world or to a shape (a cape to a hero), pushed by wind and kept
+  out of what's solid the way drops of fluid are. Drawn as a mesh.
+* **Shattering** (world_break.h): a shape with `set_breaks` breaks when
+  something meets it faster than that, into pieces cut unevenly (the
+  same way each time), which tumble, sent outward from where it was hit.
+  What hit it goes on through. `shatter` breaks it now.
+* `examples/physics.cby` has a capsule hero in a cape, a door, a flag in
+  the wind, a window to throw a crate through and a barrel on a hill.
 
 ## Along the way (dates not recorded)
 

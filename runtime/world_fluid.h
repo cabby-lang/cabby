@@ -403,29 +403,29 @@ static int cap_near_solid, nnear_solid;
 
 /* a drop at p, out of what's solid it went into; its velocity v, along
  * what it meets (and what falls or tumbles pushed by it) */
-static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v)
+static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v, double rad, int push)
 {
 	/* (gone further than its size this step: stopped where it first met
 	 * something, so it can't go through a thin wall, or the ground) */
 	D3 way = d3_sub(*p, from);
 	double far = d3_len(way);
-	if (far > DROP_R * 0.5) {
+	if (far > rad * 0.5) {
 		D3 dir = d3_scale(way, 1 / far);
 		double first = far;
-		D3 r3 = { DROP_R, DROP_R, DROP_R };
+		D3 r3 = { rad, rad, rad };
 		for (int k = 0; k < nnear_solid; k++) {
 			Shape *o = &shapes[near_solid[k]];
 			D3 n;
 			double t;
 			if (near_exact[k]) {
-				t = ray_exact(o, from, dir, first, &n) - DROP_R;
+				t = ray_exact(o, from, dir, first, &n) - rad;
 			} else {
 				Body b = near_body[k];
 				if (b.ball && !o->tumbles)
 					continue;   /* (a ball: met below) */
 				t = ray_box(from, dir, d3_sub(b.lo, r3), d3_add(b.hi, r3), &n);
-				if (from.x > b.lo.x - DROP_R && from.x < b.hi.x + DROP_R && from.y > b.lo.y - DROP_R &&
-				    from.y < b.hi.y + DROP_R && from.z > b.lo.z - DROP_R && from.z < b.hi.z + DROP_R)
+				if (from.x > b.lo.x - rad && from.x < b.hi.x + rad && from.y > b.lo.y - rad &&
+				    from.y < b.hi.y + rad && from.z > b.lo.z - rad && from.z < b.hi.z + rad)
 					continue;   /* (it was in it, or touching it: met below) */
 			}
 			if (t >= 0 && t < first)
@@ -434,7 +434,7 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v)
 		if (first < far)
 			*p = d3_add(from, d3_scale(dir, fmax(first - 0.001, 0)));
 	}
-	Body d = { 1, *p, DROP_R, d3_sub(*p, (D3){ DROP_R, DROP_R, DROP_R }), d3_add(*p, (D3){ DROP_R, DROP_R, DROP_R }) };
+	Body d = { 1, *p, rad, d3_sub(*p, (D3){ rad, rad, rad }), d3_add(*p, (D3){ rad, rad, rad }) };
 	for (int k = 0; k < nnear_solid; k++) {
 		int j = near_solid[k];
 		Shape *o = &shapes[j];
@@ -461,13 +461,13 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v)
 			D3 q = nearest_in_box(&t, d.c);
 			D3 dd = d3_sub(d.c, q);
 			double len = d3_len(dd);
-			if (len < DROP_R && len > 1e-9) {
-				depth = DROP_R - len, n = d3_scale(dd, 1 / len);
+			if (len < rad && len > 1e-9) {
+				depth = rad - len, n = d3_scale(dd, 1 / len);
 			} else if (len <= 1e-9) {
 				D3 out;
 				double in;
 				if (inside_box(&t, d.c, &out, &in))
-					depth = in + DROP_R, n = out;
+					depth = in + rad, n = out;
 			}
 		} else {
 			Body b = near_body[k];
@@ -493,7 +493,7 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v)
 			continue;
 		*p = d3_add(*p, d3_scale(n, depth));
 		d.c = *p;
-		d.lo = d3_sub(*p, (D3){ DROP_R, DROP_R, DROP_R }), d.hi = d3_add(*p, (D3){ DROP_R, DROP_R, DROP_R });
+		d.lo = d3_sub(*p, (D3){ rad, rad, rad }), d.hi = d3_add(*p, (D3){ rad, rad, rad });
 		/* (its velocity into it gone, and slowed along it a little) */
 		D3 vo = { o->vx, o->vy, o->vz };
 		D3 rel = d3_sub(*v, vo);
@@ -501,7 +501,7 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v)
 		if (vn < 0) {
 			D3 along = d3_sub(rel, d3_scale(n, vn));
 			D3 now = d3_add(vo, d3_scale(along, 0.9));
-			if (o->falls) {
+			if (o->falls && push) {
 				/* (it pushes what falls: a drop's a kilogram) */
 				double m = shape_mass(o);
 				double drop_mass = WATER_DENSITY * DROP * DROP * DROP;
@@ -515,18 +515,9 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v)
 	}
 }
 
-static int *nbr, *nbr_at;
-static int cap_nbr, cap_nbr_at;
-
-static void fluid_step(int64_t world_id, Fluid *f, double gravity)
+/* what's solid near a box (a metre round it), for drops and cloth */
+static void gather_solids(int64_t world_id, D3 lo, D3 hi)
 {
-	if (!f->n)
-		return;
-	count_rest();
-	/* what's solid near it */
-	D3 lo = { 1e300, 1e300, 1e300 }, hi = { -1e300, -1e300, -1e300 };
-	for (int i = 0; i < f->n; i++)
-		lo = d3_lo(lo, f->x[i]), hi = d3_hi(hi, f->x[i]);
 	D3 m = { 1, 1, 1 };
 	lo = d3_sub(lo, m), hi = d3_add(hi, m);
 	nnear_solid = 0;
@@ -548,6 +539,21 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 		near_exact[nnear_solid] = (char)(is_exact(o) && !o->tumbles);
 		near_solid[nnear_solid++] = j;
 	}
+}
+
+static int *nbr, *nbr_at;
+static int cap_nbr, cap_nbr_at;
+
+static void fluid_step(int64_t world_id, Fluid *f, double gravity)
+{
+	if (!f->n)
+		return;
+	count_rest();
+	/* what's solid near it */
+	D3 lo = { 1e300, 1e300, 1e300 }, hi = { -1e300, -1e300, -1e300 };
+	for (int i = 0; i < f->n; i++)
+		lo = d3_lo(lo, f->x[i]), hi = d3_hi(hi, f->x[i]);
+	gather_solids(world_id, lo, hi);
 	double dt = PHYSICS_DT;
 	for (int i = 0; i < f->n; i++) {
 		f->v[i].y -= gravity * dt;
@@ -616,7 +622,7 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 			if (it == 2) {
 				/* (out of what's solid: at the end of the step's pushing) */
 				D3 vel = d3_scale(d3_sub(f->p[i], f->x[i]), 1 / dt);
-				drop_meets(world_id, f->x[i], &f->p[i], &vel);
+				drop_meets(world_id, f->x[i], &f->p[i], &vel, DROP_R, 1);
 			}
 		}
 	}
