@@ -14,6 +14,7 @@ typedef struct Cloth {
 	int world, alive;
 	int nx, ny;           /* points across, and down */
 	D3 *x, *old;          /* each point now, and a frame ago */
+	D3 *laid;             /* (and where it was made: how far apart they are, laid flat) */
 	char *pinned;
 	D3 *pin_at;           /* (where a pinned point's held: in its shape's own frame, or the world) */
 	int *pin_slot;        /* (the shape carrying it: -1, the world) */
@@ -70,6 +71,7 @@ static int64_t new_cloth(int64_t id, double w, double h, const char *col, double
 	int n = nx * ny;
 	c->x = malloc(sizeof *c->x * (size_t)n);
 	c->old = malloc(sizeof *c->old * (size_t)n);
+	c->laid = malloc(sizeof *c->laid * (size_t)n);
 	c->pinned = calloc((size_t)n, 1);
 	c->pin_at = calloc((size_t)n, sizeof *c->pin_at);
 	c->pin_slot = malloc(sizeof *c->pin_slot * (size_t)n);
@@ -78,7 +80,7 @@ static int64_t new_cloth(int64_t id, double w, double h, const char *col, double
 		for (int i = 0; i < nx; i++) {
 			double u = -w / 2 + w * i / (nx - 1), v = h / 2 - h * j / (ny - 1);
 			D3 p = flat ? (D3){ x + u, y, z - v } : (D3){ x + u, y + v, z };
-			c->x[j * nx + i] = c->old[j * nx + i] = p;
+			c->x[j * nx + i] = c->old[j * nx + i] = c->laid[j * nx + i] = p;
 			c->pin_slot[j * nx + i] = -1;
 		}
 	for (int j = 0; j < ny; j++)
@@ -198,6 +200,32 @@ static void cloth_step(int64_t world_id, Cloth *c, double gravity)
 					c->old[k] = d3_add(c->old[k], d3_scale(moved, 0.3));
 				}
 			}
+	}
+	/* tethered: a point no further from each pin than it is across the
+	 * cloth (and a little), so caught on an edge, a cape dragged on by its
+	 * hero, it's pulled free rather than stretched */
+	static int *pins, cap_pins;
+	int npins = 0;
+	for (int k = 0; k < n; k++)
+		if (c->pinned[k]) {
+			if (npins == cap_pins)
+				pins = realloc(pins, sizeof *pins * (size_t)(cap_pins = cap_pins * 2 + 16));
+			pins[npins++] = k;
+		}
+	for (int k = 0; k < n && npins; k++) {
+		if (c->pinned[k])
+			continue;
+		for (int q = 0; q < npins; q++) {
+			int pk = pins[q];
+			double most = d3_len(d3_sub(c->laid[k], c->laid[pk])) * 1.08;
+			D3 d = d3_sub(c->x[k], c->x[pk]);
+			double len = d3_len(d);
+			if (len > most && len > 1e-12) {
+				D3 back = d3_scale(d, most / len - 1);
+				c->x[k] = d3_add(c->x[k], back);
+				c->old[k] = d3_add(c->old[k], back);
+			}
+		}
 	}
 	for (int k = 0; k < n; k++)
 		if (c->x[k].y < -100)
@@ -339,9 +367,9 @@ void cby_world_cloth_remove(int64_t id)
 {
 	Cloth *c = cloth(id);
 	c->alive = 0;
-	free(c->x), free(c->old), free(c->pinned), free(c->pin_at), free(c->pin_slot), free(c->pin_gen), free(c->pair),
+	free(c->x), free(c->old), free(c->laid), free(c->pinned), free(c->pin_at), free(c->pin_slot), free(c->pin_gen), free(c->pair),
 		free(c->rest);
-	c->x = c->old = c->pin_at = NULL;
+	c->x = c->old = c->laid = c->pin_at = NULL;
 	c->pinned = NULL, c->pin_slot = NULL, c->pin_gen = NULL, c->pair = NULL, c->rest = NULL;
 	cby_world_shape_remove(c->drawn);
 }

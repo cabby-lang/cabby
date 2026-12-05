@@ -183,6 +183,7 @@ changing for.
 | 1.75.0 | 5 December | Physics for an open world: shapes solid where their triangles are (a wedge a ramp, a hill from Blender a hill), slopes and steps (`set_climb`), rays (`ray_hit`), shapes that tumble (`set_tumbles`: crates tip and land on a face, balls roll, stacks stand), water (`add_pool`: what's lighter floats) and fluids in drops (`add_fluid`, `pour`) |
 | 1.76.0 | 5 December | More physics: a hero shaped like a capsule (`set_capsule`), cylinders that roll, joints (`pin`, `hinge` with motors and limits, `rope`) for doors, lanterns and wheels, cloth (`add_cloth`: flags, curtains, capes) and shapes that shatter (`set_breaks`, `shatter`) |
 | 1.77.0 | 5 December | What playing the physics found: a hero not thrown up by crates or stepping back onto a box in the air, finer drops (`set_drop_size`) not flung out by a hero jumping in, water's current (`set_current`), drops joining water, and a waterfall in the playground |
+| 1.78.0 | 5 December | Shapes that break into shards, cut at random (a pane cracking out from where it's hit; `set_shards false` for blocks), capes tethered so they're pulled free rather than stretched, and heroes walking up ramps again |
 
 ---
 
@@ -2907,6 +2908,29 @@ physics had quirks:
 * `examples/physics.cby` has a stream above the pond, its current
   carrying crates over the edge, with a waterfall poured along it into
   the pond, which has a slower current of its own.
+
+*Version 1.78.0, shards, capes and ramps.* More from playing it:
+
+* **Ramps.** 1.77.0 broke them: a hero couldn't walk up the playground's
+  ramp, and one landing on it was pushed off its side. Its new rule (a
+  hero met by something higher than it steps is pushed aside, not lifted
+  on top) took the ramp's top, a metre and a half up, as how high it
+  was where the hero met it. It's for a crate rolling into a hero, so
+  now it's only for shapes that tumble. A test walks up the ramp.
+* **Shards.** Glass broke in squares. Now a shape breaks into shards to
+  begin with: its box, as a convex solid (its faces, each a polygon), cut
+  in two by a flat cut again and again, the biggest piece first, near its
+  middle, across its longest way mostly; a pane's first three cuts go
+  through all of it and through where it was hit, so it cracks out from
+  there. Where it's hit changes the pattern. Each shard is drawn as it is
+  (a mesh, its faces fanned into triangles) and tumbles as the box round
+  it. `set_shards false` gives the blocks of before.
+* **Capes.** A cape caught on a post stayed caught (each point is
+  stopped where its way from the last frame first meets something), so
+  its hero stretched it out behind (thirteen metres, in a test). Now each
+  point is tethered to the pins, no further from each than it is across
+  the cloth (and 8% more), and pulled back to that, free of what caught
+  it.
 
 ## Along the way (dates not recorded)
 
