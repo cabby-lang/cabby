@@ -20,10 +20,88 @@
 
 #define WATER_DENSITY 1000.0
 
-/* how high a water's top is at x, z now (its waves) */
+#define RIPPLE_GAP 0.25    /* metres between the points of water's top */
+
+static int water_grid(const Shape *wa, int *nx, int *nz);
+
+/* how high its ripples are at x, z (between its grid's points) */
+static double ripple_at(const Shape *wa, double x, double z)
+{
+	if (!wa->ripple)
+		return 0;
+	int nx, nz;
+	water_grid(wa, &nx, &nz);
+	double w = wa->w * wa->scale, d = wa->d * wa->scale;
+	double u = (x - (wa->x - w / 2)) / w * nx, v = (z - (wa->z - d / 2)) / d * nz;
+	u = fmax(0, fmin(nx - 1e-9, u)), v = fmax(0, fmin(nz - 1e-9, v));
+	int i = (int)u, j = (int)v;
+	double fu = u - i, fv = v - j;
+	const float *h = wa->ripple;
+	int r = nx + 1;
+	return (h[j * r + i] * (1 - fu) + h[j * r + i + 1] * fu) * (1 - fv) +
+	       (h[(j + 1) * r + i] * (1 - fu) + h[(j + 1) * r + i + 1] * fu) * fv;
+}
+
+/* its top pushed at x, z (a circle r across), its speed changed by dv
+ * (down, less than 0): something falling in, wading through, a drop */
+static void ripple_push(Shape *wa, double x, double z, double r, double dv)
+{
+	if (!wa->ripple)
+		return;
+	int nx, nz;
+	int n = water_grid(wa, &nx, &nz);
+	double w = wa->w * wa->scale, d = wa->d * wa->scale;
+	double gx = w / nx, gz = d / nz;
+	float *v = wa->ripple + n;
+	int i0 = (int)floor((x - r - (wa->x - w / 2)) / gx), i1 = (int)ceil((x + r - (wa->x - w / 2)) / gx);
+	int j0 = (int)floor((z - r - (wa->z - d / 2)) / gz), j1 = (int)ceil((z + r - (wa->z - d / 2)) / gz);
+	for (int j = j0 < 0 ? 0 : j0; j <= j1 && j <= nz; j++)
+		for (int i = i0 < 0 ? 0 : i0; i <= i1 && i <= nx; i++) {
+			double px = wa->x - w / 2 + i * gx - x, pz = wa->z - d / 2 + j * gz - z;
+			double near = 1 - (px * px + pz * pz) / ((r + gx) * (r + gx));
+			if (near > 0)
+				v[j * (nx + 1) + i] += (float)(dv * near);
+		}
+}
+
+/* its ripples, a step on: each point pulled toward those beside it (the
+ * wave equation), slowly calmed, its edges walls they come back from */
+static void ripple_step(Shape *wa, double dt)
+{
+	int nx, nz;
+	int n = water_grid(wa, &nx, &nz);
+	if (!wa->ripple)
+		wa->ripple = calloc((size_t)n * 2, sizeof *wa->ripple);
+	float *h = wa->ripple, *v = h + n;
+	double gx = wa->w * wa->scale / nx, gz = wa->d * wa->scale / nz;
+	double c2 = 1.6 * 1.6;   /* (how fast they go, squared: metres a second) */
+	double calm = exp(-0.6 * dt);
+	int r = nx + 1;
+	for (int j = 0; j <= nz; j++)
+		for (int i = 0; i <= nx; i++) {
+			int k = j * r + i;
+			double hl = h[i > 0 ? k - 1 : k], hr = h[i < nx ? k + 1 : k];
+			double hd = h[j > 0 ? k - r : k], hu = h[j < nz ? k + r : k];
+			double lap = (hl + hr - 2 * h[k]) / (gx * gx) + (hd + hu - 2 * h[k]) / (gz * gz);
+			v[k] = (float)((v[k] + c2 * lap * dt) * calm);
+		}
+	/* (pushed down in one place, it rises in the rest: as much water as
+	 * there was, its level as it was) */
+	double hm = 0, vm = 0;
+	for (int k = 0; k < n; k++)
+		hm += h[k] + v[k] * dt, vm += v[k];
+	hm /= n, vm /= n;
+	for (int k = 0; k < n; k++) {
+		double y = h[k] + v[k] * dt - hm;
+		v[k] = (float)(v[k] - vm);
+		h[k] = (float)fmax(-0.4, fmin(0.4, y));
+	}
+}
+
+/* how high a water's top is at x, z now (its waves, and its ripples) */
 static double water_top(const Shape *wa, double x, double z, double t)
 {
-	double top = wa->y + wa->h * wa->scale / 2;
+	double top = wa->y + wa->h * wa->scale / 2 + ripple_at(wa, x, z);
 	double a = wa->waves;
 	if (a <= 0)
 		return top;
@@ -43,15 +121,15 @@ static int in_water_box(const Shape *wa, double x, double z)
 static int water_grid(const Shape *wa, int *nx, int *nz)
 {
 	double w = wa->w * wa->scale, d = wa->d * wa->scale;
-	*nx = (int)ceil(w / 0.5), *nz = (int)ceil(d / 0.5);
+	*nx = (int)ceil(w / RIPPLE_GAP), *nz = (int)ceil(d / RIPPLE_GAP);
 	if (*nx < 1)
 		*nx = 1;
 	if (*nz < 1)
 		*nz = 1;
-	if (*nx > 64)
-		*nx = 64;
-	if (*nz > 64)
-		*nz = 64;
+	if (*nx > 128)
+		*nx = 128;
+	if (*nz > 128)
+		*nz = 128;
 	return (*nx + 1) * (*nz + 1);
 }
 
@@ -74,10 +152,12 @@ static void water_build(Shape *wa)
 			mesh_triangle(m, a, c, b);
 			mesh_triangle(m, b, c, d);
 		}
-	/* (its sides and bottom: flat) */
+	/* (its sides and bottom: flat, and a centimetre in, so a pond's walls
+	 * and floor, just where they are, don't flicker with them) */
 	V3 corner[8];
+	float in = (float)(0.01 / wa->scale);
 	for (int k = 0; k < 8; k++)
-		corner[k] = v3(k & 1 ? hw : -hw, k & 2 ? hh : -hh, k & 4 ? hd : -hd);
+		corner[k] = v3(k & 1 ? hw - in : -hw + in, k & 2 ? hh : -hh + in, k & 4 ? hd - in : -hd + in);
 	int faces[5][4] = { { 0, 1, 3, 2 }, { 5, 4, 6, 7 }, { 4, 0, 2, 6 }, { 1, 5, 7, 3 }, { 4, 5, 1, 0 } };
 	V3 normals[5] = { v3(0, 0, -1), v3(0, 0, 1), v3(-1, 0, 0), v3(1, 0, 0), v3(0, -1, 0) };
 	for (int f = 0; f < 5; f++) {
@@ -97,7 +177,7 @@ static void water_build(Shape *wa)
 static void water_move(Shape *wa, double t)
 {
 	Mesh *m = wa->own;
-	if (wa->waves <= 0 || !m->nv)
+	if (!m->nv)
 		return;
 	int nx, nz;
 	int n = water_grid(wa, &nx, &nz);
@@ -139,6 +219,7 @@ static void water_step(int64_t world_id, double gravity, double t)
 	for (int i = 0; i < nshapes; i++) {
 		Shape *wa = &shapes[i];
 		if (wa->world == world_id && wa->alive && wa->water) {
+			ripple_step(wa, PHYSICS_DT);
 			water_move(wa, t);
 			any = 1;
 		}
@@ -163,6 +244,13 @@ static void water_step(int64_t world_id, double gravity, double t)
 			if (f <= 0)
 				continue;
 			s->wet = fmax(s->wet, f);
+			if (f < 1) {
+				/* (at its top: what falls in pushes it down, as fast as it's
+				 * going; what moves through it, a wake) */
+				double r = fmin(hi.x - lo.x, hi.z - lo.z) / 2;
+				double speed = sqrt(s->vx * s->vx + s->vz * s->vz);
+				ripple_push(wa, (lo.x + hi.x) / 2, (lo.z + hi.z) / 2, r, (fmin(s->vy, 0) * 0.5 - speed * 0.08) * PHYSICS_DT * 8);
+			}
 			if (!s->tumbles) {
 				/* (held up by the water it puts aside: the box round it) */
 				double v = (hi.x - lo.x) * (hi.y - lo.y) * (hi.z - lo.z);
@@ -231,6 +319,7 @@ int64_t cby_world_add_water(int64_t id, double w, double h, double d, const char
 	s->water = 1;
 	s->solid = 0;
 	s->waves = 0.04;
+	s->shine = 0.8;
 	water_build(s);
 	return sid;
 }
@@ -259,6 +348,16 @@ void cby_world_shape_set_current(int64_t id, double vx, double vz)
 	s->flow_x = vx, s->flow_z = vz;
 }
 double cby_world_shape_current_x(int64_t id) { return shape(id)->flow_x; }
+
+/* how high water's top is at x, z now: its waves and ripples (a boat's
+ * bob, a splash's) */
+double cby_world_shape_top_at(int64_t id, double x, double z)
+{
+	Shape *s = shape(id);
+	if (!s->water)
+		fail("%s", "top_at is water's (add_pool)");
+	return water_top(s, x, z, world(s->world)->frames * PHYSICS_DT);
+}
 double cby_world_shape_current_z(int64_t id) { return shape(id)->flow_z; }
 
 /* ---- fluids: drops */
@@ -271,6 +370,7 @@ typedef struct Fluid {
 	Color color;
 	double viscosity;     /* 0 to 1: water 0.05, honey 0.6 */
 	double size;          /* metres between its drops, at rest */
+	uint32_t soak_seed;   /* (which drops are soaked up: the same each time) */
 	int64_t drawn;        /* its shape (a mesh) */
 } Fluid;
 
@@ -432,8 +532,11 @@ static int cap_near_solid, nnear_solid;
 
 /* a drop at p, out of what's solid it went into; its velocity v, along
  * what it meets (and what falls or tumbles pushed by it) */
+static double drop_soak;   /* (the last drop_meets: how fast what it met soaks it up) */
+
 static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v, double rad, int push)
 {
+	drop_soak = 0;
 	/* (gone further than its size this step: stopped where it first met
 	 * something, so it can't go through a thin wall, or the ground) */
 	D3 way = d3_sub(*p, from);
@@ -520,6 +623,7 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v, double rad, int 
 		}
 		if (depth <= 0)
 			continue;
+		drop_soak = fmax(drop_soak, o->soaks);
 		*p = d3_add(*p, d3_scale(n, depth));
 		d.c = *p;
 		d.lo = d3_sub(*p, (D3){ rad, rad, rad }), d.hi = d3_add(*p, (D3){ rad, rad, rad });
@@ -653,6 +757,12 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 				/* (out of what's solid: at the end of the step's pushing) */
 				D3 vel = d3_scale(d3_sub(f->p[i], f->x[i]), 1 / dt);
 				drop_meets(world_id, f->x[i], &f->p[i], &vel, drop_r, 1);
+				if (drop_soak > 0) {
+					/* (on ground that soaks it up: now and then, gone) */
+					f->soak_seed = f->soak_seed * 1664525u + 1013904223u;
+					if ((double)(f->soak_seed >> 8) / 16777216.0 < drop_soak * dt)
+						f->p[i].y = -1e9;   /* (gone, below; too far for those near it to feel) */
+				}
 			}
 		}
 	}
@@ -710,6 +820,8 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 			Shape *wa = &shapes[pools[k]];
 			joined = in_water_box(wa, f->p[i].x, f->p[i].z) && f->p[i].y < wa->y + wa->h * wa->scale / 2 - drop_r &&
 				 f->p[i].y > wa->y - wa->h * wa->scale / 2;
+			if (joined)
+				ripple_push(wa, f->p[i].x, f->p[i].z, drop_d, fmin(f->v[i].y, 0) * drop_d * 0.4);
 		}
 		if (joined)
 			continue;

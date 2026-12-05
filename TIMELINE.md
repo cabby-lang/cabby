@@ -18,7 +18,10 @@ Versions are numbered from 14 November: `cabby --version` says which one
 is installed. The minor number goes up with each stage of new things, and
 the patch number with fixes alone. From 1.0.0 (21 November 2026), the
 major number goes up only with a change that a working program would need
-changing for.
+changing for. From 1.79.0, a pull request that only fixes
+things takes the next patch number and gets one line below, naming its
+pull request (#114, say), where the change is told; only new things get
+a section of their own.
 
 | Version | Date | What it brought |
 |---|---|---|
@@ -184,6 +187,7 @@ changing for.
 | 1.76.0 | 5 December | More physics: a hero shaped like a capsule (`set_capsule`), cylinders that roll, joints (`pin`, `hinge` with motors and limits, `rope`) for doors, lanterns and wheels, cloth (`add_cloth`: flags, curtains, capes) and shapes that shatter (`set_breaks`, `shatter`) |
 | 1.77.0 | 5 December | What playing the physics found: a hero not thrown up by crates or stepping back onto a box in the air, finer drops (`set_drop_size`) not flung out by a hero jumping in, water's current (`set_current`), drops joining water, and a waterfall in the playground |
 | 1.78.0 | 5 December | Shapes that break into shards, cut at random (a pane cracking out from where it's hit; `set_shards false` for blocks), capes tethered so they're pulled free rather than stretched, and heroes walking up ramps again |
+| 1.79.0 | 5 December | Water that ripples (what falls in, wades through or splashes in rings it; `top_at`), a shine (`set_shine`: the sun glinting off water), shapes that melt into fluid (`set_melts`, `melt`) and ground that soaks it up (`set_soaks`), and many crates without slowing down; water's flicker gone |
 
 ---
 
@@ -2931,6 +2935,40 @@ physics had quirks:
   point is tethered to the pins, no further from each than it is across
   the cloth (and 8% more), and pulled back to that, free of what caught
   it.
+
+*Version 1.79.0, ripples, melting and many crates.* Asked for after
+playing 1.78.0:
+
+* **Water flickered.** Its sides were where the pond's walls are, and the
+  two were drawn by turns, frame to frame. Its sides and bottom are drawn
+  a centimetre in now.
+* **Ripples.** Water's top is a grid of points 25 centimetres apart, each
+  with a height and a speed, pulled toward those beside it (the wave
+  equation), slowly calmed, its sides walls that rings come back off.
+  What falls in pushes it down where it lands, as fast as it was going;
+  what moves through it leaves a wake; a drop falling in splashes it. Its
+  level is kept as it was (the first try sank the whole pond: what each
+  push took was never put back). What floats rides the ripples, and
+  `top_at` says how high the top is anywhere.
+* **A shine** (`set_shine`): the sun's highlight, where a face turned
+  between the sun and the camera catches it (Blinn's), in the shaders and
+  in the drawing done without a graphics card alike. Water's is 0.8, so
+  ripples glint.
+* **Melting** (`set_melts`, `melt`): touched by something that falls or
+  tumbles, a shape is gone, and as much fluid as it was is in its place,
+  its color, its drops filling its ball, cylinder or box. **Soaking**
+  (`set_soaks`): a drop touching such a shape is gone now and then, the
+  rate times a second; the ground drinks a melted ball of ice.
+* **Many crates.** Throwing crates in the playground slowed it down: each
+  body was tried against every other, each step (and the deepest point
+  of each pair found among all the contacts). Now bodies are tried only
+  where their boxes overlap, found by sorting them left to right; a
+  pair's deepest point among its own contacts; what's asleep neither
+  meets what doesn't move nor another asleep, and isn't written back; and
+  each body's inertia, the world's way, is worked out once a step. Four
+  hundred crates went from 21 milliseconds a frame to 6, two hundred
+  settled from 6 to under 1. The playground clears thrown crates past
+  the fortieth, oldest first, and has a ball of ice to touch.
 
 ## Along the way (dates not recorded)
 

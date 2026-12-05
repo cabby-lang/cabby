@@ -458,11 +458,16 @@ typedef struct Shape {
 	int water;            /* water (add_pool): not solid; what falls in it floats or sinks */
 	double waves;         /* (water's: how high its waves are, metres) */
 	double flow_x, flow_z; /* (water's: its current, metres a second) */
+	float *ripple;        /* (water's: its top's ripples, how high and how fast, at each point of its grid) */
+	double shine;         /* how much the sun shines off it, 0 to 1 (water's 0.8, to begin with) */
 	double wet;           /* how much of it is under water, 0 to 1 (this frame) */
 	double capsule;       /* falling, a capsule this wide (radius), as tall as its box: a hero (0: its box) */
 	double breaks;        /* it shatters when hit this hard (metres a second; 0: never) */
 	int broken;           /* (it has: hidden, its pieces in its place) */
 	int blocks;           /* (it breaks into blocks, cut straight, not shards) */
+	int melts;            /* it melts, touched by something that moves */
+	int64_t melted;       /* (the fluid it melted into: 0, none) */
+	double soaks;         /* drops on it soaked up, about this many times over a second (0: none) */
 	/* its slot's use: a slot is used again once its shape is removed, and
 	 * a shape's id is its slot and this, so an id kept after its shape was
 	 * removed doesn't reach the next shape in its slot */
@@ -860,6 +865,8 @@ void cby_world_shape_remove(int64_t id)
 	}
 	unlink_child(s);
 	s->joined = 0;
+	free(s->ripple);
+	s->ripple = NULL;
 	if (s->own) {   /* (its triangles: OpenGL's copy goes with the window) */
 		free(s->own->v);
 		free(s->own->ix);
@@ -1803,6 +1810,7 @@ int cby_world_random(int from, int to)
 
 typedef struct Lit {
 	V3 sun;               /* towards the sun */
+	V3 eye;               /* where it's seen from (the camera) */
 	float sun_c[3], ambient[3];
 	int nlamps;
 	float lamp_pos[MAX_LAMPS][3], lamp_c[MAX_LAMPS][3], lamp_reach[MAX_LAMPS];
@@ -1868,6 +1876,7 @@ static void lighting(int64_t id, Lit *l)
 	World *w = world(id);
 	l->shadows = 0;   /* (each renderer makes its map, and says so) */
 	l->sun = v_mul(w->sun, -1);
+	l->eye = v3((float)w->cx, (float)w->cy, (float)w->cz);
 	l->sun_c[0] = w->sun_color.r, l->sun_c[1] = w->sun_color.g, l->sun_c[2] = w->sun_color.b;
 	l->ambient[0] = w->ambient.r, l->ambient[1] = w->ambient.g, l->ambient[2] = w->ambient.b;
 	/* the lamps nearest the camera, if there are more than can be lit */
@@ -1904,6 +1913,28 @@ static void tiling(const Shape *s, float *us, float *vs)
 	double k = s->scale;
 	*us = (float)(s->w * k / s->tile);
 	*vs = (float)((s->mesh == MESH_PLANE ? s->d : s->h) * k / s->tile);
+}
+
+/* the sun shining off a point (shine, 0 to 1), as seen from the camera:
+ * a highlight, as on water; what the shaders work out too */
+static float shine_at(const Lit *l, V3 p, V3 n, float shine)
+{
+	if (shine <= 0)
+		return 0;
+	float d = v_dot(n, l->sun);
+	if (d <= 0)
+		return 0;
+	V3 h = v_add(l->sun, v_norm(v_sub(l->eye, p)));
+	float hl = v_len(h);
+	if (hl < 1e-6f)
+		return 0;
+	float k = v_dot(n, v_mul(h, 1 / hl));
+	if (k <= 0)
+		return 0;
+	float s = k;
+	for (int i = 0; i < 6; i++)
+		s *= s;   /* (to the 64th) */
+	return s * shine * sun_reaches(l, p, n);
 }
 
 /* the light falling on a point: what the shaders work out too, the same way */
@@ -2236,6 +2267,12 @@ static int cap_still;
 /* a falling shape moved: its parts' bodies, again */
 static void moved(int64_t world_id, int64_t id)
 {
+	Shape *s = &shapes[id - 1];
+	if (!s->first_child) {   /* (only itself: quickly, many crates) */
+		if (roots[id - 1] == id && s->world == world_id && s->alive && s->solid)
+			body_of(s, &still[id - 1]);
+		return;
+	}
 	for (int k = 0; k < nshapes; k++)
 		if (roots[k] == id && shapes[k].world == world_id && shapes[k].alive && shapes[k].solid)
 			body_of(&shapes[k], &still[k]);
@@ -2372,6 +2409,11 @@ static int blow(Shape *s, Shape *o, D3 p, D3 n)
 	D3 vo = o->falls ? (D3){ o->vx, o->vy, o->vz } : (D3){ 0, 0, 0 };
 	D3 rel = d3_sub(vs, vo);
 	double speed = -d3_dot(rel, n);
+	/* (touched by what moves: one that melts, does) */
+	if (o->melts && (s->falls || s->tumbles))
+		melt_due(o);
+	if (s->melts && (o->falls || o->tumbles))
+		melt_due(s);
 	if (speed <= 0)
 		return 0;
 	break_due(s, p, d3_scale(rel, -1), speed);
@@ -2703,6 +2745,16 @@ void cby_world_shape_set_capsule(int64_t id, double r)
 	shape(id)->capsule = r;
 }
 double cby_world_shape_capsule(int64_t id) { return shape(id)->capsule; }
+
+/* how much the sun shines off it: 0 (none, to begin with) to 1 (wet, or
+ * polished); water's is 0.8 */
+void cby_world_shape_set_shine(int64_t id, double k)
+{
+	if (!(k >= 0 && k <= 1))
+		fail("%s", "a shine is from 0 (none) to 1");
+	shape(id)->shine = k;
+}
+double cby_world_shape_shine(int64_t id) { return shape(id)->shine; }
 void cby_world_set_gravity(int64_t id, double g) { world(id)->gravity = g; }
 double cby_world_gravity(int64_t id) { return world(id)->gravity; }
 

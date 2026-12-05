@@ -195,6 +195,8 @@ newest Cabby and runs its tests).
   - [x] *Glass that breaks into shards (1.78.0), cracking out from where
     it's hit (`set_shards false` for blocks); capes pulled free, not
     stretched, when caught; ramps walked up again.*
+  - [x] *Water that ripples and glints (1.79.0), shapes that melt into
+    fluid and ground that soaks it up, and hundreds of crates at speed.*
   - [ ] *Your `play.cby` is the seed of it: Majd the Boy walking and
     running (Shift, from 1.31.0), a phoenix on his shoulder, coins to
     collect.*

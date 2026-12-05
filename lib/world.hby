@@ -196,6 +196,7 @@ extern void cby_world_shape_set_waves long shape, double height
 extern void cby_world_shape_set_current long shape, double vx, double vz
 extern double cby_world_shape_current_x long shape
 extern double cby_world_shape_current_z long shape
+extern double cby_world_shape_top_at long shape, double x, double z
 extern double cby_world_shape_in_water long shape
 extern long cby_world_add_fluid long win, double w, double h, double d, str color, double x, double y, double z
 extern long cby_world_fluid_pour long fluid, double x, double y, double z, double vx, double vy, double vz, long n
@@ -236,6 +237,15 @@ extern void cby_world_shape_set_breaks long shape, double speed
 extern int cby_world_shape_broken long shape
 extern void cby_world_shape_shatter long shape
 extern void cby_world_shape_set_shards long shape, bool on
+extern void cby_world_shape_set_melts long shape, bool on
+extern bool cby_world_shape_melts long shape
+extern bool cby_world_shape_melted long shape
+extern long cby_world_shape_melt long shape
+extern long cby_world_shape_melted_into long shape
+extern void cby_world_shape_set_soaks long shape, double rate
+extern double cby_world_shape_soaks long shape
+extern void cby_world_shape_set_shine long shape, double k
+extern double cby_world_shape_shine long shape
 extern bool cby_world_shape_shards long shape
 extern void cby_world_set_gravity long win, double g
 extern double cby_world_gravity long win
@@ -652,6 +662,51 @@ object world.shape {
 		return cby_world_shape_shards Id
 	}
 
+	// it melts when something that moves (falls or tumbles) touches it:
+	// gone, and in its place a fluid, as much as it was, its color
+	void set_melts bool On const {
+		cby_world_shape_set_melts Id, On
+	}
+
+	bool melts const {
+		return cby_world_shape_melts Id
+	}
+
+	bool melted const {
+		return cby_world_shape_melted Id
+	}
+
+	// melted now: the fluid it's become
+	world.fluid melt const {
+		return world.fluid{.Id = cby_world_shape_melt(Id)}
+	}
+
+	// the fluid it melted into (melted first)
+	world.fluid melted_into const {
+		return world.fluid{.Id = cby_world_shape_melted_into(Id)}
+	}
+
+	// fluid on it soaked up (ground that drinks it): about Rate times over
+	// a second (1: a drop on it gone in about a second; 0, never, to begin
+	// with)
+	void set_soaks double Rate const {
+		cby_world_shape_set_soaks Id, Rate
+	}
+
+	double soaks const {
+		return cby_world_shape_soaks Id
+	}
+
+	// how much the sun shines off it, from 0 (none, to begin with) to 1
+	// (polished, or wet); water's is 0.8
+	void set_shine double Shine const {
+		cby_world_shape_set_shine Id, Shine
+	}
+
+	double shine const {
+		return cby_world_shape_shine Id
+	}
+
 	// joined, at X, Y, Z (a place in the world, now), to To: held there as
 	// by a pin, free to turn any way (a lantern on a chain's link). It
 	// tumbles; To may too, or not (then it holds still, as the world
@@ -718,6 +773,12 @@ object world.shape {
 
 	double current_z const {
 		return cby_world_shape_current_z Id
+	}
+
+	// water's: how high its top is at X, Z now, its waves and ripples (a
+	// boat's bob)
+	double top_at double X, double Z const {
+		return cby_world_shape_top_at Id, X, Z
 	}
 
 	// in water: some of it under (how much: under_water, 0 to 1), as a hero

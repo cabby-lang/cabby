@@ -176,6 +176,8 @@ static const char *gl_fragment_shader =
 	"uniform float uShadowTexel;\n"
 	"uniform float uShadowBias;\n"
 	"uniform int uGlow;\n"
+	"uniform float uShine;\n"
+	"uniform vec3 uEye;\n"
 	"out vec4 outColor;\n"
 	/* (as world.c's sun_reaches: nudged off the surface, nine texels round it) */
 	"float sunReaches(vec3 n) {\n"
@@ -212,7 +214,13 @@ static const char *gl_fragment_shader =
 	"		if (f <= 0.0) continue;\n"
 	"		light += uLampColor[i] * fall * fall * f;\n"
 	"	}\n"
-	"	outColor = vec4(clamp(base * light, 0.0, 1.0), uColor.a);\n"
+	"	float gleam = 0.0;\n"
+	"	if (uShine > 0.0 && dot(n, uSun) > 0.0) {\n"
+	"		vec3 h = uSun + normalize(uEye - vPos);\n"
+	"		if (length(h) > 1e-6) gleam = pow(max(dot(n, normalize(h)), 0.0), 64.0) * uShine * sunReaches(n);\n"
+	"	}\n"
+	"	float a = uColor.a + gleam * (1.0 - uColor.a);\n"
+	"	outColor = vec4(clamp(base * light + uSunColor * gleam, 0.0, 1.0), a);\n"
 	"}\n";
 
 /* the world as the sun sees it, for the shadows: only how far each texel
@@ -260,6 +268,7 @@ static GLint u_overlay;
 
 static GLuint gl_program;
 static GLint u_glow;
+static GLint u_shine, u_eye;
 static GLint u_mvp, u_model, u_normals, u_color, u_picture, u_has_picture, u_tile, u_sun, u_sun_color, u_ambient, u_lamps,
 	u_lamp_pos, u_lamp_color, u_lamp_reach, u_shadows, u_shadow_vp, u_shadow_map, u_shadow_size, u_shadow_texel, u_shadow_bias;
 static GLuint *gl_textures;   /* by picture (0: not made yet) */
@@ -341,6 +350,8 @@ static int gl_start(void)
 	u_normals = glGetUniformLocation(gl_program, "uNormals");
 	u_color = glGetUniformLocation(gl_program, "uColor");
 	u_glow = glGetUniformLocation(gl_program, "uGlow");
+	u_shine = glGetUniformLocation(gl_program, "uShine");
+	u_eye = glGetUniformLocation(gl_program, "uEye");
 	u_picture = glGetUniformLocation(gl_program, "uPicture");
 	u_has_picture = glGetUniformLocation(gl_program, "uHasPicture");
 	u_tile = glGetUniformLocation(gl_program, "uTile");
@@ -579,6 +590,7 @@ static void gl_draw(int64_t id, int w, int h, float k)
 	glUniform3fv(u_sun, 1, &lit.sun.x);
 	glUniform3fv(u_sun_color, 1, lit.sun_c);
 	glUniform3fv(u_ambient, 1, lit.ambient);
+	glUniform3fv(u_eye, 1, &lit.eye.x);
 	glUniform1i(u_lamps, lit.nlamps);
 	if (lit.nlamps) {
 		glUniform3fv(u_lamp_pos, lit.nlamps, &lit.lamp_pos[0][0]);
@@ -618,6 +630,7 @@ static void gl_draw(int64_t id, int w, int h, float k)
 			glUniformMatrix3fv(u_normals, 1, GL_FALSE, nm);
 			glUniform4fv(u_color, 1, pt->color);
 			glUniform1i(u_glow, sh->glow);
+			glUniform1fv(u_shine, 1, (float[]){ (float)sh->shine });
 			if (pt->picture >= 0) {
 				glBindTexture(GL_TEXTURE_2D, gl_texture(pt->picture));
 				glUniform1i(u_has_picture, 1);

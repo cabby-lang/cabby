@@ -137,6 +137,7 @@ sections below.
 | `void set_size double Width, double Height, double Depth` | Its size, in metres. |
 | `double scale`, `void set_scale double Scale` | Bigger or smaller, all ways: 2 is twice the size. |
 | `void set_color const str &Color` | Its color: `"orange"`, `"#336699"`. With a fourth pair, `"#33669980"`, it's see-through (`80`: half; `ff`: solid): what's behind it shows through, blended, and it hides nothing, as glass, water or a ghost. |
+| `void set_shine double Shine`, `double shine` | How much the sun shines off it, a highlight where it's turned to the sun as seen from the camera: 0 (none, to begin with) to 1 (polished, or wet). Water's is 0.8. |
 | `void set_picture const str &Picture` | A picture on it (PNG, JPEG, BMP or GIF): on each side of a box, round a ball or cylinder, over a plane. Its color tints the picture: `"white"` for none. Where the picture is see-through, so is the shape. |
 | `void set_picture_size double Metres` | The picture repeated, each copy that many metres across: grass on a field, tiles on a floor. 0: once, stretched. |
 | `bool visible`, `void set_visible bool On` | Hidden shapes aren't drawn (and can't be clicked). |
@@ -555,7 +556,11 @@ each other),
 and is pushed apart from it there, ten times over, each push changing
 how it moves and spins (as Erin Catto's Box2D does), and slowed there by
 its friction. One that's hardly moved for half a second, touching
-something, rests until something hits it.
+something, rests until something hits it, and costs next to nothing
+while it does. Only those whose boxes overlap are tried against each
+other (found left to right), so a few hundred crates are quick: two
+hundred, settled, take under a millisecond a frame; four hundred,
+tumbling, about six.
 
 A hero (falling, not tumbling) meets a shape that tumbles as it does one
 that doesn't move, its triangles, and pushes it as it goes, by their
@@ -673,11 +678,21 @@ it moves through the water. A shape that tumbles is held up at 27 points
 through it, each pushing up where it's under, so it rights itself, rolls
 onto its broad side, and rocks with the waves.
 
+Its top ripples, too: a grid of points 25 centimetres apart, each pulled
+toward those beside it (the wave equation), so what falls in pushes it
+down and rings spread out from it, come back off its sides and calm; what
+moves through it leaves a wake, and drops of a fluid falling in splash
+it. What floats rides the ripples. The sun shines off it (its `shine`,
+0.8), so they glint. Its sides and bottom are drawn a centimetre in, so
+a pond's walls and floor, just where its edges are, don't flicker with
+them.
+
 | Member | What it does |
 |---|---|
 | `world.shape add_pool double Width, double Height, double Depth, const str &Color, double X, double Y, double Z` | The window's: water, its top at `Y + Height / 2`. |
 | `void set_waves double Height` | Water's: how high its waves are, in metres (0.04 to begin with; 0, still). |
 | `void set_current double VX, double VZ`, `double current_x`, `current_z` | Water's: its current, in metres a second (none to begin with): what floats in it is carried along, a hero in it as it wades, and its waves move with it. A stream to a waterfall, a river. |
+| `double top_at double X, double Z` | Water's: how high its top is there now, its waves and ripples (a boat's bob). |
 | `bool in_water`, `double under_water` | A falling shape's: some of it under water, and how much (0 to 1): to swim, or for a boat. |
 
 ### Fluids
@@ -744,6 +759,21 @@ int main {
 | `double drop_x int I`, `drop_y`, `drop_z` | Where drop `I` is. |
 | `void set_viscosity double Viscosity` | How thick it is: 0 runs freely, 0.05 (water) to begin with, 0.6 honey. |
 | `void set_drop_size double Metres`, `double drop_size` | How far apart its drops are (0.05 to begin with; 0.02 to 0.5): smaller, finer, but more of them for as much fluid, and slower. |
+
+**Melting, and soaking up.** A shape with `set_melts true` melts when
+something that moves (falls or tumbles) touches it: a hero walking into a
+ball of ice, a block of jelly dropped on a crate. It's gone, and in its
+place is a fluid, as much as it was (its ball, its cylinder or its box,
+in drops), its color, going as it went: `melted_into` is that fluid.
+`melt` melts it now. A shape with `set_soaks 0.5` soaks up fluid on it
+(ground that drinks it): each drop touching it is gone, now and then,
+about half the times over a second.
+
+| Member | What it does |
+|---|---|
+| `void set_melts bool On`, `bool melts`, `bool melted` | It melts, touched by what moves (false, to begin with); and it has. |
+| `world.fluid melt`, `world.fluid melted_into` | Melted now, the fluid it's become; and the fluid it melted into. |
+| `void set_soaks double Rate`, `double soaks` | Fluid on it soaked up, about `Rate` times over a second (0, none, to begin with). |
 | `void set_color const str &Color`, `void remove` | Its color; and gone. |
 
 A ball dropped from four metres, bouncing lower each time until it rests

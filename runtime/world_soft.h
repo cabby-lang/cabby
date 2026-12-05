@@ -40,6 +40,7 @@ typedef struct SoftShape {
 	int two_sided;
 	const Lit *lit;
 	int glow;             /* (its own color: no light on it) */
+	float shine;          /* (the sun shining off it) */
 } SoftShape;
 
 static void soft_pixel(Frame *f, int x, int y, float z, const SoftShape *s, V3 p, V3 n, float u, float v)
@@ -61,19 +62,28 @@ static void soft_pixel(Frame *f, int x, int y, float z, const SoftShape *s, V3 p
 			col[k] *= t[k] / 255.0f;
 	}
 	float light[3] = { 1, 1, 1 };
-	if (!s->glow)
-		light_at(s->lit, p, v_norm(n), light);
+	float gleam = 0;
+	if (!s->glow) {
+		V3 nn = v_norm(n);
+		light_at(s->lit, p, nn, light);
+		if (s->shine > 0) {
+			if (s->two_sided && v_dot(nn, v_sub(s->lit->eye, p)) < 0)
+				nn = v_mul(nn, -1);
+			gleam = shine_at(s->lit, p, nn, s->shine);
+		}
+	}
 	unsigned char *o = f->rgba + ((size_t)y * f->w + x) * 4;
 	float a = s->base[3];
+	a = a + gleam * (1 - a);   /* (a highlight on water: seen, not see-through) */
 	for (int k = 0; k < 3; k++) {
-		float c = col[k] * light[k];
+		float c = col[k] * light[k] + s->lit->sun_c[k] * gleam;
 		c = c < 0 ? 0 : c > 1 ? 1 : c;
 		if (a < 0.999f)
 			c = c * a + o[k] / 255.0f * (1 - a);   /* (see-through: over what's there) */
 		o[k] = (unsigned char)(c * 255.0f + 0.5f);
 	}
 	o[3] = 255;
-	if (a >= 0.999f)
+	if (s->base[3] >= 0.999f)
 		f->depth[(size_t)y * f->w + x] = z;   /* (a see-through one hides nothing) */
 }
 
@@ -330,7 +340,7 @@ static void soft_draw(int64_t id, Frame *f, int w, int h)
 			}
 			SoftShape ss = { { pt->color[0], pt->color[1], pt->color[2], pt->color[3] },
 					 pt->picture >= 0 ? &pictures[pt->picture] : NULL, pt->us, pt->vs, pt->two_sided, &lit,
-					 sh->glow };
+					 sh->glow, (float)sh->shine };
 			for (int k = 0; k + 2 < me->ni; k += 3)
 				soft_clip(f, &ss, &vs[me->ix[k]], &vs[me->ix[k + 1]], &vs[me->ix[k + 2]]);
 		}
