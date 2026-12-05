@@ -256,7 +256,8 @@ struct Expr {
 			int nslots;
 		} init;
 
-		struct { TypeExpr *type; Expr *expr; } size_of;   /* exactly one set */
+		struct { TypeExpr *type; Expr *expr; const char *field; SrcLoc field_loc; } size_of;
+		/* exactly one of type and expr set; field (with type): offsetof(T, A.B), the place of that field in it */
 
 		struct { Expr *operand; bool is_mut; } borrow;
 		struct { Expr *address; Expr *step; } at;   /* EXPR_AT: step may be NULL */
@@ -539,6 +540,7 @@ typedef struct NativeLib {
 	const char *name;
 	const char *dir;
 	const char *source;   /* (use local: the .c; NULL for a library's) */
+	const char *c_lib;    /* (extern library "z": a C library of the system's, by its name, or its file) */
 } NativeLib;
 
 typedef VEC(NativeLib) NativeLibVec;

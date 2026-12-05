@@ -190,6 +190,7 @@ a section of their own.
 | 1.79.0 | 5 December | Water that ripples (what falls in, wades through or splashes in rings it; `top_at`), a shine (`set_shine`: the sun glinting off water), shapes that melt into fluid (`set_melts`, `melt`) and ground that soaks it up (`set_soaks`), and many crates without slowing down; water's flicker gone |
 | 1.80.0 | 5 December | Fluids drawn as one smooth surface (metaballs; `set_smooth`), drops that cling to each other and to what they touch (`set_stickiness`: a drop on a dipped finger), melting in bigger drops so it's quick, and nothing pushing a drop through a floor |
 | 1.80.1 | 6 December | See-through shapes (glass, water, fluids) cast no shadow: no stripes on water in a glass (#117) |
+| 1.81.0 | 6 December | C libraries: `extern library`, callbacks kept as values (a struct's field, a variable), `offsetof` and a struct found from a field inside it, `addresses.text`, and `cabby bind` (a library's headers as Cabby declarations, checked by a C compiler) |
 
 ---
 
@@ -3006,6 +3007,47 @@ poked in, as water does?
 * In the playground, the tap pours a stream (faster, so each pour has
   room), its glass holds fifteen hundred drops, and the waterfall's drops
   are eight centimetres, so it comes off the edge as a sheet.
+
+*Version 1.81.0, C libraries.* Cabman, the window manager, became
+Cabpatch (the name check found a Dutch taxi meter company called Cabman),
+and is to be written in Cabby down to wlroots itself, with no C of its
+own: so Cabby's low end grew to meet a C library that size.
+
+* **`extern library "z"`**: a C library of the system's. The interpreter
+  loads it (`dlopen`, `lib<name>.so`, or, without its "-dev" files, the
+  versioned `lib<name>.so.<N>`); a compiled program is linked with it
+  (`-l<name>`, or `-l:lib<name>.so.<N>`).
+* **Callbacks as values.** A callback was only a parameter of an
+  `extern`; C libraries keep the function they're to call (Wayland's
+  `wl_listener.notify`), so now a callback is plain data: a struct's
+  field, a variable, a parameter, a function's name given wherever its
+  shape is wanted, and cast to an `address` and back. In the interpreter
+  a callback field read back from C's memory had been lost (decode had no
+  case for it): C called address 0.
+* **C's layout.** Cabby's structs were already laid out as C lays them
+  out (checked: nested structs, arrays, mixed sizes, the same offsets and
+  size as clang's). New: `offsetof(T, A.B)`; and, in the interpreter,
+  `addresses.of S[0].Field` on C's memory is where the field is (it had
+  given the address of a copy); and a cast from one kind of address to
+  another keeps the byte (it had kept the count of steps, now of a bigger
+  kind): together, C's `container_of`, from a listener back to the struct
+  it's in.
+* **`addresses.text A`**: C's text, copied into a `str`.
+* **`cabby bind`**: clang reads a library's headers (`-ast-dump=json`)
+  and Cabby's declarations are written from them: each struct and union
+  (one with no name, inside another, named for where it is), C's
+  function pointers as callbacks, enums' names as constants, functions as
+  externs (`const char *` parameters as `str`), and what they need from
+  other headers. Clang writes a file name only when it changes, so the
+  declarations are followed in order to know where each is. `--check`
+  writes a C file of `_Static_assert`s, one for each place and size:
+  for a test header (anonymous structs, a union, bitfields, a typedef of
+  a struct with no tag, which clang 18 writes "struct point_t", not
+  "unnamed", the first check caught) and for all of SDL3's headers (118
+  structs and unions, 1192 functions), clang agrees with every one.
+* Tested against the real libwayland-server: a display, a listener in a
+  struct of ours, found from it again when the display is destroyed, and a
+  timer on its event loop, interpreted and compiled (tests/run_c_tests.sh).
 
 ## Along the way (dates not recorded)
 

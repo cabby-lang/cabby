@@ -301,7 +301,7 @@ static bool own_file(const Program *prog, const char *path)
 	const char *base = slash ? slash + 1 : path;
 	for (int i = 0; i < prog->natives.len; i++) {
 		const NativeLib *nl = &prog->natives.items[i];
-		if (nl->source)
+		if (nl->source || nl->c_lib)
 			continue;   /* (use local, with a .c: the header's one's own) */
 		size_t nlen = strlen(nl->name);
 		if (strlen(nl->dir) == dirlen && strncmp(nl->dir, path, dirlen) == 0 &&

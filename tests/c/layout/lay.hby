@@ -1,0 +1,20 @@
+use addresses
+struct part {
+	char C
+	double D
+}
+struct outer {
+	bool B
+	part In
+	int Arr[3]
+	unsigned char Small
+	address P
+	float F
+}
+extern long off_in
+extern long off_arr
+extern long off_small
+extern long off_p
+extern long off_f
+extern long size_outer
+extern void fill address O

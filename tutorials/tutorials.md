@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.80.1 (2026-12-06).*
+*For Cabby 1.81.0 (2026-12-06).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -91,7 +91,7 @@ int main {
 **[Part V: Close to the machine](#part-v-close-to-the-machine)**
 
 27. [Calling C](#chapter-27-calling-c): `extern`, `use`, the C library
-28. [Addresses](#chapter-28-addresses): `use addresses`, where things are in memory, C pointers
+28. [Addresses](#chapter-28-addresses): `use addresses`, where things are in memory, C pointers; callbacks C keeps, `offsetof`, `extern library`, `cabby bind`
 29. [Register and volatile](#chapter-29-register-and-volatile): two storage hints
 30. [Goto and labels](#chapter-30-goto-and-labels): forward jumps out of loops
 
@@ -6176,6 +6176,164 @@ The first is the Cabby way, and a chain of any length is dropped safely
 when its first node is. The second is for data that C code builds or
 reads.
 
+#### Callbacks C keeps
+
+A C library that tells you of events keeps the function it's to call,
+often in a struct of its own: Wayland's `wl_listener` holds a `notify`,
+called when the event comes, long after the function that set it has
+returned. A callback is plain data, an address of a function, so it can be
+a struct's field, a variable or a parameter, and a function's name is
+given wherever one of its shape is wanted:
+
+<!-- check -->
+```cabby
+use addresses
+
+callback void notifier address Listener, address Data
+
+struct listener {
+	address Prev
+	address Next
+	notifier Notify       // C calls this, when it's time
+}
+
+notifier Chosen
+
+void on_ready address Listener, address Data {
+	println "ready"
+}
+
+int main {
+	address listener L = addresses.allocate 1
+	L[0].Notify = on_ready       // the function's address, kept by C
+	Chosen = on_ready            // or in a variable, to give later
+	address Plain = (address)Chosen
+	notifier Again = (notifier)Plain
+	addresses.free L
+}
+```
+
+A cast turns one into a plain `address` and back, for C that keeps it as
+`void *`. Cabby can't call one itself; it's for C to call.
+
+#### C's own text
+
+C gives text as the address of its characters, with a `'\0'` after them.
+`addresses.text A` copies them into a `str`:
+
+<!-- run -->
+```cabby
+use addresses
+
+extern address char strerror int Number
+
+int main {
+	println addresses.text(strerror(2))
+}
+```
+
+```text
+No such file or directory
+```
+
+The other way, a C function that only reads the text it's given can take a
+`str` parameter, and Cabby gives it the characters and the `'\0'`, as
+`printf`'s format is given.
+
+#### Structs as C lays them out
+
+A struct's fields are laid out as C lays out the same struct: in order,
+each where its size says it may start, with the same gaps, so a struct C
+fills is read field by field. `offsetof(T, Field)` is how many bytes in a
+field is (`offsetof(T, Part.Field)` for one inside another), as C's:
+
+<!-- run -->
+```cabby
+use addresses
+
+struct box {
+	int X
+	int Y
+}
+
+struct window {
+	bool Shown
+	box Where
+	double Opacity
+}
+
+int main {
+	println sizeof(window), offsetof(window, Where), offsetof(window, Where.Y), offsetof(window, Opacity)
+	address window W = addresses.allocate 1
+	W[0].Where.Y = 40
+	// C's container_of: from a field's address back to the struct it's in
+	address box B = addresses.of W[0].Where
+	address window Back = (address window)((address char)B - offsetof(window, Where))
+	println Back[0].Where.Y
+	addresses.free W
+}
+```
+
+```text
+24 4 8 16
+40
+```
+
+The address of a field (`addresses.of W[0].Where`) is where it is in that
+memory, as C's `&w->where`. An `address char` steps one byte at a time,
+which is how the struct around a field is found: C libraries hand you the
+field (a listener inside your struct), and you find the rest.
+
+#### A library of the system's
+
+`extern library "z"` loads a C library that's on the computer (the
+interpreter loads it; a compiled program is linked with it, `-lz`), and
+the `extern` functions declared after it are found in it. It's named as
+the linker names it, without `lib` and `.so`: `"wayland-server"`,
+`"wlroots-0.19"`. Where only the versioned file is there (`libz.so.1`, the
+library without its "-dev" files), that's used:
+
+<!-- run -->
+```cabby
+use addresses
+
+extern library "z"
+extern unsigned long crc32 unsigned long Crc, address char Bytes, unsigned int Length
+
+int main {
+	str Text = "hello"
+	println "crc32:", crc32(0, addresses.of_text(Text), 5)
+}
+```
+
+```text
+crc32: 907060870
+```
+
+#### A library's headers: cabby bind
+
+A big library declares hundreds of structs and functions, and its structs
+must be laid out exactly as the installed version lays them out. `cabby
+bind` writes them for you, from the library's own headers (clang reads
+them):
+
+```text
+cabby bind wlr/backend.h wlr/types/wlr_output.h --pkg wlroots-0.19 -o wlroots.hby -- -DWLR_USE_UNSTABLE
+```
+
+Each struct and union in them is written as Cabby's, field by field (one
+with no name of its own, inside another, named for where it is:
+`wlr_output_events`), each C function pointer as a callback, each enum's
+names as constants, and each function as an `extern`; whatever they need
+from other headers comes too. `--pkg` asks pkg-config for the flags to
+read them and the library to load (or say `--library`); `--check
+check.c` writes a C file that fails to compile if any place or size it
+wrote is wrong, and `--from TEXT` takes what's declared in more headers
+(those whose path has `TEXT`). A function that takes or gives a struct
+itself, not its address, is left out, with a line saying so, and C's
+bitfields are the bytes they're in. `use local wlroots` then brings it all
+in.
+
 #### In short
 
 * `use addresses`; `address int A = addresses.of X`; `A.value`, `A[i]`.
@@ -6185,7 +6343,12 @@ reads.
 * `addresses.allocate N`, `addresses.reallocate A, N`, `addresses.free A`:
   memory by hand, which the interpreter tracks.
 * `callback int comparer address A, address B` is a C function pointer's
-  shape; a function of that shape is given to C by its name.
+  shape; a function of that shape is given to C by its name, or kept in a
+  struct's field or a variable.
+* `addresses.text A`: C's text, as a `str`. `offsetof(T, Field)`: where a
+  field is, as C lays out the struct.
+* `extern library "z"`: a C library of the system's. `cabby bind`: its
+  headers, as Cabby declarations.
 
 #### Try this
 
@@ -20679,7 +20842,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.80.1 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.81.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b

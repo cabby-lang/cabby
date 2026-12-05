@@ -10,7 +10,7 @@ CFLAGS  += -Wall -Wextra -Wpedantic -Wshadow -Wno-unused-parameter -D_POSIX_C_SO
 DBGFLAGS = -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer
 
 BUILD   := build
-CORE    := arena.c diag.c util.c lexer.c ast.c ast_print.c parser.c types.c style.c \
+CORE    := arena.c bind.c diag.c util.c lexer.c ast.c ast_print.c parser.c types.c style.c \
            sema_decl.c sema_expr.c sema_stmt.c sema_flow.c interpreter.c codegen.c repl.c lineedit.c highlight.c runtime/rt.c runtime/dates.c runtime/json.c runtime/csv.c runtime/networks.c runtime/markup.c runtime/bytes.c runtime/patterns.c runtime/hashes.c runtime/archives.c runtime/databases.c runtime/threads.c runtime/dbus.c runtime/bluetooth.c runtime/emails.c runtime/secrets.c runtime/desktop.c runtime/zones.c runtime/connections.c runtime/images.c runtime/os.c runtime/linux.c
 LDLIBS  := -lffi -lm -ldl -pthread
 

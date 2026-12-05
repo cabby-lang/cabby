@@ -22,6 +22,7 @@ reader can see which files need care.
 | `addresses.of X` | where `X` is: a variable, field or element. For an array, its first element (as in C). |
 | `addresses.of_text S` | the characters of the str `S`, then a `'\0'` (C's `char *`) |
 | `addresses.of_items L` | the first item of the list `L` (of plain data), with the rest after it |
+| `addresses.text A` | C's text at `A` (an `address char`), to its `'\0'`, copied into a str |
 | `addresses.at 0x0200` | the address `0x0200`; the variable says what's there |
 | `addresses.none` | no address (C's `NULL`) |
 | `addresses.allocate N` | room for `N` values, all 0, until freed (C's `calloc`) |
@@ -35,6 +36,8 @@ reader can see which files need care.
 | `A.is_none` | `true` for `addresses.none` |
 | `A.number` | the address as a `long`, to print or work out |
 | `(address char)A` | the same memory, read as another kind |
+| `offsetof(T, Field)` | how many bytes into the struct `T` its field is (`offsetof(T, Part.Field)` for one inside another), as C's |
+| `(address)F`, `(notifier)A` | a callback as a plain address, and back |
 
 An address can point at plain data only: numbers, `bool`, `char`, other
 addresses, and structs and arrays of those, which is also all C

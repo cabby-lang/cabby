@@ -253,17 +253,23 @@ newest Cabby and runs its tests).
 In this order: each one shows what Cabby still lacks, and the language
 grows to meet it.
 
-- [ ] Cabman, a tiling window manager for Wayland: light and quick, with
+- [ ] Cabpatch (first called Cabman), a tiling window manager for Wayland,
+  in its own repository (cabby-lang/cabpatch): light and quick, with
   very simple animations (a window sliding to its place, a fade), but
   everything a tiling window manager needs (tiling, workspaces, floating
   windows, fullscreen, several screens, keys of your own).
   - [ ] *Cabby programs and scripts as its widgets (a bar, a clock, a
     launcher) and its settings: a settings window, which most tiling
     window managers lack, changing what's on screen as it's changed.*
-  - [ ] *What it asks of Cabby: a Wayland compositor library (wlroots)
-    used through `extern` and `callback`, with its structs, its lists of
-    listeners and its event loop; and a way for scripts to talk to it
-    (a socket, as Sway's `swaymsg`).*
+  - [x] *What it asks of Cabby (1.81.0): a C library of the system's
+    (`extern library "wlroots-0.19"`); callbacks C keeps (a listener's
+    `notify`, a struct's field); structs as C lays them out, `offsetof`,
+    and a struct found from a field inside it; C's text as a `str`
+    (`addresses.text`); and `cabby bind`, a library's headers written as
+    Cabby declarations, each place checked by a C compiler.*
+  - [ ] *wlroots' own bindings and a `wayland` library in Cabby (its
+    lists and signals as handlers); a way for scripts to talk to it (a
+    socket, as Sway's `swaymsg`).*
 - [ ] A web browser, and a server, both in Cabby: the browser syncs its
   settings, bookmarks, history and passwords with the server, on your own
   computer, so every computer has the same.

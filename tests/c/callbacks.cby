@@ -1,0 +1,31 @@
+// callbacks as values: kept in a struct C reads, in variables, passed on,
+// and as plain addresses and back
+use addresses
+use local stored/signal
+
+notifier Saved
+
+void on_event address Listener, address Data {
+	address listener L = (address listener)Listener
+	println "notified, tag", L[0].Tag, "data", ((address long)Data).value
+}
+
+void hook notifier N, long Tag {
+	address listener L = addresses.allocate 1
+	L[0].Tag = Tag
+	L[0].Notify = N
+	long Seven = 7
+	fire L, addresses.of(Seven)
+	addresses.free L
+}
+
+int main {
+	Saved = on_event
+	notifier Local = on_event
+	hook Local, 1
+	hook Saved, 2
+	hook on_event, 3
+	address Raw = (address)Saved
+	notifier Back = (notifier)Raw
+	hook Back, 4
+}

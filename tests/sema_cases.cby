@@ -3434,13 +3434,15 @@ int main {
 	qsort addresses.of_items(N), N.length, sizeof(long), Nothing
 }
 
-### err_callback_only_for_c
-// expect: 'comparer' is a callback, for C: it can only be a parameter of an extern function
+### err_callback_called_by_cabby
+// expect: 'C' is a callback, a C function's address for C to call
 use addresses
 callback int comparer address A, address B
-void sort_with comparer C {
+int sort_with comparer C, address A {
+	return C(A, A)
 }
 int main {
+	return 0
 }
 
 ### err_callback_takes_what_c_passes

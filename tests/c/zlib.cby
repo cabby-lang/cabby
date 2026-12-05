@@ -1,0 +1,13 @@
+// a C library of the system's: zlib
+use addresses
+
+extern library "z"
+extern address char zlibVersion
+extern unsigned long crc32 unsigned long Crc, address char Bytes, unsigned int Length
+
+int main {
+	str Version = addresses.text zlibVersion
+	println "zlib", Version.length > 0
+	str Text = "hello"
+	println "crc32 of hello:", crc32(0, addresses.of_text(Text), 5)
+}

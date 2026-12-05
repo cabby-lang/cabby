@@ -14,6 +14,7 @@ $t/run_program_tests.sh ./cabby run
 # gives the same answers (CABBY_BYTECODE=0)
 CABBY_BYTECODE=0 BYTECODE_LABEL=" without bytecode" $t/run_program_tests.sh ./cabby run
 $t/run_multi_tests.sh ./cabby run
+$t/run_c_tests.sh ./cabby run
 $t/run_repl_tests.sh ./cabby
 $t/run_tutorial_tests.sh ./cabby run
 $t/run_tutorial_tests.sh ./cabby compile
@@ -76,5 +77,6 @@ done
 $t/run_vim_tests.sh
 $t/run_program_tests.sh ./cabby compile
 $t/run_multi_tests.sh ./cabby compile
+$t/run_c_tests.sh ./cabby compile
 $t/run_checked_tests.sh ./cabby
 echo "all tests passed"

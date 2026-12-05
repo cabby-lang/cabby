@@ -1,0 +1,10 @@
+use addresses
+
+callback void notifier address Listener, address Data
+
+void wrong int A {
+}
+
+int main {
+	notifier N = wrong
+}

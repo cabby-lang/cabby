@@ -1,0 +1,14 @@
+// a C library's way of telling: a listener, which holds the function it
+// calls
+use addresses
+
+callback void notifier address Listener, address Data
+
+struct listener {
+	address Prev
+	address Next
+	notifier Notify
+	long Tag
+}
+
+extern void fire address Listener, address Data

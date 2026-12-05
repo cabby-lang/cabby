@@ -1383,6 +1383,39 @@ static Expr *parse_primary(Parser *P)
 	Token t = P->cur;
 	Expr *e;
 
+	if (t.kind == TOK_IDENT && t.length == 8 && memcmp(t.start, "offsetof", 8) == 0 && peek(P).kind == TOK_LPAREN) {
+		/* offsetof(listener, Notify), offsetof(server, Seat.Cursor): how
+		 * many bytes into a struct its field is, as C's offsetof */
+		advance(P);
+		advance(P);
+		e = ast_expr(P->arena, EXPR_SIZEOF, loc_of(P, t));
+		DeclSpec ds;
+		if (parse_decl_spec(P, &ds, false))
+			e->as.size_of.type = ds.base;
+		expect(P, TOK_COMMA, "',' (offsetof(Struct, Field))");
+		char path[512];
+		size_t n = 0;
+		e->as.size_of.field_loc = loc_of(P, P->cur);
+		for (;;) {
+			if (!check(P, TOK_IDENT)) {
+				error_at(P, P->cur, "expected a field's name in offsetof (offsetof(Struct, Field.Inside))");
+				break;
+			}
+			if (n + (size_t)P->cur.length + 2 < sizeof path) {
+				memcpy(path + n, P->cur.start, (size_t)P->cur.length);
+				n += (size_t)P->cur.length;
+			}
+			advance(P);
+			if (!check(P, TOK_DOT))
+				break;
+			path[n++] = '.';
+			advance(P);
+		}
+		path[n] = 0;
+		e->as.size_of.field = arena_strndup(P->arena, path, n);
+		expect(P, TOK_RPAREN, "')'");
+		return e;
+	}
 	switch (t.kind) {
 	case TOK_INT:
 		advance(P);
@@ -3263,7 +3296,7 @@ static void add_own_c(Parser *P, const char *path)
 	const char *slash = strrchr(c, '/');
 	const char *base = slash ? slash + 1 : c;
 	NativeLib nl = { arena_strndup(P->arena, base, strlen(base) - 2),
-			 slash ? arena_strndup(P->arena, c, (size_t)(slash - c)) : ".", c };
+			 slash ? arena_strndup(P->arena, c, (size_t)(slash - c)) : ".", c, NULL };
 	vec_push(P->arena, P->ld->prog->natives, nl);
 }
 
@@ -3456,6 +3489,32 @@ static void parse_top_inner(Parser *P)
 	check_layout(P, t, 0, "a top-level declaration");
 
 	switch (t.kind) {
+	case TOK_KW_EXTERN:
+		if (peek(P).kind == TOK_IDENT && peek(P).length == 7 && memcmp(peek(P).start, "library", 7) == 0 &&
+		    peek2(P).kind == TOK_STRING) {
+			/* `extern library "wlroots-0.19"`: a C library of the system's,
+			 * its functions declared with `extern` (the interpreter loads
+			 * it, a compiled program is linked with it) */
+			advance(P);
+			advance(P);
+			Token s = P->cur;
+			advance(P);
+			if (s.v.str.len == 0 || memchr(s.v.str.data, ' ', s.v.str.len)) {
+				error_at(P, s, "a library is named as it's linked, without 'lib' and '.so': \"z\", \"wlroots-0.19\" "
+					 "(or its file: \"libz.so.1\")");
+			} else {
+				NativeLib nl = { "", ".", NULL, arena_strndup(P->arena, s.v.str.data, s.v.str.len) };
+				bool seen = false;
+				for (int i = 0; i < P->ld->prog->natives.len; i++)
+					if (P->ld->prog->natives.items[i].c_lib && strcmp(P->ld->prog->natives.items[i].c_lib, nl.c_lib) == 0)
+						seen = true;
+				if (!seen)
+					vec_push(P->arena, P->ld->prog->natives, nl);
+			}
+			expect_newline(P, "extern library");
+			return;
+		}
+		break;
 	case TOK_USE: {
 		advance(P);
 		char *path;
@@ -3568,7 +3627,7 @@ static void parse_top_inner(Parser *P)
 			/* a library header may come with native code: libcabby<name>.so/.a */
 			const char *slash = strrchr(path, '/');
 			NativeLib nl = { arena_strndup(P->arena, t.v.str.data, t.v.str.len - 4),
-					 slash ? arena_strndup(P->arena, path, (size_t)(slash - path)) : ".", NULL };
+					 slash ? arena_strndup(P->arena, path, (size_t)(slash - path)) : ".", NULL, NULL };
 			bool seen = false;
 			for (int i = 0; i < P->ld->prog->natives.len; i++)
 				if (strcmp(P->ld->prog->natives.items[i].name, nl.name) == 0)

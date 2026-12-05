@@ -303,6 +303,7 @@ typedef enum {
 	BUILTIN_ADDRESSES_REALLOCATE, /* addresses.reallocate A, N -> address T: the block grown or shrunk */
 	BUILTIN_ADDRESSES_OF_TEXT,    /* addresses.of_text S     -> address char: its characters, then '\0' */
 	BUILTIN_ADDRESSES_OF_ITEMS,   /* addresses.of_items L    -> address T: a list's first item */
+	BUILTIN_ADDRESSES_TEXT,       /* addresses.text A        -> str: C's text there, to its '\0' (copied) */
 	BUILTIN_ADDRESS_NUMBER, /* A.number          -> long: the address as a number */
 	BUILTIN_ADDRESS_IS_NONE,/* A.is_none         -> bool */
 	BUILTIN_ADDRESS_DIFF,   /* A - B             -> long: how many values apart */
