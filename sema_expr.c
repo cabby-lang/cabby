@@ -3521,6 +3521,9 @@ static Type *check_call(Checker *C, Expr **ep)
 		} else if (local) {
 			if (e->as.call.bare && e->as.call.args.len == 0)
 				sema_error(e->loc, "this statement does nothing ('%s' is a variable)", name);
+			else if (lt && lt->kind == TY_CALLBACK)
+				sema_error(callee->loc, "'%s' is a callback, a C function's address for C to call: Cabby "
+					   "doesn't call one itself (call the function it was given, by its name)", name);
 			else
 				sema_error(callee->loc, "'%s' is a variable, not a function", name);
 		} else if (C->self_obj && (lookup_method(C->self_obj, name) || lookup_field(C->self_obj, name))) {
