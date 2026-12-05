@@ -40,3 +40,10 @@ double shape_area(const struct shape *s);
 void shape_move(struct shape *s, point_t to);
 int shape_log(const char *fmt, ...);
 static inline int shape_twice(int x) { return 2 * x; }
+
+/* a node knows its tree; a tree is a node with children (as wlroots' scene) */
+struct scene_tree;
+struct scene_node { struct scene_tree *parent; int x, y; };
+struct scene_tree { struct scene_node node; struct wl_list children; };
+void scene_node_set_position(struct scene_node *node, int x, int y);
+struct scene_tree *scene_tree_create(struct scene_tree *parent);

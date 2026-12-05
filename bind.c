@@ -478,6 +478,7 @@ static char *plain_type(const char *t)
 
 static CT map_type(const char *t, const char *ctx, int depth);
 static void lay_out(Rec *r);
+static int pointee;   /* (mapping what a pointer points at: its name, not its layout) */
 
 static CT num(const char *cabby, uint64_t size)
 {
@@ -543,7 +544,10 @@ static CT base_type(const char *s, const char *ctx, int depth)
 			return bad(dupf("'%s' isn't known here", s));
 		if (!r->complete)
 			return bad(dupf("'%s' is only named, not laid out, in these headers", s));
-		lay_out(r);
+		/* (one whose layout this one is part of may be half laid out: a
+		 * pointer to it needs only its name) */
+		if (!pointee)
+			lay_out(r);
 		r->used = true;
 		CT c = { T_REC, r->name, r->size, r->align, 0, r, false, false, NULL };
 		return c;
@@ -686,7 +690,9 @@ static CT map_type(const char *t0, const char *ctx, int depth)
 			}
 			return c;
 		}
+		pointee++;
 		CT p = map_type(inner, ctx, depth + 1);
+		pointee--;
 		if (p.kind == T_NUM && !strcmp(p.cabby, "char")) {
 			c.cabby = "address char";
 			c.is_char_ptr = true;
