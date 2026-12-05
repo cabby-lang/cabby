@@ -661,6 +661,233 @@ static void solve_contact(TContact *c, double dt)
 	push_body(c->b, c->p, d3_scale(djt, -1));
 }
 
+/* ---- joints: a shape that tumbles held to another (or to the world) at
+ * a point (a pin), on a line it turns round (a hinge: a door, a wheel),
+ * or no further than a rope's length from it. Each is pushed, as its
+ * contacts are, ten times a step, until the two points are one (or the
+ * rope's no longer than it is) and the two axes are one; a hinge's motor
+ * turns it at a speed, no harder than its strength; its limits stop it
+ * turning past them. */
+
+enum { JOINT_PIN, JOINT_HINGE, JOINT_ROPE };
+
+typedef struct Joint {
+	int world, alive;
+	int kind;
+	int a, b;             /* the shapes' slots (b: -1, the world) */
+	uint32_t a_gen, b_gen;
+	D3 la, lb;            /* where it's held: in a's own frame (from its middle), in b's (from its place, or middle) */
+	D3 axa, axb;          /* a hinge's line, each's own way */
+	D3 refa, refb;        /* (a line across it, each's own way: how far it's turned) */
+	double length;        /* a rope's */
+	int motor;
+	double speed, strength;   /* radians a second; newton metres */
+	int limited;
+	double low, high;     /* radians */
+	/* (this step: where, the ways, and how hard it's been pushed) */
+	D3 pa, pb, ra, rb, A, B;
+	double motor_push, limit_push, rope_push;
+	int ia, ib;           /* the bodies (ib -1: held still) */
+} Joint;
+
+static Joint *joints;
+static int njoints;
+
+static int *tb_of;        /* (a slot's body this frame: -1 none) */
+static int cap_tb_of;
+
+/* a shape that doesn't tumble: its place and turn (it holds its end) */
+static void still_frame(const Shape *s, D3 *x, double R[3][3])
+{
+	double q[4];
+	q_of_angles(s->yaw, s->pitch, s->roll, q);
+	q_matrix(q, R);
+	*x = (D3){ s->x, s->y, s->z };
+}
+
+/* where each end of a joint is, and its ways, now */
+static int joint_frame(Joint *j)
+{
+	if (j->a < 0 || j->a >= nshapes || shapes[j->a].gen != j->a_gen || !shapes[j->a].alive || !shapes[j->a].tumbles)
+		return 0;
+	if (j->b >= 0 && (j->b >= nshapes || shapes[j->b].gen != j->b_gen || !shapes[j->b].alive))
+		return 0;
+	j->ia = tb_of[j->a];
+	j->ib = j->b >= 0 ? tb_of[j->b] : -1;
+	if (j->ia < 0)
+		return 0;
+	TBody *a = &tb[j->ia];
+	double Ra[3][3], Rb[3][3];
+	memcpy(Ra, a->R, sizeof Ra);
+	D3 xb = { 0, 0, 0 };
+	if (j->ib >= 0) {
+		memcpy(Rb, tb[j->ib].R, sizeof Rb);
+		xb = tb[j->ib].x;
+	} else if (j->b >= 0) {
+		still_frame(&shapes[j->b], &xb, Rb);
+	} else {
+		memset(Rb, 0, sizeof Rb);
+		Rb[0][0] = Rb[1][1] = Rb[2][2] = 1;
+	}
+	j->ra = m3_apply(Ra, j->la);
+	j->pa = d3_add(a->x, j->ra);
+	j->pb = d3_add(xb, m3_apply(Rb, j->lb));
+	j->rb = d3_sub(j->pb, xb);
+	j->A = m3_apply(Ra, j->axa);
+	j->B = m3_apply(Rb, j->axb);
+	a->r->quiet = 0;   /* (held: never asleep) */
+	if (j->ib >= 0)
+		tb[j->ib].r->quiet = 0;
+	return 1;
+}
+
+static D3 body_spin(int b) { return b >= 0 ? tb[b].r->spin : (D3){ 0, 0, 0 }; }
+static D3 body_vel(int b) { return b >= 0 ? tb[b].v : (D3){ 0, 0, 0 }; }
+
+static D3 spin_push(int b, D3 v)   /* (the inverse inertia times v; 0 for what's held still) */
+{
+	return b >= 0 ? inv_inertia_times(&tb[b], v) : (D3){ 0, 0, 0 };
+}
+
+static void push_at(int b, D3 r, D3 p)
+{
+	if (b < 0)
+		return;
+	tb[b].v = d3_add(tb[b].v, d3_scale(p, tb[b].inv_mass));
+	tb[b].r->spin = d3_add(tb[b].r->spin, inv_inertia_times(&tb[b], d3_cross(r, p)));
+}
+
+static void turn_push(int b, D3 t)   /* (a push that only turns) */
+{
+	if (b < 0)
+		return;
+	tb[b].r->spin = d3_add(tb[b].r->spin, inv_inertia_times(&tb[b], t));
+}
+
+/* the two points made one */
+static void solve_point(Joint *j, double dt)
+{
+	D3 vrel = d3_sub(d3_add(body_vel(j->ia), d3_cross(body_spin(j->ia), j->ra)),
+			 d3_add(body_vel(j->ib), d3_cross(body_spin(j->ib), j->rb)));
+	D3 err = d3_sub(j->pa, j->pb);
+	D3 want = d3_sub(d3_scale(err, -0.2 / dt), vrel);
+	double im = tb[j->ia].inv_mass + (j->ib >= 0 ? tb[j->ib].inv_mass : 0);
+	double K[3][3];
+	D3 e[3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+	for (int c = 0; c < 3; c++) {
+		D3 col = d3_add(d3_scale(e[c], im), d3_cross(spin_push(j->ia, d3_cross(j->ra, e[c])), j->ra));
+		if (j->ib >= 0)
+			col = d3_add(col, d3_cross(spin_push(j->ib, d3_cross(j->rb, e[c])), j->rb));
+		K[0][c] = col.x, K[1][c] = col.y, K[2][c] = col.z;
+	}
+	double det = K[0][0] * (K[1][1] * K[2][2] - K[1][2] * K[2][1]) - K[0][1] * (K[1][0] * K[2][2] - K[1][2] * K[2][0]) +
+		     K[0][2] * (K[1][0] * K[2][1] - K[1][1] * K[2][0]);
+	if (fabs(det) < 1e-12)
+		return;
+	double w[3] = { want.x, want.y, want.z }, P[3];
+	for (int c = 0; c < 3; c++) {
+		double M[3][3];
+		memcpy(M, K, sizeof M);
+		for (int r = 0; r < 3; r++)
+			M[r][c] = w[r];
+		P[c] = (M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) +
+			M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0])) / det;
+	}
+	D3 imp = { P[0], P[1], P[2] };
+	push_at(j->ia, j->ra, imp);
+	push_at(j->ib, j->rb, d3_scale(imp, -1));
+}
+
+/* a turn along t, of the two (one turned, the other back), so the speed
+ * they turn apart along t is want: how hard (its push, limited) */
+static double solve_turn(Joint *j, D3 t, double want, double *acc, double lo, double hi)
+{
+	double k = d3_dot(t, spin_push(j->ia, t)) + d3_dot(t, spin_push(j->ib, t));
+	if (k < 1e-12)
+		return 0;
+	double now = d3_dot(d3_sub(body_spin(j->ia), body_spin(j->ib)), t);
+	double l = (want - now) / k;
+	if (acc) {
+		double was = *acc;
+		*acc = fmax(lo, fmin(hi, was + l));
+		l = *acc - was;
+	}
+	turn_push(j->ia, d3_scale(t, l));
+	turn_push(j->ib, d3_scale(t, -l));
+	return l;
+}
+
+static double hinge_angle(const Joint *j, double Ra[3][3], double Rb[3][3])
+{
+	D3 a = m3_apply(Ra, j->refa), b = m3_apply(Rb, j->refb);
+	return atan2(d3_dot(d3_cross(b, a), j->A), d3_dot(a, b));
+}
+
+static void solve_joint(Joint *j, double dt)
+{
+	if (j->kind == JOINT_ROPE) {
+		D3 d = d3_sub(j->pa, j->pb);
+		double len = d3_len(d);
+		if (len <= j->length || len < 1e-9)
+			return;
+		D3 n = d3_scale(d, 1 / len);
+		D3 vrel = d3_sub(d3_add(body_vel(j->ia), d3_cross(body_spin(j->ia), j->ra)),
+				 d3_add(body_vel(j->ib), d3_cross(body_spin(j->ib), j->rb)));
+		double vn = d3_dot(vrel, n);
+		D3 rna = d3_cross(j->ra, n), rnb = d3_cross(j->rb, n);
+		double k = tb[j->ia].inv_mass + d3_dot(rna, spin_push(j->ia, rna));
+		if (j->ib >= 0)
+			k += tb[j->ib].inv_mass + d3_dot(rnb, spin_push(j->ib, rnb));
+		double l = -(vn + 0.2 / dt * (len - j->length)) / k;
+		double was = j->rope_push;
+		j->rope_push = fmin(was + l, 0);   /* (a rope pulls, never pushes) */
+		l = j->rope_push - was;
+		push_at(j->ia, j->ra, d3_scale(n, l));
+		push_at(j->ib, j->rb, d3_scale(n, -l));
+		return;
+	}
+	solve_point(j, dt);
+	if (j->kind != JOINT_HINGE)
+		return;
+	/* the two lines kept one: turned toward each other, across */
+	D3 A = j->A;
+	D3 t1 = fabs(A.x) < 0.9 ? d3_cross(A, (D3){ 1, 0, 0 }) : d3_cross(A, (D3){ 0, 1, 0 });
+	t1 = d3_scale(t1, 1 / d3_len(t1));
+	D3 t2 = d3_cross(A, t1);
+	D3 err = d3_cross(A, j->B);
+	solve_turn(j, t1, 0.2 / dt * d3_dot(t1, err), NULL, 0, 0);
+	solve_turn(j, t2, 0.2 / dt * d3_dot(t2, err), NULL, 0, 0);
+	if (j->motor)
+		solve_turn(j, A, j->speed, &j->motor_push, -j->strength * dt, j->strength * dt);
+	if (j->limited) {
+		double Ra[3][3], Rb[3][3];
+		memcpy(Ra, tb[j->ia].R, sizeof Ra);
+		D3 xb;
+		if (j->ib >= 0)
+			memcpy(Rb, tb[j->ib].R, sizeof Rb);
+		else if (j->b >= 0)
+			still_frame(&shapes[j->b], &xb, Rb);
+		else {
+			memset(Rb, 0, sizeof Rb);
+			Rb[0][0] = Rb[1][1] = Rb[2][2] = 1;
+		}
+		double ang = hinge_angle(j, Ra, Rb);
+		if (ang < j->low)
+			solve_turn(j, A, 0.2 / dt * (j->low - ang), &j->limit_push, 0, 1e300);
+		else if (ang > j->high)
+			solve_turn(j, A, 0.2 / dt * (j->high - ang), &j->limit_push, -1e300, 0);
+	}
+}
+
+/* two shapes held by a joint don't meet each other */
+static int held_together(int sa, int sb)
+{
+	for (int k = 0; k < njoints; k++)
+		if (joints[k].alive && ((joints[k].a == sa && joints[k].b == sb) || (joints[k].a == sb && joints[k].b == sa)))
+			return 1;
+	return 0;
+}
+
 /* one frame for every shape that tumbles in a world */
 static void tumble_step(int64_t world_id, double gravity)
 {
@@ -700,6 +927,15 @@ static void tumble_step(int64_t world_id, double gravity)
 	}
 	if (!ntb)
 		return;
+	if (nshapes > cap_tb_of)
+		tb_of = realloc(tb_of, sizeof *tb_of * (size_t)(cap_tb_of = nshapes * 2));
+	for (int i = 0; i < nshapes; i++)
+		tb_of[i] = -1;
+	for (int i = 0; i < ntb; i++)
+		tb_of[tb[i].slot] = i;
+	int any_joint = 0;
+	for (int k = 0; k < njoints; k++)
+		any_joint |= joints[k].alive && joints[k].world == world_id;
 	const int steps = 2;
 	double dt = PHYSICS_DT / steps;
 	for (int step = 0; step < steps; step++) {
@@ -730,10 +966,13 @@ static void tumble_step(int64_t world_id, double gravity)
 				if (ob.lo.x > hi.x || ob.hi.x < lo.x || ob.lo.y > hi.y || ob.hi.y < lo.y || ob.lo.z > hi.z ||
 				    ob.hi.z < lo.z)
 					continue;
+				if (any_joint && held_together(a->slot, j))
+					continue;   /* (a door doesn't meet the post it hangs on) */
 				contacts_still(i, j);
 			}
 			for (int k = i + 1; k < ntb; k++)
-				contacts_between(i, k);
+				if (!any_joint || !held_together(a->slot, tb[k].slot))
+					contacts_between(i, k);
 		}
 		for (int c = 0; c < ntc; c++) {
 			TContact *t = &tc[c];
@@ -751,9 +990,25 @@ static void tumble_step(int64_t world_id, double gravity)
 					tb[t->b].r->quiet = 0;
 			}
 		}
-		for (int it = 0; it < 10; it++)
+		int live = 0;
+		for (int k = 0; k < njoints; k++) {
+			Joint *j = &joints[k];
+			if (!j->alive || j->world != world_id)
+				continue;
+			if (!joint_frame(j)) {
+				j->alive = 0;   /* (one of its shapes gone, or no longer tumbling) */
+				continue;
+			}
+			j->motor_push = j->limit_push = j->rope_push = 0;
+			live = 1;
+		}
+		for (int it = 0; it < 10; it++) {
 			for (int c = 0; c < ntc; c++)
 				solve_contact(&tc[c], dt);
+			for (int k = 0; live && k < njoints; k++)
+				if (joints[k].alive && joints[k].world == world_id)
+					solve_joint(&joints[k], dt);
+		}
 		/* out of what it went into: the deepest point of each pair, partly,
 		 * by their masses (moved, not given speed) */
 		for (int c = 0; c < ntc; c++) {
@@ -856,3 +1111,178 @@ static void push_tumbler(Shape *s, Shape *o, D3 p, D3 n)
 	r->spin = d3_sub(r->spin, inv_inertia_times(&t, d3_scale(rn, j)));
 	r->quiet = 0;
 }
+
+/* ---- joints, made */
+
+static Joint *new_joint(int64_t a_id, int64_t b_id, int kind, D3 p)
+{
+	Shape *a = shape(a_id);
+	if (!a->tumbles)
+		fail("%s", "a joint holds a shape that tumbles (set_tumbles true): this one doesn't");
+	Shape *b = b_id ? shape(b_id) : NULL;
+	if (b == a)
+		fail("%s", "a shape can't be joined to itself");
+	joints = realloc(joints, sizeof *joints * (size_t)(njoints + 1));
+	Joint *j = &joints[njoints++];
+	memset(j, 0, sizeof *j);
+	j->world = (int)a->world;
+	j->alive = 1;
+	j->kind = kind;
+	j->a = (int)(a - shapes), j->a_gen = a->gen;
+	j->b = b ? (int)(b - shapes) : -1, j->b_gen = b ? b->gen : 0;
+	/* its ends, each in its shape's own frame */
+	Rigid *ra = rigid_of(a);
+	double R[3][3];
+	q_matrix(ra->q, R);
+	D3 xa = d3_add((D3){ a->x, a->y, a->z }, m3_apply(R, ra->off));
+	j->la = m3_back(R, d3_sub(p, xa));
+	ra->quiet = 0;
+	if (b) {
+		D3 xb;
+		double Rb[3][3];
+		if (b->tumbles) {
+			Rigid *rb = rigid_of(b);
+			q_matrix(rb->q, Rb);
+			xb = d3_add((D3){ b->x, b->y, b->z }, m3_apply(Rb, rb->off));
+			rb->quiet = 0;
+		} else {
+			still_frame(b, &xb, Rb);
+		}
+		j->lb = m3_back(Rb, d3_sub(p, xb));
+	} else {
+		j->lb = p;
+	}
+	return j;
+}
+
+/* (b's frame, turned: its way of a world way) */
+static D3 b_way(const Joint *j, D3 w)
+{
+	if (j->b < 0)
+		return w;
+	Shape *b = &shapes[j->b];
+	double R[3][3];
+	D3 x;
+	if (b->tumbles)
+		q_matrix(rigid_of(b)->q, R);
+	else
+		still_frame(b, &x, R);
+	return m3_back(R, w);
+}
+
+static D3 a_way(const Joint *j, D3 w)
+{
+	double R[3][3];
+	q_matrix(rigid_of(&shapes[j->a])->q, R);
+	return m3_back(R, w);
+}
+
+int64_t cby_world_shape_pin(int64_t a, int64_t b, double x, double y, double z)
+{
+	new_joint(a, b, JOINT_PIN, (D3){ x, y, z });
+	return njoints;
+}
+
+int64_t cby_world_shape_hinge(int64_t a, int64_t b, double x, double y, double z, double ax, double ay, double az)
+{
+	D3 axis = { ax, ay, az };
+	double len = d3_len(axis);
+	if (len < 1e-9)
+		fail("%s", "a hinge's line goes some way: not 0, 0, 0");
+	axis = d3_scale(axis, 1 / len);
+	Joint *j = new_joint(a, b, JOINT_HINGE, (D3){ x, y, z });
+	j->axa = a_way(j, axis);
+	j->axb = b_way(j, axis);
+	D3 across = fabs(axis.x) < 0.9 ? d3_cross(axis, (D3){ 1, 0, 0 }) : d3_cross(axis, (D3){ 0, 1, 0 });
+	across = d3_scale(across, 1 / d3_len(across));
+	j->refa = a_way(j, across);
+	j->refb = b_way(j, across);
+	return njoints;
+}
+
+int64_t cby_world_shape_rope(int64_t a, int64_t b, double x, double y, double z, double tx, double ty, double tz)
+{
+	Joint *j = new_joint(a, b, JOINT_ROPE, (D3){ x, y, z });
+	/* (its other end, on b) */
+	D3 t = { tx, ty, tz };
+	if (j->b >= 0) {
+		Shape *o = &shapes[j->b];
+		double R[3][3];
+		D3 xb;
+		if (o->tumbles) {
+			Rigid *rb = rigid_of(o);
+			q_matrix(rb->q, R);
+			xb = d3_add((D3){ o->x, o->y, o->z }, m3_apply(R, rb->off));
+		} else {
+			still_frame(o, &xb, R);
+		}
+		j->lb = m3_back(R, d3_sub(t, xb));
+	} else {
+		j->lb = t;
+	}
+	j->length = d3_len(d3_sub((D3){ x, y, z }, t));
+	return njoints;
+}
+
+static Joint *joint(int64_t id)
+{
+	if (id < 1 || id > njoints || !joints[id - 1].alive)
+		fail("%s", "that joint has been removed (or a shape it held has)");
+	return &joints[id - 1];
+}
+
+void cby_world_joint_set_motor(int64_t id, double speed, double strength)
+{
+	Joint *j = joint(id);
+	if (j->kind != JOINT_HINGE)
+		fail("%s", "a motor turns a hinge");
+	if (!(strength >= 0))
+		fail("%s", "a motor's strength is 0 (off) or more, in newton metres");
+	j->motor = strength > 0;
+	j->speed = speed;
+	j->strength = strength;
+}
+
+void cby_world_joint_set_limits(int64_t id, double low, double high)
+{
+	Joint *j = joint(id);
+	if (j->kind != JOINT_HINGE)
+		fail("%s", "limits are a hinge's");
+	if (!(low <= high))
+		fail("%s", "a hinge's lowest angle is no more than its highest");
+	j->limited = 1;
+	j->low = low * M_PI / 180, j->high = high * M_PI / 180;
+}
+
+void cby_world_joint_set_length(int64_t id, double len)
+{
+	Joint *j = joint(id);
+	if (j->kind != JOINT_ROPE)
+		fail("%s", "a length is a rope's");
+	if (!(len >= 0))
+		fail("%s", "a rope's length is 0 or more");
+	j->length = len;
+}
+
+double cby_world_joint_angle(int64_t id)
+{
+	Joint *j = joint(id);
+	if (j->kind != JOINT_HINGE)
+		return 0;
+	Shape *a = &shapes[j->a];
+	double Ra[3][3], Rb[3][3];
+	q_matrix(rigid_of(a)->q, Ra);
+	D3 xb;
+	if (j->b < 0) {
+		memset(Rb, 0, sizeof Rb);
+		Rb[0][0] = Rb[1][1] = Rb[2][2] = 1;
+	} else if (shapes[j->b].tumbles) {
+		q_matrix(rigid_of(&shapes[j->b])->q, Rb);
+	} else {
+		still_frame(&shapes[j->b], &xb, Rb);
+	}
+	j->A = m3_apply(Ra, j->axa);
+	return hinge_angle(j, Ra, Rb) * 180 / M_PI;
+}
+
+void cby_world_joint_remove(int64_t id) { joint(id)->alive = 0; }

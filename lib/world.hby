@@ -206,6 +206,14 @@ extern double cby_world_fluid_drop_y long fluid, long i
 extern double cby_world_fluid_drop_z long fluid, long i
 extern void cby_world_shape_set_capsule long shape, double radius
 extern double cby_world_shape_capsule long shape
+extern long cby_world_shape_pin long shape, long other, double x, double y, double z
+extern long cby_world_shape_hinge long shape, long other, double x, double y, double z, double ax, double ay, double az
+extern long cby_world_shape_rope long shape, long other, double x, double y, double z, double tx, double ty, double tz
+extern void cby_world_joint_set_motor long joint, double speed, double strength
+extern void cby_world_joint_set_limits long joint, double low, double high
+extern void cby_world_joint_set_length long joint, double length
+extern double cby_world_joint_angle long joint
+extern void cby_world_joint_remove long joint
 extern void cby_world_set_gravity long win, double g
 extern double cby_world_gravity long win
 extern double cby_world_shape_distance_to long shape, long other
@@ -592,6 +600,27 @@ object world.shape {
 		return cby_world_shape_capsule Id
 	}
 
+	// joined, at X, Y, Z (a place in the world, now), to To: held there as
+	// by a pin, free to turn any way (a lantern on a chain's link). It
+	// tumbles; To may too, or not (then it holds still, as the world
+	// does: world.shape{} for the world itself). What's joined doesn't
+	// meet what it's joined to.
+	world.joint pin const world.shape &To, double X, double Y, double Z const {
+		return world.joint{.Id = cby_world_shape_pin(Id, To.Id, X, Y, Z)}
+	}
+
+	// joined to To by a hinge: at X, Y, Z, turning only round the line
+	// that goes the way AX, AY, AZ (a door: up; a wheel: across the car)
+	world.joint hinge const world.shape &To, double X, double Y, double Z, double AX, double AY, double AZ const {
+		return world.joint{.Id = cby_world_shape_hinge(Id, To.Id, X, Y, Z, AX, AY, AZ)}
+	}
+
+	// tied by a rope, from X, Y, Z on it to TX, TY, TZ on To, as long as
+	// it is now: no further apart (it pulls, and goes slack)
+	world.joint rope const world.shape &To, double X, double Y, double Z, double TX, double TY, double TZ const {
+		return world.joint{.Id = cby_world_shape_rope(Id, To.Id, X, Y, Z, TX, TY, TZ)}
+	}
+
 	// it turns as it falls, as a real crate or ball does: tips over an
 	// edge, lands on a corner and rolls onto a face, rolls down a slope,
 	// spinning; pushed by what runs into it (it falls too)
@@ -693,6 +722,37 @@ struct world.hit {
 	double Nx                       // the way the face it met looks (up: 0, 1, 0)
 	double Ny
 	double Nz
+}
+
+// a joint (a shape's pin, hinge or rope)
+object world.joint {
+	long Id
+
+	// a hinge's motor: turning at Speed (radians a second, round its line)
+	// no harder than Strength (newton metres: 0, off)
+	void set_motor double Speed, double Strength const {
+		cby_world_joint_set_motor Id, Speed, Strength
+	}
+
+	// a hinge turns no further than these, in degrees, from where it was
+	// made (a door: 0 to 100)
+	void set_limits double Low, double High const {
+		cby_world_joint_set_limits Id, Low, High
+	}
+
+	// how far a hinge has turned from where it was made, in degrees
+	double angle const {
+		return cby_world_joint_angle Id
+	}
+
+	// a rope's length, in metres (to pull up, or let down, a bucket)
+	void set_length double Metres const {
+		cby_world_joint_set_length Id, Metres
+	}
+
+	void remove const {
+		cby_world_joint_remove Id
+	}
 }
 
 // a fluid (add_fluid): water in drops, that flows, pours and splashes
