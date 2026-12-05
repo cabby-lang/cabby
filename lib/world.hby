@@ -214,6 +214,19 @@ extern void cby_world_joint_set_limits long joint, double low, double high
 extern void cby_world_joint_set_length long joint, double length
 extern double cby_world_joint_angle long joint
 extern void cby_world_joint_remove long joint
+extern long cby_world_add_cloth long win, double w, double h, str color, double x, double y, double z
+extern long cby_world_add_cloth_flat long win, double w, double d, str color, double x, double y, double z
+extern void cby_world_cloth_pin long cloth, long other, double x, double y, double z
+extern void cby_world_cloth_pin_top long cloth, long other
+extern void cby_world_cloth_unpin long cloth
+extern void cby_world_cloth_set_wind long cloth, double x, double y, double z
+extern void cby_world_cloth_set_stiffness long cloth, double k
+extern long cby_world_cloth_count long cloth
+extern double cby_world_cloth_point_x long cloth, long i
+extern double cby_world_cloth_point_y long cloth, long i
+extern double cby_world_cloth_point_z long cloth, long i
+extern void cby_world_cloth_set_color long cloth, str color
+extern void cby_world_cloth_remove long cloth
 extern void cby_world_set_gravity long win, double g
 extern double cby_world_gravity long win
 extern double cby_world_shape_distance_to long shape, long other
@@ -724,6 +737,73 @@ struct world.hit {
 	double Nz
 }
 
+// a cloth (add_cloth): a flag, a curtain, a cape, a tablecloth
+object world.cloth {
+	long Id
+
+	// the point nearest X, Y, Z held where it is (by the world)
+	void pin double X, double Y, double Z const {
+		cby_world_cloth_pin Id, 0, X, Y, Z
+	}
+
+	// the point nearest X, Y, Z carried by Shape, where it is in it now (a
+	// cape on a hero, a flag on a pole)
+	void pin_to const world.shape &Shape, double X, double Y, double Z const {
+		cby_world_cloth_pin Id, Shape.Id, X, Y, Z
+	}
+
+	// its top edge (a flat one's back edge) held where it is: a curtain
+	void pin_top const {
+		cby_world_cloth_pin_top Id, 0
+	}
+
+	// its top edge carried by Shape
+	void pin_top_to const world.shape &Shape const {
+		cby_world_cloth_pin_top Id, Shape.Id
+	}
+
+	// nothing held: it falls
+	void unpin const {
+		cby_world_cloth_unpin Id
+	}
+
+	// the wind on it, in metres a second (0, 0, 0 to begin with)
+	void set_wind double X, double Y, double Z const {
+		cby_world_cloth_set_wind Id, X, Y, Z
+	}
+
+	// how little it stretches: more than 0, up to 1 (0.9 to begin with)
+	void set_stiffness double Stiffness const {
+		cby_world_cloth_set_stiffness Id, Stiffness
+	}
+
+	// its points (a grid, 10 cm apart, row by row from the top), and where
+	// each is
+	int count const {
+		return (int)cby_world_cloth_count(Id)
+	}
+
+	double point_x int I const {
+		return cby_world_cloth_point_x Id, I
+	}
+
+	double point_y int I const {
+		return cby_world_cloth_point_y Id, I
+	}
+
+	double point_z int I const {
+		return cby_world_cloth_point_z Id, I
+	}
+
+	void set_color const str &Color const {
+		cby_world_cloth_set_color Id, Color
+	}
+
+	void remove const {
+		cby_world_cloth_remove Id
+	}
+}
+
 // a joint (a shape's pin, hinge or rope)
 object world.joint {
 	long Id
@@ -1072,6 +1152,19 @@ object world.window {
 	world.fluid add_fluid double Width, double Height, double Depth, const str &Color, double X, double Y, double Z {
 		open
 		return world.fluid{.Id = cby_world_add_fluid(Win, Width, Height, Depth, Color, X, Y, Z)}
+	}
+
+	// a cloth, Width by Height, upright (facing z), its middle at X, Y, Z:
+	// it falls, folds and drapes over what's under it, unless it's pinned
+	world.cloth add_cloth double Width, double Height, const str &Color, double X, double Y, double Z {
+		open
+		return world.cloth{.Id = cby_world_add_cloth(Win, Width, Height, Color, X, Y, Z)}
+	}
+
+	// a cloth lying flat, Width by Depth (a tablecloth, dropped on a table)
+	world.cloth add_cloth_flat double Width, double Depth, const str &Color, double X, double Y, double Z {
+		open
+		return world.cloth{.Id = cby_world_add_cloth_flat(Win, Width, Depth, Color, X, Y, Z)}
 	}
 
 	world.shape add_ball double Radius, const str &Color, double X, double Y, double Z {

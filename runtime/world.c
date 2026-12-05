@@ -2239,6 +2239,7 @@ static void moved(int64_t world_id, int64_t id)
 
 #include "world_tumble.h"
 #include "world_fluid.h"
+#include "world_cloth.h"
 
 /* a falling shape (s, id) gone into something that doesn't move (slot j),
  * depth along n: pushed out. On ground that slopes (n leaning up), it
@@ -2554,6 +2555,7 @@ static void physics_step(int64_t world_id)
 		}
 	}
 	fluids_step(world_id, w->gravity);
+	cloths_step(world_id, w->gravity);
 }
 
 int cby_world_shape_falls(int64_t id) { return shape(id)->falls; }
