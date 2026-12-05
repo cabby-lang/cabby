@@ -27,6 +27,7 @@ static double water_top(const Shape *wa, double x, double z, double t)
 	double a = wa->waves;
 	if (a <= 0)
 		return top;
+	x -= wa->flow_x * t, z -= wa->flow_z * t;   /* (carried along by its current) */
 	return top + a * (0.55 * sin(0.9 * x + 1.4 * t) + 0.3 * sin(1.3 * z - 1.1 * t + 0.7) +
 			  0.15 * sin(0.6 * (x + z) + 2.1 * t));
 }
@@ -167,7 +168,11 @@ static void water_step(int64_t world_id, double gravity, double t)
 				double v = (hi.x - lo.x) * (hi.y - lo.y) * (hi.z - lo.z);
 				s->vy += WATER_DENSITY * v * f * gravity / mass * dt;
 				double slow = exp(-1.5 * f * dt);
-				s->vx *= slow, s->vy *= exp(-2.5 * f * dt), s->vz *= slow;
+				s->vx = wa->flow_x + (s->vx - wa->flow_x) * slow, s->vy *= exp(-2.5 * f * dt),
+				s->vz = wa->flow_z + (s->vz - wa->flow_z) * slow;
+				/* (and carried by its current, as deep as it's in it: a hero
+				 * its script moves each frame, wading, as well) */
+				s->x += wa->flow_x * f * 0.5 * dt, s->z += wa->flow_z * f * 0.5 * dt;
 				continue;
 			}
 			/* a shape that tumbles: held up at 27 points through it, each
@@ -202,6 +207,7 @@ static void water_step(int64_t world_id, double gravity, double t)
 						wet++;
 						D3 up = { 0, WATER_DENSITY * vol / 27 * gravity * dt, 0 };
 						D3 vp = d3_add(t1.v, d3_cross(r->spin, d3_sub(p, mid)));
+						vp.x -= wa->flow_x, vp.z -= wa->flow_z;   /* (dragged as its current goes) */
 						D3 drag = d3_scale(vp, -mass / 27 * (1 - exp(-2.0 * dt)));
 						D3 j = d3_add(up, drag);
 						t1.v = d3_add(t1.v, d3_scale(j, t1.inv_mass));
@@ -243,6 +249,18 @@ void cby_world_shape_set_waves(int64_t id, double a)
 
 double cby_world_shape_in_water(int64_t id) { return shape(id)->wet; }
 
+/* water's current: what's in it carried along (a river, a stream to a
+ * waterfall), its waves with it */
+void cby_world_shape_set_current(int64_t id, double vx, double vz)
+{
+	Shape *s = shape(id);
+	if (!s->water)
+		fail("%s", "a current is water's (add_pool)");
+	s->flow_x = vx, s->flow_z = vz;
+}
+double cby_world_shape_current_x(int64_t id) { return shape(id)->flow_x; }
+double cby_world_shape_current_z(int64_t id) { return shape(id)->flow_z; }
+
 /* ---- fluids: drops */
 
 typedef struct Fluid {
@@ -252,24 +270,26 @@ typedef struct Fluid {
 	double *lambda;
 	Color color;
 	double viscosity;     /* 0 to 1: water 0.05, honey 0.6 */
+	double size;          /* metres between its drops, at rest */
 	int64_t drawn;        /* its shape (a mesh) */
 } Fluid;
 
 static Fluid *fluids;
 static int nfluids;
 
-#define DROP 0.1           /* metres between drops, at rest */
-#define DROP_R 0.05        /* a drop's radius, meeting what's solid */
-#define DROP_H 0.18        /* how near drops push each other */
+#define DROP_SIZE 0.05    /* metres between drops, at rest, to begin with */
 #define DROP_MAX 20000     /* drops in a fluid */
 
-static double drop_rest;   /* how dense drops are at rest, as counted (once) */
+/* the fluid being worked on's: metres between its drops at rest, a drop's
+ * radius (meeting what's solid), how near drops push each other */
+static double drop_d = DROP_SIZE, drop_r = DROP_SIZE / 2, drop_h = DROP_SIZE * 1.8;
+static double drop_rest;   /* how dense drops are at rest, as counted (for drop_d) */
 
 static double k_poly6, k_spiky;   /* (the kernels' constants, worked out once) */
 
 static double poly6(double r2)
 {
-	double h2 = DROP_H * DROP_H;
+	double h2 = drop_h * drop_h;
 	if (r2 >= h2)
 		return 0;
 	double d = h2 - r2;
@@ -279,16 +299,23 @@ static double poly6(double r2)
 /* the gradient of the spiky kernel, along d (of length r) */
 static D3 spiky_grad(D3 d, double r)
 {
-	if (r <= 1e-9 || r >= DROP_H)
+	if (r <= 1e-9 || r >= drop_h)
 		return (D3){ 0, 0, 0 };
-	double f = k_spiky * (DROP_H - r) * (DROP_H - r) / r;
+	double f = k_spiky * (drop_h - r) * (drop_h - r) / r;
 	return d3_scale(d, f);
+}
+
+/* (the sizes that go with f's drops, for what follows) */
+static void drop_sizes(const Fluid *f)
+{
+	drop_d = f->size, drop_r = f->size / 2, drop_h = f->size * 1.8;
 }
 
 static Fluid *fluid(int64_t id)
 {
 	if (id < 1 || id > nfluids || !fluids[id - 1].alive)
 		fail("%s", "that fluid has been removed");
+	drop_sizes(&fluids[id - 1]);
 	return &fluids[id - 1];
 }
 
@@ -320,7 +347,7 @@ static void add_drop(Fluid *f, D3 x, D3 v)
 	f->n++;
 }
 
-/* (drops near each other: a grid of cells DROP_H across, hashed; each
+/* (drops near each other: a grid of cells drop_h across, hashed; each
  * cell's drops together in order, sorted by cell) */
 static int *cell_start, *cell_count, *sorted;
 static int cap_sorted;
@@ -333,7 +360,7 @@ static unsigned cell_hash(int x, int y, int z)
 
 static void cell_of(D3 p, int *cx, int *cy, int *cz)
 {
-	*cx = (int)floor(p.x / DROP_H), *cy = (int)floor(p.y / DROP_H), *cz = (int)floor(p.z / DROP_H);
+	*cx = (int)floor(p.x / drop_h), *cy = (int)floor(p.y / drop_h), *cz = (int)floor(p.z / drop_h);
 }
 
 static void drops_sort(Fluid *f)
@@ -383,15 +410,17 @@ static void drops_sort(Fluid *f)
 /* how dense drops are at rest: counted round one drop of a block of them */
 static void count_rest(void)
 {
-	if (drop_rest > 0)
+	static double counted_for;
+	if (drop_rest > 0 && counted_for == drop_d)
 		return;
-	k_poly6 = 315.0 / (64.0 * M_PI * pow(DROP_H, 9));
-	k_spiky = -45.0 / (M_PI * pow(DROP_H, 6));
+	counted_for = drop_d;
+	k_poly6 = 315.0 / (64.0 * M_PI * pow(drop_h, 9));
+	k_spiky = -45.0 / (M_PI * pow(drop_h, 6));
 	double sum = 0;
 	for (int a = -3; a <= 3; a++)
 		for (int b = -3; b <= 3; b++)
 			for (int c = -3; c <= 3; c++)
-				sum += poly6((a * a + b * b + c * c) * DROP * DROP);
+				sum += poly6((a * a + b * b + c * c) * drop_d * drop_d);
 	drop_rest = sum;
 }
 
@@ -504,7 +533,7 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v, double rad, int 
 			if (o->falls && push) {
 				/* (it pushes what falls: a drop's a kilogram) */
 				double m = shape_mass(o);
-				double drop_mass = WATER_DENSITY * DROP * DROP * DROP;
+				double drop_mass = WATER_DENSITY * drop_d * drop_d * drop_d;
 				D3 j = d3_scale(n, vn * drop_mass);
 				o->vx += j.x / m, o->vy += j.y / m, o->vz += j.z / m;
 				if (o->tumbles)
@@ -548,6 +577,7 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 {
 	if (!f->n)
 		return;
+	drop_sizes(f);
 	count_rest();
 	/* what's solid near it */
 	D3 lo = { 1e300, 1e300, 1e300 }, hi = { -1e300, -1e300, -1e300 };
@@ -573,7 +603,7 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 		FOR_NEAR(f, i, j, {
 			if (j != i) {
 				D3 d = d3_sub(f->p[i], f->p[j]);
-				if (d3_dot(d, d) < DROP_H * DROP_H * 1.21) {
+				if (d3_dot(d, d) < drop_h * drop_h * 1.21) {
 					if (nn == cap_nbr)
 						nbr = realloc(nbr, sizeof *nbr * (size_t)(cap_nbr = cap_nbr * 2));
 					nbr[nn++] = j;
@@ -583,7 +613,7 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 	}
 	nbr_at[f->n] = nn;
 	double eps = 600.0 / (drop_rest * drop_rest) * 1e-4;
-	double corr_w = poly6(0.04 * DROP_H * DROP_H);
+	double corr_w = poly6(0.04 * drop_h * drop_h);
 	for (int it = 0; it < 3; it++) {
 		for (int i = 0; i < f->n; i++) {
 			double rho = poly6(0), sum2 = 0;
@@ -592,7 +622,7 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 				int j = nbr[q];
 				D3 d = d3_sub(f->p[i], f->p[j]);
 				double r2 = d3_dot(d, d);
-				if (r2 < DROP_H * DROP_H) {
+				if (r2 < drop_h * drop_h) {
 					rho += poly6(r2);
 					D3 g = d3_scale(spiky_grad(d, sqrt(r2)), 1 / drop_rest);
 					sum2 += d3_dot(g, g);
@@ -611,7 +641,7 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 				int j = nbr[q];
 				D3 d = d3_sub(f->p[i], f->p[j]);
 				double r2 = d3_dot(d, d);
-				if (r2 < DROP_H * DROP_H) {
+				if (r2 < drop_h * drop_h) {
 					double w = poly6(r2) / corr_w;
 					double s_corr = -0.001 * w * w * w * w;
 					dp = d3_add(dp, d3_scale(spiky_grad(d, sqrt(r2)), f->lambda[i] + f->lambda[j] + s_corr));
@@ -622,14 +652,23 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 			if (it == 2) {
 				/* (out of what's solid: at the end of the step's pushing) */
 				D3 vel = d3_scale(d3_sub(f->p[i], f->x[i]), 1 / dt);
-				drop_meets(world_id, f->x[i], &f->p[i], &vel, DROP_R, 1);
+				drop_meets(world_id, f->x[i], &f->p[i], &vel, drop_r, 1);
 			}
 		}
 	}
 	/* their velocities, from how far they went; and thickened (each moving
 	 * as those near it do, as much as the fluid's viscous) */
-	for (int i = 0; i < f->n; i++)
-		f->v[i] = d3_scale(d3_sub(f->p[i], f->x[i]), 1 / dt);
+	for (int i = 0; i < f->n; i++) {
+		/* (put out of something that came into it, a hero jumping in,
+		 * deep among them, a drop isn't given all the speed of going
+		 * there at once, or they're shot out every way: a little faster
+		 * each step, at most) */
+		D3 v = d3_scale(d3_sub(f->p[i], f->x[i]), 1 / dt);
+		double was = d3_len(f->v[i]), now = d3_len(v), most = was + 300 * dt;
+		if (now > most)
+			v = d3_scale(v, most / now);
+		f->v[i] = v;
+	}
 	double c = f->viscosity;
 	if (c > 0) {
 		D3 *was = malloc(sizeof *was * (size_t)f->n);
@@ -649,13 +688,30 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 		}
 		free(was);
 	}
-	/* moved there; and gone, fallen out of the world */
+	/* moved there; and gone, fallen out of the world, or into water (a
+	 * waterfall into a pool: it joins it) */
+	static int *pools, cap_pools;
+	int npools = 0;
+	for (int k = 0; k < nshapes; k++)
+		if (shapes[k].world == world_id && shapes[k].alive && shapes[k].water) {
+			if (npools == cap_pools)
+				pools = realloc(pools, sizeof *pools * (size_t)(cap_pools = cap_pools * 2 + 4));
+			pools[npools++] = k;
+		}
 	int kept = 0;
 	for (int i = 0; i < f->n; i++) {
 		double speed = d3_len(f->v[i]);
 		if (speed > 30)
 			f->v[i] = d3_scale(f->v[i], 30 / speed);   /* (never faster than this: steady) */
 		if (f->p[i].y < -100)
+			continue;
+		int joined = 0;
+		for (int k = 0; k < npools && !joined; k++) {
+			Shape *wa = &shapes[pools[k]];
+			joined = in_water_box(wa, f->p[i].x, f->p[i].z) && f->p[i].y < wa->y + wa->h * wa->scale / 2 - drop_r &&
+				 f->p[i].y > wa->y - wa->h * wa->scale / 2;
+		}
+		if (joined)
 			continue;
 		f->x[kept] = f->p[i];
 		f->v[kept] = f->v[i];
@@ -668,6 +724,7 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 /* drawn: a small ball for each drop, bigger than it, so they run together */
 static void fluid_draw(Fluid *f)
 {
+	drop_sizes(f);
 	Shape *s = &shapes[slot_of(f->drawn)];
 	if (!s->alive || !s->own)
 		return;
@@ -680,7 +737,7 @@ static void fluid_draw(Fluid *f)
 					{ 1, 5, 9 }, { 5, 11, 4 }, { 11, 10, 2 }, { 10, 7, 6 }, { 7, 1, 8 },
 					{ 3, 9, 4 }, { 3, 4, 2 }, { 3, 2, 6 }, { 3, 6, 8 }, { 3, 8, 9 },
 					{ 4, 9, 5 }, { 2, 4, 11 }, { 6, 2, 10 }, { 8, 6, 7 }, { 9, 8, 1 } };
-	float big = (float)(DROP * 0.95) / 1.902f;   /* (the icosahedron's corners are 1.902 from its middle) */
+	float big = (float)(drop_d * 0.95) / 1.902f;   /* (the icosahedron's corners are 1.902 from its middle) */
 	for (int i = 0; i < f->n; i++) {
 		uint32_t base = (uint32_t)m->nv;
 		D3 c = f->x[i];
@@ -724,14 +781,16 @@ int64_t cby_world_add_fluid(int64_t id, double w, double h, double d, const char
 	Shape *s = shape(f->drawn);
 	s->own = mesh_new();
 	s->solid = 0;
-	/* a block of drops, DROP apart */
-	int nx = (int)floor(w / DROP), ny = (int)floor(h / DROP), nz = (int)floor(d / DROP);
+	f->size = DROP_SIZE;
+	drop_sizes(f);
+	/* a block of drops, drop_d apart */
+	int nx = (int)floor(w / drop_d), ny = (int)floor(h / drop_d), nz = (int)floor(d / drop_d);
 	if ((double)nx * ny * nz > DROP_MAX)
-		fail("%s", "that much fluid is more than 20000 drops (a drop is 10 cm across): a smaller block");
+		fail("%s", "that much fluid is more than 20000 drops (a drop is 5 cm across): a smaller block");
 	for (int a = 0; a < nx; a++)
 		for (int b = 0; b < ny; b++)
 			for (int k = 0; k < nz; k++)
-				add_drop(f, (D3){ x - w / 2 + (a + 0.5) * DROP, y - h / 2 + (b + 0.5) * DROP, z - d / 2 + (k + 0.5) * DROP },
+				add_drop(f, (D3){ x - w / 2 + (a + 0.5) * drop_d, y - h / 2 + (b + 0.5) * drop_d, z - d / 2 + (k + 0.5) * drop_d },
 					 (D3){ 0, 0, 0 });
 	fluid_draw(f);
 	return nfluids;
@@ -749,13 +808,25 @@ int64_t cby_world_fluid_pour(int64_t id, double x, double y, double z, double vx
 	int64_t came = 0;
 	for (int64_t i = 0; i < n; i++) {
 		double a = (double)(i % 7 - 1) * M_PI / 3 + (double)(i / 7) * 0.5;
-		D3 at = { x, y + (double)(i / 7) * DROP, z };
+		D3 at = { x, y + (double)(i / 7) * drop_d, z };
 		if (i % 7)
-			at.x += DROP * cos(a), at.z += DROP * sin(a);
+			at.x += drop_d * cos(a), at.z += drop_d * sin(a);
 		int clear = 1;
 		for (int k = 0; k < f->n && clear; k++) {
 			D3 d = d3_sub(f->x[k], at);
-			clear = d3_dot(d, d) >= DROP * DROP * 0.8;
+			clear = d3_dot(d, d) >= drop_d * drop_d * 0.8;
+		}
+		/* (nor inside something solid: a crate floating by a tap, its
+		 * drops would be shot out of it) */
+		for (int k = 0; k < nshapes && clear; k++) {
+			Shape *o = &shapes[k];
+			if (o->world != f->world || !o->alive || !o->solid || (o->model < 0 && o->mesh == MESH_PLANE))
+				continue;
+			V3 lo, hi;
+			shape_box(o, &lo, &hi);
+			Body b = { 0, { 0, 0, 0 }, 0, { lo.x, lo.y, lo.z }, { hi.x, hi.y, hi.z } };
+			clear = !(at.x > b.lo.x - drop_r && at.x < b.hi.x + drop_r && at.y > b.lo.y - drop_r &&
+				  at.y < b.hi.y + drop_r && at.z > b.lo.z - drop_r && at.z < b.hi.z + drop_r);
 		}
 		if (!clear)
 			continue;
@@ -784,6 +855,16 @@ void cby_world_fluid_set_viscosity(int64_t id, double v)
 		fail("%s", "a viscosity is from 0 (runs freely) to 1 (thick as honey, and more)");
 	fluid(id)->viscosity = v;
 }
+
+/* metres between its drops (5 cm to begin with): smaller, finer but more
+ * of them for as much fluid, and slower */
+void cby_world_fluid_set_drop_size(int64_t id, double m)
+{
+	if (!(m >= 0.02 && m <= 0.5))
+		fail("%s", "a drop's size is from 0.02 to 0.5 metres");
+	fluid(id)->size = m;
+}
+double cby_world_fluid_drop_size(int64_t id) { return fluid(id)->size; }
 
 void cby_world_fluid_set_color(int64_t id, const char *c)
 {

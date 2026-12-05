@@ -1,6 +1,8 @@
 // world: ramps, slopes, steps and rays; shapes that tumble; water, and a
-// fluid; a capsule hero, rolling cylinders, joints, cloth and shattering. Each window closes itself; what's printed is coarse (to a tenth,
-// or true and false), the same on every computer.
+// fluid; a capsule hero, rolling cylinders, joints, cloth and shattering;
+// a hero's quirks, and water's current. Each window closes itself; what's
+// printed is coarse (to a tenth, or true and false), the same on every
+// computer.
 use world
 
 // ---- a wedge is a ramp; a steeper one, or ice, slides; steps; rays
@@ -321,6 +323,76 @@ object shattered : world.window {
 	}
 }
 
+// ---- a hero isn't thrown up running into crates, nor steps back onto
+// a box in the air; jumping into a fluid, it doesn't fling the drops out;
+// water's current carries a crate along, and drops falling in join it
+object quirks : world.window {
+	world.shape Hero
+	world.shape Runner
+	world.shape Diver
+	world.shape Floater
+	world.fluid Water
+	world.fluid Rain
+	double Highest
+
+	void build {
+		add_plane 60, 60, "green", 0, 0, 0
+		// a box the hero walks off, then back toward, falling
+		add_box 1, 1, 1, "tan", 0, 0.5, 0
+		Hero = add_box 0.5, 1.6, 0.5, "blue", 0, 1.81, 0
+		Hero.set_falls true
+		Hero.set_capsule 0.3
+		Hero.set_climb 0.35
+		// a stack of crates run into, and back from
+		for L in 4 {
+			for I in 4 - L {
+				world.shape C = add_box 0.9, 0.9, 0.9, "peru", 10 + I - (3 - L) * 0.5, 0.45 + L * 0.9, -6
+				C.set_tumbles true
+			}
+		}
+		Runner = add_box 0.5, 1.6, 0.5, "red", 10.05, 0.8, 0
+		Runner.set_falls true
+		Runner.set_capsule 0.3
+		Runner.set_climb 0.35
+		Runner.set_density 950
+		// a glass of fluid jumped into
+		add_box 1, 0.05, 1, "white", -6, 0.025, 0
+		add_box 0.05, 1.2, 1, "#ddeeffa0", -6.525, 0.6, 0
+		add_box 0.05, 1.2, 1, "#ddeeffa0", -5.475, 0.6, 0
+		add_box 1.1, 1.2, 0.05, "#ddeeffa0", -6, 0.6, -0.525
+		add_box 1.1, 1.2, 0.05, "#ddeeffa0", -6, 0.6, 0.525
+		Water = add_fluid 0.9, 0.3, 0.9, "", -6, 0.25, 0
+		Diver = add_box 0.5, 1.6, 0.5, "white", -6, 3.5, 0
+		Diver.set_falls true
+		Diver.set_capsule 0.3
+		Diver.set_density 950
+		// water with a current; rain into it
+		world.shape River = add_pool 8, 1, 3, "", 0, 0.5, 10
+		River.set_current 1, 0
+		Floater = add_box 0.5, 0.5, 0.5, "burlywood", -3, 1.2, 10
+		Floater.set_tumbles true
+		Rain = add_fluid 0.05, 0.05, 0.05, "", 0, 3, 10
+		on_frame step
+	}
+
+	void step {
+		Hero.set_velocity 0, Hero.velocity_y, frame < 20 ? 3 : -3
+		Runner.set_velocity 0, Runner.velocity_y, frame < 150 ? -4 : 4
+		if Runner.y > Highest {
+			Highest = Runner.y
+		}
+		if frame == 10 {
+			Rain.pour 0, 3, 10, 0, 0, 0, 7
+		}
+		if frame == 240 {
+			println "back on the box in the air: false", Hero.y > 1.5, "thrown up off the crates:", Highest > 1.5
+			println "drops 5 cm apart:", Water.drop_size, "flung out of the glass:", Water.count - Water.count_in(-6.5, 0, -0.5, -5.5, 1.5, 0.5)
+			println "the current carried the crate:", Floater.x > -1, "the rain joined the river:", Rain.count == 0
+			close
+		}
+	}
+}
+
 int main {
 	ramps R
 	R.run
@@ -338,10 +410,12 @@ int main {
 	D.run
 	shattered S
 	S.run
+	quirks Q
+	Q.run
 }
 
-// (for run_world_tests.sh: a script for the eight windows, each closing itself)
-// script: frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000
+// (for run_world_tests.sh: a script for the nine windows, each closing itself)
+// script: frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000; frames 1000
 
 // ---------------------------------------------------------------- output
 //> up the ramp: 1.3 true the ice slid off: true and the ball: true
@@ -363,3 +437,6 @@ int main {
 //> the cape behind the hero: true true
 //> the pane broke: true into 16 pieces; the ball went on through: true
 //> the vase broke: true
+//> back on the box in the air: false false thrown up off the crates: false
+//> drops 5 cm apart: 0.05 flung out of the glass: 0
+//> the current carried the crate: true the rain joined the river: true

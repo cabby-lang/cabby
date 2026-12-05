@@ -193,6 +193,9 @@ extern double cby_world_shape_spin_z long shape
 extern void cby_world_shape_set_spin long shape, double x, double y, double z
 extern long cby_world_add_water long win, double w, double h, double d, str color, double x, double y, double z
 extern void cby_world_shape_set_waves long shape, double height
+extern void cby_world_shape_set_current long shape, double vx, double vz
+extern double cby_world_shape_current_x long shape
+extern double cby_world_shape_current_z long shape
 extern double cby_world_shape_in_water long shape
 extern long cby_world_add_fluid long win, double w, double h, double d, str color, double x, double y, double z
 extern long cby_world_fluid_pour long fluid, double x, double y, double z, double vx, double vy, double vz, long n
@@ -200,6 +203,8 @@ extern long cby_world_fluid_count long fluid
 extern long cby_world_fluid_count_in long fluid, double x0, double y0, double z0, double x1, double y1, double z1
 extern void cby_world_fluid_set_viscosity long fluid, double v
 extern void cby_world_fluid_set_color long fluid, str color
+extern void cby_world_fluid_set_drop_size long fluid, double m
+extern double cby_world_fluid_drop_size long fluid
 extern void cby_world_fluid_remove long fluid
 extern double cby_world_fluid_drop_x long fluid, long i
 extern double cby_world_fluid_drop_y long fluid, long i
@@ -689,6 +694,20 @@ object world.shape {
 		cby_world_shape_set_waves Id, Height
 	}
 
+	// water's: its current, metres a second along x and z (0, 0 to begin
+	// with): what floats in it carried along, and its waves with it
+	void set_current double Vx, double Vz const {
+		cby_world_shape_set_current Id, Vx, Vz
+	}
+
+	double current_x const {
+		return cby_world_shape_current_x Id
+	}
+
+	double current_z const {
+		return cby_world_shape_current_z Id
+	}
+
 	// in water: some of it under (how much: under_water, 0 to 1), as a hero
 	// that swims, or a boat
 	bool in_water const {
@@ -900,6 +919,17 @@ object world.fluid {
 
 	void set_color const str &Color const {
 		cby_world_fluid_set_color Id, Color
+	}
+
+	// metres between its drops (0.05 to begin with, 0.02 to 0.5): smaller,
+	// finer, but more of them for as much, and slower; drops poured or
+	// made after this are this far apart
+	void set_drop_size double Metres const {
+		cby_world_fluid_set_drop_size Id, Metres
+	}
+
+	double drop_size const {
+		return cby_world_fluid_drop_size Id
 	}
 
 	void remove const {

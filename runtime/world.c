@@ -457,6 +457,7 @@ typedef struct Shape {
 	double density;       /* kilograms a cubic metre (500 to begin with: it floats) */
 	int water;            /* water (add_pool): not solid; what falls in it floats or sinks */
 	double waves;         /* (water's: how high its waves are, metres) */
+	double flow_x, flow_z; /* (water's: its current, metres a second) */
 	double wet;           /* how much of it is under water, 0 to 1 (this frame) */
 	double capsule;       /* falling, a capsule this wide (radius), as tall as its box: a hero (0: its box) */
 	double breaks;        /* it shatters when hit this hard (metres a second; 0: never) */
@@ -2253,6 +2254,26 @@ static void moved(int64_t world_id, int64_t id)
  * the bottom of the part of it that met it. */
 static void meet_still(int64_t world_id, int64_t id, Shape *s, int j, D3 n, double depth, double top, double bottom)
 {
+	int hero = s->capsule > 0 || s->climb > 0;
+	if (hero && n.y > 0 && n.y < 0.7 && !s->was_on_ground) {
+		/* (a hero in the air, against an edge or a steep face: pushed
+		 * back, not up onto it) */
+		double h = sqrt(n.x * n.x + n.z * n.z);
+		n = (D3){ n.x / h, 0, n.z / h };
+	}
+	if (hero && n.y > 0.7 && top - bottom > fmax(s->climb, s->capsule) + 0.05) {
+		/* (something higher than it steps, come into it from the side, a
+		 * crate rolling into it: pushed aside, not lifted on top) */
+		Body a = still[id - 1], b = still[j];
+		double ox = fmin(a.hi.x - b.lo.x, b.hi.x - a.lo.x), oz = fmin(a.hi.z - b.lo.z, b.hi.z - a.lo.z);
+		double dx = (a.lo.x + a.hi.x) - (b.lo.x + b.hi.x), dz = (a.lo.z + a.hi.z) - (b.lo.z + b.hi.z);
+		if (ox > 0 && oz > 0) {
+			if (ox < oz)
+				n = (D3){ dx < 0 ? -1 : 1, 0, 0 }, depth = fmin(ox, depth + 0.05);
+			else
+				n = (D3){ 0, 0, dz < 0 ? -1 : 1 }, depth = fmin(oz, depth + 0.05);
+		}
+	}
 	if (s->climb > 0 && s->was_on_ground && fabs(n.y) < 0.3) {
 		double rise = top - bottom;
 		if (rise > 0 && rise <= s->climb + 1e-9) {
@@ -2279,8 +2300,13 @@ static void meet_still(int64_t world_id, int64_t id, Shape *s, int j, D3 n, doub
 	double vn = s->vx * n.x + s->vy * n.y + s->vz * n.z;
 	if (vn < 0) {
 		double e = vn < -1.0 ? s->bounce : 0;
-		double j_ = -(1 + e) * vn;
+		double j_ = -(1 + e) * vn, vy = s->vy;
 		s->vx += j_ * n.x, s->vy += j_ * n.y, s->vz += j_ * n.z;
+		/* (a hero in the air runs into a wall, or a crate's tilted face,
+		 * each frame its script asks: it isn't sent up by it, a little
+		 * more each time, nor bounced up off it) */
+		if (hero && !s->was_on_ground && n.y < 0.7 && s->vy > fmax(vy, 0))
+			s->vy = fmax(vy, 0);
 	}
 	if (n.y > 0.7) {
 		s->on_ground = 1;

@@ -182,6 +182,7 @@ changing for.
 | 1.74.0 | 4 December | Borrowing tells `Parts[I]` from `Parts[J]`: elements at positions that are variables are parts of their own, checked as it runs to differ (a panic if they're the same), the lent one's variable kept from changing |
 | 1.75.0 | 5 December | Physics for an open world: shapes solid where their triangles are (a wedge a ramp, a hill from Blender a hill), slopes and steps (`set_climb`), rays (`ray_hit`), shapes that tumble (`set_tumbles`: crates tip and land on a face, balls roll, stacks stand), water (`add_pool`: what's lighter floats) and fluids in drops (`add_fluid`, `pour`) |
 | 1.76.0 | 5 December | More physics: a hero shaped like a capsule (`set_capsule`), cylinders that roll, joints (`pin`, `hinge` with motors and limits, `rope`) for doors, lanterns and wheels, cloth (`add_cloth`: flags, curtains, capes) and shapes that shatter (`set_breaks`, `shatter`) |
+| 1.77.0 | 5 December | What playing the physics found: a hero not thrown up by crates or stepping back onto a box in the air, finer drops (`set_drop_size`) not flung out by a hero jumping in, water's current (`set_current`), drops joining water, and a waterfall in the playground |
 
 ---
 
@@ -2878,6 +2879,34 @@ creator chooses a capsule instead.
   What hit it goes on through. `shatter` breaks it now.
 * `examples/physics.cby` has a capsule hero in a cape, a door, a flag in
   the wind, a window to throw a crate through and a barrel on a hill.
+
+*Version 1.77.0, what playing it found.* Tried in the playground, the
+physics had quirks:
+
+* **A hero thrown in the air by crates.** The playground sets the hero's
+  speed each frame. Pressed against a crate's tilted face, each frame's
+  contact turned a little of its speed into speed upward, and that built
+  up until it was thrown (3 metres, in a test running at a stack). Now a
+  hero (a shape with `set_capsule` or `set_climb`) in the air isn't sent
+  up by anything steeper than ground. And a crate rolling into a hero,
+  deep, put it on top of the crate (the shortest way out was up): now,
+  for anything higher than it can step, it's pushed aside.
+* **Stepping back onto a box in the air.** Walking off a box and turning
+  back, the capsule's round bottom met the box's edge and rode up it, as
+  it rides up a kerb. In the air, now, an edge pushes it back, not up.
+* **Fluids looked like balls in a box,** and a hero jumping in shot drops
+  out every way: pushed out of the hero all at once, a drop was given
+  all that speed. Drops are now 5 centimetres apart (8 to a litre), or
+  what `set_drop_size` asks; and a drop gets faster by at most 5 metres a
+  second each step.
+* **Water's current** (`set_current`): what floats in it is dragged along,
+  a hero in it carried as it wades, and its waves move with it. A drop
+  that falls into water joins it, so a waterfall never fills a pond; and
+  `pour` doesn't put a drop inside something solid (a crate floating by
+  the edge had them shot out of it).
+* `examples/physics.cby` has a stream above the pond, its current
+  carrying crates over the edge, with a waterfall poured along it into
+  the pond, which has a slower current of its own.
 
 ## Along the way (dates not recorded)
 

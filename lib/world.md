@@ -505,6 +505,7 @@ and walks up and down it; on a steeper one, or with less friction (ice,
 
 **Steps.** `Hero.set_climb 0.3` lets a hero, standing, walk up onto
 anything no higher than 30 centimetres that it runs into: stairs, a kerb.
+Only standing: in the air, off a box's edge, it can't step back onto it.
 
 **A capsule hero.** `Hero.set_capsule 0.3` makes a falling shape a
 capsule (a cylinder with round ends, upright), 30 centimetres in radius,
@@ -512,6 +513,12 @@ as tall as it is, instead of its box, as a hero is in most games: it
 slides along walls and round corners instead of catching on them, rides
 up a kerb lower than its radius without `set_climb`, and stands on a
 slope at one point. It's met as a column of balls, half a radius apart.
+
+A hero (a shape with `set_capsule` or `set_climb`) is moved by its script
+each frame, pressing into what's in its way. So it isn't lifted by what's
+steeper than ground: running into a crate's tilted face, or a box's edge
+in the air, it's stopped, not sent up it; and a crate rolling into it
+pushes it aside, not up on top of it.
 
 **Rays.** `ray_hit X, Y, Z, DX, DY, DZ, Far` (the window's) gives the first
 solid shape along a ray, as a `world.hit`: whether it met one (`Hit`),
@@ -662,18 +669,23 @@ onto its broad side, and rocks with the waves.
 |---|---|
 | `world.shape add_pool double Width, double Height, double Depth, const str &Color, double X, double Y, double Z` | The window's: water, its top at `Y + Height / 2`. |
 | `void set_waves double Height` | Water's: how high its waves are, in metres (0.04 to begin with; 0, still). |
+| `void set_current double VX, double VZ`, `double current_x`, `current_z` | Water's: its current, in metres a second (none to begin with): what floats in it is carried along, a hero in it as it wades, and its waves move with it. A stream to a waterfall, a river. |
 | `bool in_water`, `double under_water` | A falling shape's: some of it under water, and how much (0 to 1): to swim, or for a boat. |
 
 ### Fluids
 
-`add_fluid Width, Height, Depth, Color, X, Y, Z` is water in drops (each 10
-centimetres across, a litre): a block of them, that falls, flows, splashes
+`add_fluid Width, Height, Depth, Color, X, Y, Z` is water in drops (each 5
+centimetres across, to begin with: `set_drop_size` for bigger or smaller):
+a block of them, that falls, flows, splashes
 and fills what holds it, and `pour` adds more, from a tap. They're kept as
 dense as water, each step (Macklin and Müller's position-based fluids:
 each drop moved, three times over, until those near it are as close as
 water's); they meet what's solid as balls do, never going through a thin
-wall, and push what falls or tumbles as they hit it (a drop's a
-kilogram). Drawn, each is a small see-through ball a little bigger than
+wall, and push what falls or tumbles as they hit it. Something that
+comes in among them (a hero jumping in) pushes them aside, a little
+faster each step, never shooting them out. A drop that falls into water
+(`add_pool`) joins it, so a waterfall poured over a stream's edge into a
+pond never fills it up. Drawn, each is a small see-through ball a little bigger than
 it is, so they run together. A few thousand drops are quick; twenty
 thousand is the most a fluid has.
 
@@ -713,16 +725,17 @@ int main {
 ```
 
 ```text
-480 of 480 drops in the glass
+1155 of 1155 drops in the glass
 ```
 
 | Member | What it does |
 |---|---|
 | `world.fluid add_fluid double Width, double Height, double Depth, const str &Color, double X, double Y, double Z` | The window's: a block of drops. |
-| `int pour double X, double Y, double Z, double VX, double VY, double VZ, int N` | Up to `N` more drops from a tap at `X, Y, Z`, moving at `VX, VY, VZ` (none where a drop already is: how many came). |
+| `int pour double X, double Y, double Z, double VX, double VY, double VZ, int N` | Up to `N` more drops from a tap at `X, Y, Z`, moving at `VX, VY, VZ` (none where a drop already is, or inside something solid: how many came). |
 | `int count`, `int count_in double X0, double Y0, double Z0, double X1, double Y1, double Z1` | How many drops there are, and how many are in a box (how full a glass is). |
 | `double drop_x int I`, `drop_y`, `drop_z` | Where drop `I` is. |
 | `void set_viscosity double Viscosity` | How thick it is: 0 runs freely, 0.05 (water) to begin with, 0.6 honey. |
+| `void set_drop_size double Metres`, `double drop_size` | How far apart its drops are (0.05 to begin with; 0.02 to 0.5): smaller, finer, but more of them for as much fluid, and slower. |
 | `void set_color const str &Color`, `void remove` | Its color; and gone. |
 
 A ball dropped from four metres, bouncing lower each time until it rests
