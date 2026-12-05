@@ -462,6 +462,7 @@ typedef struct Shape {
 	double capsule;       /* falling, a capsule this wide (radius), as tall as its box: a hero (0: its box) */
 	double breaks;        /* it shatters when hit this hard (metres a second; 0: never) */
 	int broken;           /* (it has: hidden, its pieces in its place) */
+	int blocks;           /* (it breaks into blocks, cut straight, not shards) */
 	/* its slot's use: a slot is used again once its shape is removed, and
 	 * a shape's id is its slot and this, so an id kept after its shape was
 	 * removed doesn't reach the next shape in its slot */
@@ -2261,9 +2262,10 @@ static void meet_still(int64_t world_id, int64_t id, Shape *s, int j, D3 n, doub
 		double h = sqrt(n.x * n.x + n.z * n.z);
 		n = (D3){ n.x / h, 0, n.z / h };
 	}
-	if (hero && n.y > 0.7 && top - bottom > fmax(s->climb, s->capsule) + 0.05) {
-		/* (something higher than it steps, come into it from the side, a
-		 * crate rolling into it: pushed aside, not lifted on top) */
+	if (hero && shapes[j].tumbles && n.y > 0.7 && top - bottom > fmax(s->climb, s->capsule) + 0.05) {
+		/* (a crate, higher than it steps, rolled into it from the side:
+		 * pushed aside, not lifted on top; only one that tumbles, as a
+		 * ramp's top is far above where it's walked on) */
 		Body a = still[id - 1], b = still[j];
 		double ox = fmin(a.hi.x - b.lo.x, b.hi.x - a.lo.x), oz = fmin(a.hi.z - b.lo.z, b.hi.z - a.lo.z);
 		double dx = (a.lo.x + a.hi.x) - (b.lo.x + b.hi.x), dz = (a.lo.z + a.hi.z) - (b.lo.z + b.hi.z);

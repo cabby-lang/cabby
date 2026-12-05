@@ -616,7 +616,10 @@ apart, each held to those beside it, across from it and two along (as
 Thomas Jakobsen's cloth in Hitman was), so it hangs, keeps its shape and
 folds. It falls, blows in the wind, and drapes over what's solid. Pinned,
 a point stays where it is (a curtain on its rail), or goes where a shape
-carries it (a cape on a hero, a flag on a pole that moves).
+carries it (a cape on a hero, a flag on a pole that moves). Each point is
+tethered to the pins, never further from them than it is across the
+cloth, so a cape caught on a post as its hero runs on is pulled free,
+not stretched.
 
 ```cabby
 Flag = add_cloth 1.6, 1, "red", -3.15, 3.4, 0
@@ -642,15 +645,20 @@ Cape.pin_top_to Hero
 `Window.set_breaks 3` makes a shape shatter when it's hit at least 3
 metres a second, by what falls or tumbles into it, or it into something
 (a vase dropped): it's gone (hidden, no longer solid: `broken` is true),
-and in its place are pieces of it, its box cut at uneven places each way,
-each tumbling, sent on outward from the blow and spinning. What hit it
-goes on through, as if it weren't there. The pieces are in its group, and
-don't break again. `shatter` breaks it now.
+and in its place are pieces of it, each tumbling, sent on outward from
+the blow and spinning. They're shards, to begin with: its box cut again
+and again at random, a pane's first cuts through where it was hit, so it
+cracks out from there as glass does, a different way wherever it's hit.
+Each shard meets what's around it as the box round it. Or, with
+`set_shards false`, blocks: its box cut straight, at uneven places each
+way. What hit it goes on through, as if it weren't there. The pieces are
+in its group, and don't break again. `shatter` breaks it now.
 
 | Member | What it does |
 |---|---|
 | `void set_breaks double Speed` | It shatters when hit this hard (metres a second; 0, never, to begin with). |
 | `bool broken`, `void shatter` | It has; and broken now. |
+| `void set_shards bool On`, `bool shards` | Shards, cut at random (true, to begin with), or blocks, cut straight (false). |
 
 ### Water
 

@@ -235,6 +235,8 @@ extern void cby_world_cloth_remove long cloth
 extern void cby_world_shape_set_breaks long shape, double speed
 extern int cby_world_shape_broken long shape
 extern void cby_world_shape_shatter long shape
+extern void cby_world_shape_set_shards long shape, bool on
+extern bool cby_world_shape_shards long shape
 extern void cby_world_set_gravity long win, double g
 extern double cby_world_gravity long win
 extern double cby_world_shape_distance_to long shape, long other
@@ -638,6 +640,16 @@ object world.shape {
 	// broken now, as if hit at its middle
 	void shatter const {
 		cby_world_shape_shatter Id
+	}
+
+	// it breaks into shards, cut at random (to begin with: glass cracks
+	// out from where it's hit), or (false) blocks, cut straight
+	void set_shards bool On const {
+		cby_world_shape_set_shards Id, On
+	}
+
+	bool shards const {
+		return cby_world_shape_shards Id
 	}
 
 	// joined, at X, Y, Z (a place in the world, now), to To: held there as

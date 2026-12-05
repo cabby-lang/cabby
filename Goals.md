@@ -192,6 +192,9 @@ newest Cabby and runs its tests).
     crates it runs into, nor stepping back onto a box in the air; finer
     drops (`set_drop_size`) that a hero jumping in doesn't fling out;
     water's current (`set_current`), and a waterfall into the pond.*
+  - [x] *Glass that breaks into shards (1.78.0), cracking out from where
+    it's hit (`set_shards false` for blocks); capes pulled free, not
+    stretched, when caught; ramps walked up again.*
   - [ ] *Your `play.cby` is the seed of it: Majd the Boy walking and
     running (Shift, from 1.31.0), a phoenix on his shoulder, coins to
     collect.*
