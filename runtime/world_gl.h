@@ -532,8 +532,8 @@ static void gl_shadows(int64_t id, Lit *lit)
 	glActiveTexture(GL_TEXTURE0);
 	for (int i = 0; i < nshapes; i++) {
 		Shape *sh = &shapes[i];
-		if (sh->world != id || !shown(sh) || sh->glow)
-			continue;   /* (a glowing shape casts no shadow) */
+		if (sh->world != id || !shown(sh) || sh->glow || sh->color.a < 0.999f)
+			continue;   /* (a glowing shape casts no shadow; nor one the sun shines through, glass, water) */
 		int np = shape_parts(sh, wo->frames);
 		for (int pi = 0; pi < np; pi++) {
 			Part *pt = &parts[pi];

@@ -272,7 +272,9 @@ Every shape is lit by three kinds of light, added together:
 
 **Shadows.** The sun casts them: what's in its way shades what's behind
 it, from the ground under a ball to a wall's shadow across a path, and
-where a picture is see-through (leaves), its shadow is too. They're cast
+where a picture is see-through (leaves), its shadow is too. A shape
+that's see-through all over (glass, water, a fluid: its color with a
+fourth pair below `ff`) lets the sun through and casts none. They're cast
 in the 30 metres round the camera, ahead of it, and move with it.
 Lamps cast none.
 
