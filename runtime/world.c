@@ -459,6 +459,8 @@ typedef struct Shape {
 	double waves;         /* (water's: how high its waves are, metres) */
 	double wet;           /* how much of it is under water, 0 to 1 (this frame) */
 	double capsule;       /* falling, a capsule this wide (radius), as tall as its box: a hero (0: its box) */
+	double breaks;        /* it shatters when hit this hard (metres a second; 0: never) */
+	int broken;           /* (it has: hidden, its pieces in its place) */
 	/* its slot's use: a slot is used again once its shape is removed, and
 	 * a shape's id is its slot and this, so an id kept after its shape was
 	 * removed doesn't reach the next shape in its slot */
@@ -2240,6 +2242,7 @@ static void moved(int64_t world_id, int64_t id)
 #include "world_tumble.h"
 #include "world_fluid.h"
 #include "world_cloth.h"
+#include "world_break.h"
 
 /* a falling shape (s, id) gone into something that doesn't move (slot j),
  * depth along n: pushed out. On ground that slopes (n leaning up), it
@@ -2333,6 +2336,20 @@ static double capsule_contact(const Shape *s, Body a, const Shape *o, Body b, D3
 	return best;
 }
 
+/* s (falling) met o at p, n the way out of o: either breaks, if the blow's
+ * hard enough; o breaking, s goes on through (1) */
+static int blow(Shape *s, Shape *o, D3 p, D3 n)
+{
+	D3 vs = { s->vx, s->vy, s->vz };
+	D3 vo = o->falls ? (D3){ o->vx, o->vy, o->vz } : (D3){ 0, 0, 0 };
+	D3 rel = d3_sub(vs, vo);
+	double speed = -d3_dot(rel, n);
+	if (speed <= 0)
+		return 0;
+	break_due(s, p, d3_scale(rel, -1), speed);
+	return break_due(o, p, rel, speed);
+}
+
 static void physics_meet(int64_t world_id, int64_t id)
 {
 	Shape *s = &shapes[id - 1];
@@ -2367,6 +2384,8 @@ static void physics_meet(int64_t world_id, int64_t id)
 					double top = 0, depth = capsule_contact(s, a, o, whole, &n, &top);
 					if (depth <= 1e-9)
 						break;
+					if (blow(s, o, d3_sub(c, d3_scale(n, r)), n))
+						break;   /* (it broke: on through where it was) */
 					if (o->tumbles) {
 						D3 p = { c.x - n.x * r, fmax(a.lo.y, fmin(a.hi.y, c.y - n.y * (a.hi.y - a.lo.y) / 2)), c.z - n.z * r };
 						push_tumbler(s, o, p, n);
@@ -2392,6 +2411,8 @@ static void physics_meet(int64_t world_id, int64_t id)
 						D3 n;
 						double top = 0, depth = exact_contact(o, &a, &n, &top);
 						if (depth <= 1e-9)
+							break;
+						if (blow(s, o, d3_scale(d3_add(a.lo, a.hi), 0.5), n))
 							break;
 						if (o->tumbles) {
 							/* (it pushes what tumbles, and is pushed back, by
@@ -2432,6 +2453,8 @@ static void physics_meet(int64_t world_id, int64_t id)
 				D3 n;
 				double depth;
 				if (!contact(&a, &b, o->model < 0 && o->mesh == MESH_PLANE, &n, &depth) || depth <= 0)
+					continue;
+				if (blow(s, o, a.ball ? a.c : d3_scale(d3_add(a.lo, a.hi), 0.5), n))
 					continue;
 				/* (both falling: each pushed half the way; but one standing on
 				 * something holds, as the ground holds it, and the other is
@@ -2556,6 +2579,7 @@ static void physics_step(int64_t world_id)
 	}
 	fluids_step(world_id, w->gravity);
 	cloths_step(world_id, w->gravity);
+	breaks_step(world_id);
 }
 
 int cby_world_shape_falls(int64_t id) { return shape(id)->falls; }

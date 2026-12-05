@@ -227,6 +227,9 @@ extern double cby_world_cloth_point_y long cloth, long i
 extern double cby_world_cloth_point_z long cloth, long i
 extern void cby_world_cloth_set_color long cloth, str color
 extern void cby_world_cloth_remove long cloth
+extern void cby_world_shape_set_breaks long shape, double speed
+extern int cby_world_shape_broken long shape
+extern void cby_world_shape_shatter long shape
 extern void cby_world_set_gravity long win, double g
 extern double cby_world_gravity long win
 extern double cby_world_shape_distance_to long shape, long other
@@ -611,6 +614,25 @@ object world.shape {
 
 	double capsule const {
 		return cby_world_shape_capsule Id
+	}
+
+	// it shatters when it's hit at least Speed metres a second (by what
+	// falls or tumbles into it, or it into something): it's gone, and
+	// pieces of it tumble in its place; what hit it goes on through (0,
+	// never, to begin with; glass, about 3; a vase, 4)
+	void set_breaks double Speed const {
+		cby_world_shape_set_breaks Id, Speed
+	}
+
+	// it's broken: hidden, and no longer solid (its pieces are shapes of
+	// their own, in its group)
+	bool broken const {
+		return cby_world_shape_broken(Id) != 0
+	}
+
+	// broken now, as if hit at its middle
+	void shatter const {
+		cby_world_shape_shatter Id
 	}
 
 	// joined, at X, Y, Z (a place in the world, now), to To: held there as

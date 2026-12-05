@@ -1,7 +1,9 @@
-// A playground for the world's physics: walk a hero (W, A, S and D, or the
-// arrows; Space jumps) up a ramp and a flight of steps, knock over a stack
-// of crates, wade into a pond where crates float and stones sink, and
-// stand under a tap pouring water into a glass. F throws a crate.
+// A playground for the world's physics: walk a hero (a capsule, in a cape:
+// W, A, S and D, or the arrows; Space jumps) up a ramp and a flight of
+// steps, knock over a stack of crates, wade into a pond where crates float
+// and stones sink, stand under a tap pouring water into a glass, push
+// open a door, watch a barrel roll down a hill and a flag in the wind,
+// and break a window (F throws a crate at it).
 //
 //     cabby examples/physics.cby
 use world
@@ -11,6 +13,7 @@ object playground : world.window {
 	world.shape Hero
 	world.fluid Water
 	int Thrown
+	world.joint Hinge
 
 	void build {
 		set_title "Physics playground"
@@ -49,11 +52,34 @@ object playground : world.window {
 		add_box 1.1, 1.2, 0.05, "#ddeeff90", -6, 0.6, 5.475
 		add_box 1.1, 1.2, 0.05, "#ddeeff90", -6, 0.6, 6.525
 		Water = add_fluid 0.2, 0.2, 0.2, "", -6, 2.2, 6
-		// the hero
+		// a door on a post, a window in a frame, a flag, a barrel on a hill
+		world.shape Post = add_box 0.2, 2.2, 0.2, "dimgray", 0, 1.1, -12
+		world.shape Door = add_box 1, 2, 0.08, "saddlebrown", 0.6, 1.05, -12
+		Door.set_tumbles true
+		Hinge = Door.hinge Post, 0.1, 1.05, -12, 0, 1, 0
+		Hinge.set_limits -110, 110
+		add_box 0.1, 2.2, 0.1, "dimgray", 3.95, 1.1, -12
+		add_box 0.1, 2.2, 0.1, "dimgray", 6.05, 1.1, -12
+		world.shape Pane = add_box 2, 1.8, 0.03, "#bfe3ffa0", 5, 1.1, -12
+		Pane.set_breaks 3
+		add_cylinder 0.05, 5, "gray", -4, 2.5, -12
+		world.cloth Flag = add_cloth 1.6, 1, "crimson", -3.15, 4.4, -12
+		Flag.pin -3.95, 4.9, -12
+		Flag.pin -3.95, 3.9, -12
+		Flag.set_wind 6, 0, 2
+		world.shape Hill = add_wedge 4, 2, 8, "olivedrab", 14, 1, -8
+		Hill.set_angle -90
+		world.shape Barrel = add_cylinder 0.35, 1, "sienna", 17.2, 2.6, -8
+		Barrel.set_tilt 90
+		Barrel.set_tumbles true
+		// the hero, a capsule, in a cape
 		Hero = add_box 0.5, 1.6, 0.5, "royalblue", 0, 0.8, 4
 		Hero.set_falls true
+		Hero.set_capsule 0.3
 		Hero.set_climb 0.35
 		Hero.set_density 950
+		world.cloth Cape = add_cloth 0.6, 1.1, "purple", 0, 1.0, 4.3
+		Cape.pin_top_to Hero
 		on_frame step
 	}
 

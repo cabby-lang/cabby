@@ -52,6 +52,8 @@ static int is_exact(const Shape *s)
 	return s->mesh == MESH_BOX && (s->yaw != 0 || s->pitch != 0 || s->roll != 0 || s->joined);
 }
 
+static int break_due(Shape *s, D3 p, D3 v, double speed);
+
 static D3 d3_sub(D3 a, D3 b) { return (D3){ a.x - b.x, a.y - b.y, a.z - b.z }; }
 static double d3_dot(D3 a, D3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 static D3 d3_cross(D3 a, D3 b) { return (D3){ a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }

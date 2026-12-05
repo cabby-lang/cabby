@@ -506,6 +506,13 @@ and walks up and down it; on a steeper one, or with less friction (ice,
 **Steps.** `Hero.set_climb 0.3` lets a hero, standing, walk up onto
 anything no higher than 30 centimetres that it runs into: stairs, a kerb.
 
+**A capsule hero.** `Hero.set_capsule 0.3` makes a falling shape a
+capsule (a cylinder with round ends, upright), 30 centimetres in radius,
+as tall as it is, instead of its box, as a hero is in most games: it
+slides along walls and round corners instead of catching on them, rides
+up a kerb lower than its radius without `set_climb`, and stands on a
+slope at one point. It's met as a column of balls, half a radius apart.
+
 **Rays.** `ray_hit X, Y, Z, DX, DY, DZ, Far` (the window's) gives the first
 solid shape along a ray, as a `world.hit`: whether it met one (`Hit`),
 which (`Shape`), how far (`Distance`), where (`X`, `Y`, `Z`), and the way
@@ -523,6 +530,7 @@ if Under.Hit && Under.Distance < 0.6 && Under.Ny > 0.7 {
 | Member | What it does |
 |---|---|
 | `void set_climb double Height`, `double climb` | A step this high or lower, run into while standing, it goes up onto (0, none, to begin with). |
+| `void set_capsule double Radius`, `double capsule` | Falling, a capsule this wide, as tall as it is (0, its box, to begin with). |
 | `world.hit ray_hit double X, double Y, double Z, double DX, double DY, double DZ, double Far` | The window's: the first solid shape along a ray, no further than `Far` (0: as far as there is). |
 
 ### Tumbling
@@ -530,11 +538,13 @@ if Under.Hit && Under.Distance < 0.6 && Under.Ny > 0.7 {
 A shape that **tumbles** falls, and turns as it falls, as a real crate or
 ball does: pushed off a ledge, it tips over the edge, lands on a corner
 and rolls onto a face; a ball rolls down a ramp, spinning; a stack of
-crates stands, and falls when one's knocked out. It's a rigid body: a
-ball, or the box round its shape as made (a cylinder tumbles as a box
-would), with a mass, a velocity and a spin. Each frame, in two steps, it
-meets what it touches at points (its corners in what's solid, and what's
-solid's corners in it, along the way they're least far into each other),
+crates stands, and falls when one's knocked out; a barrel on its side
+rolls, and stood on its end, stands. It's a rigid body: a ball, a
+cylinder, or the box round its shape as made, with a mass, a velocity
+and a spin. Each frame, in two steps, it meets what it touches at points
+(its corners, or a cylinder's points round its two rims, in what's solid,
+and what's solid's corners in it, along the way they're least far into
+each other),
 and is pushed apart from it there, ten times over, each push changing
 how it moves and spins (as Erin Catto's Box2D does), and slowed there by
 its friction. One that's hardly moved for half a second, touching
@@ -556,6 +566,84 @@ Crate.set_velocity 2, 0, 0
 | `void set_mass double Kilograms`, `double mass` | How heavy it is: what pushes what, and what floats. Its size times its density, unless it's given. |
 | `void set_density double Density` | Kilograms a cubic metre: 500 (wood) to begin with; water's is 1000, stone's about 2500. |
 | `void set_spin double X, double Y, double Z`, `double spin_x`, `spin_y`, `spin_z` | How fast it turns, tumbling: radians a second round x, y and z. |
+
+### Joints
+
+A shape that tumbles can be held to another, or to the world: by a
+**pin** at a point (free to turn any way: a chain's links), a **hinge**
+(turning only round a line: a door, a wheel, a lid), or a **rope** (no
+further than it was, from a point on it to a point on the other: a
+lantern hanging, a bucket). The other may tumble too, or not; then it
+holds its end still, as the world does (`world.shape{}` is the world
+itself). Each is pushed, as a contact is, ten times a step, until its
+points meet and its lines are one. What's joined doesn't meet what it's
+joined to.
+
+```cabby
+world.joint Hinge = Door.hinge Post, 0.1, 1, 0, 0, 1, 0    // at the post, round up
+Hinge.set_limits -100, 100                                  // it opens no further
+for I in 4 {
+	world.shape Wheel = add_cylinder 0.3, 0.2, "black", WheelX[I], 0.3, WheelZ[I]
+	Wheel.set_tilt 90                                       // on its side
+	Wheel.set_tumbles true
+	world.joint Axle = Wheel.hinge Car, WheelX[I], 0.3, WheelZ[I], 0, 0, 1
+	Axle.set_motor -6, 40                                   // driven: a car
+}
+Lantern.rope Beam, 6, 2.7, 0, 5, 2.9, 0
+```
+
+| Member | What it does |
+|---|---|
+| `world.joint pin const world.shape &To, double X, double Y, double Z` | A shape's: held to `To` at a point (in the world, now). |
+| `world.joint hinge const world.shape &To, double X, double Y, double Z, double AX, double AY, double AZ` | Held at a point, turning only round the line that goes the way `AX, AY, AZ`. |
+| `world.joint rope const world.shape &To, double X, double Y, double Z, double TX, double TY, double TZ` | Tied from a point on it to one on `To`, as long as it is now. |
+| `void set_motor double Speed, double Strength` | A hinge's: turning at `Speed` (radians a second) no harder than `Strength` (newton metres; 0, off). |
+| `void set_limits double Low, double High`, `double angle` | A hinge turns no further than these (degrees from where it was made); how far it has. |
+| `void set_length double Metres`, `void remove` | A rope's length; and the joint gone. |
+
+### Cloth
+
+`add_cloth Width, Height, Color, X, Y, Z` is a cloth, upright (facing z),
+and `add_cloth_flat` one lying flat: a grid of points ten centimetres
+apart, each held to those beside it, across from it and two along (as
+Thomas Jakobsen's cloth in Hitman was), so it hangs, keeps its shape and
+folds. It falls, blows in the wind, and drapes over what's solid. Pinned,
+a point stays where it is (a curtain on its rail), or goes where a shape
+carries it (a cape on a hero, a flag on a pole that moves).
+
+```cabby
+Flag = add_cloth 1.6, 1, "red", -3.15, 3.4, 0
+Flag.pin -3.95, 3.9, 0                  // at the pole, top and bottom
+Flag.pin -3.95, 2.9, 0
+Flag.set_wind 6, 0, 1
+Cape = add_cloth 0.6, 1, "purple", Hero.x, Hero.y + 0.2, Hero.z + 0.25
+Cape.pin_top_to Hero
+```
+
+| Member | What it does |
+|---|---|
+| `world.cloth add_cloth double Width, double Height, const str &Color, double X, double Y, double Z`, `add_cloth_flat` | The window's: a cloth, upright, or lying flat (`Height` its depth). |
+| `void pin double X, double Y, double Z`, `void pin_to const world.shape &Shape, double X, double Y, double Z` | The point nearest a place held there, or carried by a shape. |
+| `void pin_top`, `void pin_top_to const world.shape &Shape`, `void unpin` | Its top edge (a flat one's back edge) held, or carried; nothing held. |
+| `void set_wind double X, double Y, double Z` | The wind on it, metres a second. |
+| `void set_stiffness double Stiffness` | How little it stretches: up to 1 (0.9 to begin with). |
+| `int count`, `double point_x int I`, `point_y`, `point_z` | Its points, row by row from the top, and where each is. |
+| `void set_color const str &Color`, `void remove` | Its color; and gone. |
+
+### Shattering
+
+`Window.set_breaks 3` makes a shape shatter when it's hit at least 3
+metres a second, by what falls or tumbles into it, or it into something
+(a vase dropped): it's gone (hidden, no longer solid: `broken` is true),
+and in its place are pieces of it, its box cut at uneven places each way,
+each tumbling, sent on outward from the blow and spinning. What hit it
+goes on through, as if it weren't there. The pieces are in its group, and
+don't break again. `shatter` breaks it now.
+
+| Member | What it does |
+|---|---|
+| `void set_breaks double Speed` | It shatters when hit this hard (metres a second; 0, never, to begin with). |
+| `bool broken`, `void shatter` | It has; and broken now. |
 
 ### Water
 
@@ -819,8 +907,8 @@ text over the world is in Cabby's own 8 by 16 font, not the computer's.
 
 ## Not in world yet
 
-* Cloth, and glass that shatters; a cylinder that rolls (it tumbles as a
-  box); a hero that falls meeting a shape by its own outline (it's a box
-  or a ball)
+* A hero meeting a shape by its own outline (it's a box, a capsule or a
+  ball); cloth that meets itself; pieces shaped as the blow broke them
+  (they're boxes)
 * Sounds placed in the world, louder nearer
 * A terminal twin, as tgame is game's

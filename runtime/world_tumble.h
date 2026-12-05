@@ -974,6 +974,22 @@ static void tumble_step(int64_t world_id, double gravity)
 				if (!any_joint || !held_together(a->slot, tb[k].slot))
 					contacts_between(i, k);
 		}
+		/* blows that break something: what's due to break isn't met */
+		int kept = 0;
+		for (int c = 0; c < ntc; c++) {
+			TContact *t = &tc[c];
+			D3 vrel = d3_sub(point_velocity(t->a, -1, t->p), point_velocity(t->b, t->o_slot, t->p));
+			double speed = -d3_dot(vrel, t->n);
+			Shape *sa = &shapes[tb[t->a].slot], *sb = t->b >= 0 ? &shapes[tb[t->b].slot] : &shapes[t->o_slot];
+			int gone = 0;
+			if (speed > 0) {
+				gone |= break_due(sa, t->p, d3_scale(vrel, -1), speed);
+				gone |= break_due(sb, t->p, vrel, speed);
+			}
+			if (!gone && !(sa->broken || sb->broken))
+				tc[kept++] = *t;
+		}
+		ntc = kept;
 		for (int c = 0; c < ntc; c++) {
 			TContact *t = &tc[c];
 			D3 vrel = d3_sub(point_velocity(t->a, -1, t->p), point_velocity(t->b, t->o_slot, t->p));
