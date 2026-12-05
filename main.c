@@ -30,6 +30,8 @@ static void usage(FILE *f)
 		"usage: cabby                            start an interactive session\n"
 		"       cabby <file.cby> [arguments...]  run a program (arguments go to main)\n"
 		"       cabby <mode> <file.cby>\n"
+		"       cabby bind <header.h>...          a C library's headers, as Cabby declarations\n"
+		"                                         (cabby bind --help says more)\n"
 		"\n"
 		"modes:\n"
 		"  -c, --compile <file>  build a native executable via LLVM\n"
@@ -129,8 +131,12 @@ static const char **library_dirs(Arena *a)
 	return dirs;
 }
 
+int bind_main(int argc, char **argv);   /* bind.c: cabby bind */
+
 int main(int argc, char **argv)
 {
+	if (argc > 1 && strcmp(argv[1], "bind") == 0)
+		return bind_main(argc - 1, argv + 1);   /* cabby bind: a C library's headers, as Cabby declarations */
 	Mode mode = MODE_NONE;
 	const char *path = NULL;
 	const char *output = NULL;

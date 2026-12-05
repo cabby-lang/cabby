@@ -1,0 +1,5 @@
+use addresses
+
+int main {
+	println addresses.text(5)
+}

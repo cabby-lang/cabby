@@ -2,6 +2,7 @@
 #include "interpreter.h"
 
 #include <dlfcn.h>
+#include <dirent.h>
 #include <inttypes.h>
 #include <ffi.h>
 #include <math.h>
@@ -333,6 +334,61 @@ static void run_makers(Object *ob)
 }
 
 /* ---- addresses (use addresses) ---- */
+
+static Value eval(Interp *I, Expr *e);
+static unsigned char *xlat_to_c(const struct AddrVal *a);
+
+/* a field or an element of what an address points at, in memory from C or
+ * addresses.allocate (S[0].Listener, A[2].Box.X): where it is, as C's
+ * &S->Listener; false for anything kept as Cabby's own values */
+static bool raw_place(Interp *I, Expr *x, unsigned char **out)
+{
+	if (x->kind == EXPR_AT) {
+		Value b = eval(I, x->as.at.address);
+		AddrVal *a = b.kind == V_ADDRESS ? b.as.ad : NULL;
+		if (!a || !a->raw || !x->ty)
+			return false;
+		int64_t step = x->as.at.step ? eval(I, x->as.at.step).as.i : 0;
+		*out = a->raw + (a->idx + step) * (int64_t)type_size(x->ty);
+		return true;
+	}
+	if (x->kind == EXPR_INDEX && x->as.index.base->ty && x->as.index.base->ty->kind == TY_ADDRESS && !x->as.index.to) {
+		Value b = eval(I, x->as.index.base);
+		AddrVal *a = b.kind == V_ADDRESS ? b.as.ad : NULL;
+		if (!a || !a->raw || !x->ty)
+			return false;
+		uint64_t es = type_size(x->ty);
+		*out = a->raw + (a->idx + eval(I, x->as.index.index).as.i) * (int64_t)es;
+		return true;
+	}
+	if (x->kind == EXPR_INDEX && x->as.index.base->ty && x->as.index.base->ty->kind == TY_ARRAY && !x->as.index.to) {
+		unsigned char *b;
+		if (!raw_place(I, x->as.index.base, &b))
+			return false;
+		int64_t k = eval(I, x->as.index.index).as.i;
+		const Type *at = x->as.index.base->ty;
+		if (k < 0 || (uint64_t)k >= at->len)
+			return false;
+		*out = b + (uint64_t)k * type_size(at->inner);
+		return true;
+	}
+	if (x->kind == EXPR_FIELD) {
+		const Type *ot = x->as.field.object->ty;
+		if (!ot || ot->kind != TY_OBJECT || ot->obj->kind == OBJ_OBJECT)
+			return false;
+		unsigned char *b;
+		if (!raw_place(I, x->as.field.object, &b))
+			return false;
+		for (int i = 0; i < ot->obj->field_count; i++) {
+			FieldInfo *f = &ot->obj->fields[i];
+			if (f->owner && f->owner->id == x->as.field.owner_id && f->own_index == x->as.field.field_index) {
+				*out = b + f->offset;
+				return true;
+			}
+		}
+	}
+	return false;
+}
 
 static Arena addr_arena;   /* AddrVals: small, never changed once made */
 
@@ -1728,6 +1784,11 @@ static void encode(const Type *t, const Value *v, unsigned char *dst)
 static Value decode(const Type *t, const unsigned char *src)
 {
 	switch (t->kind) {
+	case TY_CALLBACK: {   /* (a C function's address) */
+		void *p;
+		memcpy(&p, src, sizeof p);
+		return v_int((int64_t)(intptr_t)p);
+	}
 	case TY_LINK: {
 		int64_t l;
 		memcpy(&l, src, 8);
@@ -2052,6 +2113,21 @@ static Value convert(Value v, const Type *from, const Type *to)
 {
 	if (from == to || !from || !to || type_eq(from, to))
 		return v;
+	if (to->kind == TY_CALLBACK && from->kind == TY_ADDRESS) {
+		/* (a C function's address, kept as a plain address: the number C has) */
+		AddrVal *a = v.kind == V_ADDRESS ? v.as.ad : NULL;
+		void *p = a && a->raw ? a->raw + a->idx * (int64_t)(from->inner ? type_size(from->inner) : 1) : xlat_to_c(a);
+		return v_int((int64_t)(intptr_t)p);
+	}
+	if (to->kind == TY_ADDRESS && from->kind == TY_ADDRESS && v.kind == V_ADDRESS && v.as.ad && v.as.ad->raw &&
+	    v.as.ad->idx != 0) {
+		/* (C's memory read as another kind: the same byte, its steps now
+		 * of the new kind's size) */
+		AddrVal *a = v.as.ad;
+		return raw_address(a->raw + a->idx * (int64_t)(from->inner ? type_size(from->inner) : 1));
+	}
+	if (to->kind == TY_ADDRESS && from->kind == TY_CALLBACK)
+		return v.as.i ? raw_address((void *)(intptr_t)v.as.i) : (Value){ .kind = V_ADDRESS, .as.ad = NULL };
 	switch (to->kind) {
 	case TY_BOOL:
 		if (v.kind == V_FLOAT) return v_bool(v.as.f != 0);
@@ -2896,6 +2972,9 @@ static Value eval_str_builtin(Interp *I, Expr *e)
 		Expr *x = args->items[0];
 		if (x->kind == EXPR_AT)
 			return address_of_at(I, x);
+		unsigned char *rp;
+		if (raw_place(I, x, &rp))
+			return raw_address(rp);   /* (inside memory from C or addresses.allocate: where it is, as C's &S->F) */
 		char what[96];
 		describe_place(I, x, what, sizeof what);
 		Value r;
@@ -2930,6 +3009,16 @@ static Value eval_str_builtin(Interp *I, Expr *e)
 		char items[110];
 		snprintf(items, sizeof items, "the items of %s", what);
 		return list_address(l, 0, e->ty->inner, items);
+	}
+	case BUILTIN_ADDRESSES_TEXT: {
+		Value v = eval(I, args->items[0]);
+		const Type *at = args->items[0]->ty;
+		AddrVal *a = v.kind == V_ADDRESS ? v.as.ad : NULL;
+		const char *p = a && a->raw ? (const char *)a->raw + a->idx * (int64_t)(at->inner ? type_size(at->inner) : 1)
+					    : (const char *)xlat_to_c(a);
+		if (!p)
+			return (Value){ .kind = V_STR, .as.s = &empty_str };
+		return (Value){ .kind = V_STR, .as.s = str_new(p, (int64_t)strlen(p)) };
 	}
 	case BUILTIN_ADDRESSES_OF_TEXT: {
 		char what[96];
@@ -4492,6 +4581,46 @@ static void own_c_built(const NativeLib *nl, char *so, size_t size)
 }
 #endif
 
+#ifndef __wasi__
+/* a C library by the name it's linked by: its own file name ("libz.so.1",
+ * or a path); or lib<name>.so; or, with no such file (the "-dev" files not
+ * there), lib<name>.so.<N> in the usual folders */
+static void *c_library_open(const char *name)
+{
+	void *h;
+	if (strchr(name, '/') || strstr(name, ".so") || strstr(name, ".dylib"))
+		return dlopen(name, RTLD_NOW | RTLD_GLOBAL);
+	char file[512];
+#ifdef __APPLE__
+	snprintf(file, sizeof file, "lib%s.dylib", name);
+#else
+	snprintf(file, sizeof file, "lib%s.so", name);
+#endif
+	if ((h = dlopen(file, RTLD_NOW | RTLD_GLOBAL)))
+		return h;
+	static const char *dirs[] = { "/usr/lib", "/usr/lib64", "/usr/local/lib", "/usr/lib/x86_64-linux-gnu",
+				      "/usr/lib/aarch64-linux-gnu", "/lib/x86_64-linux-gnu", "/lib/aarch64-linux-gnu",
+				      "/opt/homebrew/lib" };
+	for (size_t d = 0; d < sizeof dirs / sizeof *dirs; d++) {
+		DIR *dir = opendir(dirs[d]);
+		if (!dir)
+			continue;
+		struct dirent *de;
+		size_t fl = strlen(file);
+		char best[1024] = "";
+		while ((de = readdir(dir))) {
+			if (strncmp(de->d_name, file, fl) == 0 && de->d_name[fl] == '.' &&
+			    (!*best || strcmp(de->d_name, best + strlen(dirs[d]) + 1) < 0))
+				snprintf(best, sizeof best, "%s/%s", dirs[d], de->d_name);
+		}
+		closedir(dir);
+		if (*best && (h = dlopen(best, RTLD_NOW | RTLD_GLOBAL)))
+			return h;
+	}
+	return dlopen(file, RTLD_NOW | RTLD_GLOBAL);   /* (for dlerror's word on why) */
+}
+#endif
+
 static void load_natives(Program *prog)
 {
 #ifdef __wasi__
@@ -4505,6 +4634,15 @@ static void load_natives(Program *prog)
 	for (int i = 0; i < prog->natives.len; i++) {
 		NativeLib *nl = &prog->natives.items[i];
 		char path[4096];
+		if (nl->c_lib) {
+			/* extern library: the system's, found as the linker would (its
+			 * file, or lib<name>.so, then the versioned files beside it) */
+			if (!c_library_open(nl->c_lib)) {
+				fprintf(stderr, "cabby: can't load the C library '%s' (extern library): %s\n", nl->c_lib, dlerror());
+				exit(1);
+			}
+			continue;
+		}
 		if (nl->source)
 			own_c_built(nl, path, sizeof path);   /* (use local, with a .c beside it) */
 		else
@@ -4573,7 +4711,7 @@ static bool on_main_thread(Program *prog)
 #if defined(__APPLE__)
 	for (int i = 0; i < prog->natives.len; i++) {
 		const char *n = prog->natives.items[i].name;
-		if (prog->natives.items[i].source)
+		if (prog->natives.items[i].source || prog->natives.items[i].c_lib)
 			continue;   /* (one's own C: whatever it's called) */
 		if (!strcmp(n, "gui") || !strcmp(n, "game") || !strcmp(n, "gtk") || !strcmp(n, "tgame") || !strcmp(n, "world") ||
 		    !strcmp(n, "bluetooth"))

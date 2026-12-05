@@ -729,7 +729,7 @@ static const char *const directories_names[] = {
 	"list", "all_files", "exists", "make", "remove", "rename", "current", "change_to", "home", "save_folder", "open", NULL,
 };
 static const char *const shell_names[] = { "run", "status", "get", "has", "set", "unset", "run_with", "run_program", "run_program_with", "program_status", NULL };
-static const char *const addresses_names[] = { "of", "of_text", "of_items", "at", "none", "allocate", "free", "reallocate", NULL };
+static const char *const addresses_names[] = { "of", "of_text", "of_items", "text", "at", "none", "allocate", "free", "reallocate", NULL };
 static const char *const events_names[] = { "run", "stop", NULL };
 static const char *const cabby_names[] = { "exit", "clear", "preserve", "restore", "remove", "sessions", "version", "license", "help", NULL };
 

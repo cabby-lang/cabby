@@ -81,6 +81,7 @@ Builtin find_builtin(const char *name)
 		{ "addresses.allocate", BUILTIN_ADDRESSES_ALLOCATE }, { "addresses.free", BUILTIN_ADDRESSES_FREE },
 		{ "addresses.reallocate", BUILTIN_ADDRESSES_REALLOCATE },
 		{ "addresses.of_text", BUILTIN_ADDRESSES_OF_TEXT }, { "addresses.of_items", BUILTIN_ADDRESSES_OF_ITEMS },
+		{ "addresses.text", BUILTIN_ADDRESSES_TEXT },
 		{ "events.run", BUILTIN_EVENTS_RUN }, { "events.stop", BUILTIN_EVENTS_STOP },
 	};
 	for (size_t i = 0; i < sizeof libs / sizeof *libs; i++)
@@ -177,11 +178,7 @@ Type *resolve_type(Checker *C, TypeExpr *te, unsigned flags, const char *where)
 			sema_error(te->loc, "a handler can only be a parameter, or a field of an object (not one of %s)", where);
 			t = &t_error;
 		}
-		if (t->kind == TY_CALLBACK && !(flags & RT_ALLOW_CALLBACK)) {
-			sema_error(te->loc, "'%s' is a callback, for C: it can only be a parameter of an extern function "
-				   "(not one of %s)", t->name, where);
-			t = &t_error;
-		}
+		(void)RT_ALLOW_CALLBACK;   /* (a callback is a C function's address: plain data, anywhere) */
 		if (t->kind == TY_VOID && !(flags & RT_ALLOW_VOID)) {
 			sema_error(te->loc, "'void' is only valid as a function return type");
 			t = &t_error;

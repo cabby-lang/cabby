@@ -1,0 +1,14 @@
+// what cabby bind wrote for shapes.h, with shapes.c beside it
+use addresses
+use local shapes/shapes
+
+int main {
+	address shape S = shape_create "ring", SHAPE_CONE
+	println addresses.text(S[0].Name), S[0].Kind == SHAPE_CONE, S[0].At.X, S[0].At.Y
+	println S[0].Size[0], S[0].Size[2], S[0].Visible, (int)S[0].Layer, S[0].Tag.Weight
+	println addresses.text(addresses.of(S[0].Label[0])), S[0].Flags, shape_area(S)
+	address wl_list L = (address wl_list)addresses.of(S[0].Events.Moved.ListenerList)
+	println "a list of none:", (address char)L[0].Next == (address char)L
+	shape_log "%s has %d sides\n", "a cone", 1
+	shape_destroy S
+}

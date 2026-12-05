@@ -1,0 +1,9 @@
+use addresses
+
+struct point {
+	int X
+}
+
+int main {
+	println offsetof(point, Z)
+}

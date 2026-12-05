@@ -1,0 +1,65 @@
+// libwayland-server: a display, a listener kept inside a struct of ours and
+// found from it again, and a timer on its event loop
+use addresses
+
+extern library "wayland-server"
+
+struct wl_list {
+	address Prev
+	address Next
+}
+
+callback void wl_notify_func address Listener, address Data
+
+struct wl_listener {
+	wl_list Link
+	wl_notify_func Notify
+}
+
+callback int wl_event_loop_timer_func address Data
+
+extern address wl_display_create
+extern void wl_display_destroy address Display
+extern address wl_display_add_socket_auto address Display
+extern void wl_display_add_destroy_listener address Display, address Listener
+extern address wl_display_get_event_loop address Display
+extern address wl_event_loop_add_timer address Loop, wl_event_loop_timer_func Func, address Data
+extern int wl_event_source_timer_update address Source, int Milliseconds
+extern int wl_event_loop_dispatch address Loop, int Timeout
+extern int wl_event_source_remove address Source
+
+// my own state, with the listener inside it, as a compositor keeps them
+struct server {
+	long Ticks
+	wl_listener Destroyed
+}
+
+
+int on_tick address Data {
+	address server S = (address server)Data
+	S[0].Ticks = S[0].Ticks + 1
+	return 0
+}
+
+void on_destroyed address Listener, address Data {
+	// wl_container_of: from the listener back to the server it's in
+	address server S = (address server)((address char)Listener - offsetof(server, Destroyed))
+	println "display destroyed; the server had ticked", S[0].Ticks, "times"
+}
+
+int main {
+	address server S = addresses.allocate 1
+	address Display = wl_display_create
+	println "socket:", addresses.text(wl_display_add_socket_auto(Display))
+	S[0].Destroyed.Notify = on_destroyed
+	wl_display_add_destroy_listener Display, (address)addresses.of(S[0].Destroyed)
+	address Loop = wl_display_get_event_loop Display
+	address Timer = wl_event_loop_add_timer Loop, on_tick, (address)S
+	for i in 3 {
+		wl_event_source_timer_update Timer, 1
+		wl_event_loop_dispatch Loop, 50
+	}
+	wl_event_source_remove Timer
+	wl_display_destroy Display
+	addresses.free S
+}

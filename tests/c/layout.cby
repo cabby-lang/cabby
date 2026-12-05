@@ -1,0 +1,19 @@
+// structs laid out as C lays them out, offsetof, and a struct found from
+// the address of a field inside it (C's container_of)
+use addresses
+use local layout/lay
+
+int main {
+	println "C:    ", off_in, off_arr, off_small, off_p, off_f, size_outer
+	long Size = sizeof(outer)
+	println "Cabby:", offsetof(outer, In), offsetof(outer, Arr), offsetof(outer, Small), offsetof(outer, P), offsetof(outer, F), Size
+	println "inside:", offsetof(outer, In.D)
+	address outer O = addresses.allocate 1
+	fill O
+	println O[0].In.D, O[0].Arr[2], O[0].F, (int)O[0].Small
+	// from a field's address back to its struct
+	address double D = addresses.of O[0].In.D
+	address outer Back = (address outer)((address char)D - offsetof(outer, In.D))
+	println "the same struct:", (address char)Back == (address char)O, Back[0].Arr[2]
+	addresses.free O
+}

@@ -1454,6 +1454,12 @@ char *cby_text_address(cby_str *s)
 	return s->data;
 }
 
+/* addresses.text: C's text, to its '\0', copied into a str (none: "") */
+void cby_text_of(cby_str *dst, const char *p)
+{
+	cby_str_dup(dst, p ? p : "", p ? (int64_t)strlen(p) : 0);
+}
+
 int64_t cby_str_len(const cby_str *s) { return str_len(s); }
 
 void cby_text(cby_str *dst, int what, int64_t i, double d)

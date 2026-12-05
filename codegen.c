@@ -1906,6 +1906,14 @@ static Op gen_str_builtin(CG *G, Expr *e, Op *sret)
 	case BUILTIN_EVENTS_STOP:
 		emit(G, "call void @%s()", e->as.call.builtin == BUILTIN_EVENTS_RUN ? "cby_events_run" : "cby_events_stop");
 		return op("undef");
+	case BUILTIN_ADDRESSES_TEXT: {
+		Op a = gen_val(G, args->items[0]);
+		Op dst = sret ? *sret : new_temp_slot(G, &t_str, true);
+		emit(G, "call void @cby_text_of(ptr %s, ptr %s)", dst.s, a.s);
+		if (!sret)
+			temp_initialized(G, dst);
+		return dst;
+	}
 	case BUILTIN_ADDRESSES_OF_TEXT:
 	case BUILTIN_ADDRESSES_OF_ITEMS: {
 		Op p = gen_place(G, args->items[0]), r = tmp(G);
@@ -3890,6 +3898,7 @@ static const char *runtime_decls_files =
 	"declare ptr @cby_allocate(i64, i64, ptr, i32, i32)\n"
 	"declare ptr @cby_reallocate(ptr, i64, i64, ptr, i32, i32)\n"
 	"declare ptr @cby_text_address(ptr)\n"
+	"declare void @cby_text_of(ptr, ptr)\n"
 	"declare void @cby_drop_nested(ptr, i64, ptr)\n"
 	"declare void @rt_set_lib_call(ptr, i32, i32)\n"
 	"declare void @rt_worker_check(ptr, ptr, i32, i32)\n"
@@ -4595,6 +4604,8 @@ static int compile_wasm(Sema *S, const CompileOptions *opt, const char *out_name
 	for (int i = 0; i < prog->natives.len && nlibs < 38; i++) {
 		NativeLib *nl = &prog->natives.items[i];
 		char path[4096];
+		if (nl->c_lib)
+			continue;   /* (extern library: none in WebAssembly) */
 		if (nl->source) {
 			libs[nlibs++] = (char *)nl->source;   /* (use local: one's own C, built for WebAssembly too) */
 			continue;
@@ -4633,6 +4644,42 @@ static int compile_wasm(Sema *S, const CompileOptions *opt, const char *out_name
 		return 1;
 	}
 	return 0;
+}
+
+/* extern library "z": when there's no libz.so to link with (a system with
+ * the library but not its "-dev" files), the versioned file the
+ * interpreter would load, libz.so.1, named for -l: (true, its name) */
+static bool c_library_file(const char *name, char *out, size_t size)
+{
+#ifdef __APPLE__
+	(void)name, (void)out, (void)size;
+	return false;
+#else
+	static const char *dirs[] = { "/usr/lib", "/usr/lib64", "/usr/local/lib", "/usr/lib/x86_64-linux-gnu",
+				      "/usr/lib/aarch64-linux-gnu", "/lib/x86_64-linux-gnu", "/lib/aarch64-linux-gnu" };
+	char file[512], full[1024];
+	snprintf(file, sizeof file, "lib%s.so", name);
+	for (size_t d = 0; d < sizeof dirs / sizeof *dirs; d++) {
+		snprintf(full, sizeof full, "%s/%s", dirs[d], file);
+		if (access(full, R_OK) == 0)
+			return false;   /* (-l finds it) */
+	}
+	size_t fl = strlen(file);
+	*out = 0;
+	for (size_t d = 0; d < sizeof dirs / sizeof *dirs; d++) {
+		DIR *dir = opendir(dirs[d]);
+		if (!dir)
+			continue;
+		struct dirent *de;
+		while ((de = readdir(dir)))
+			if (strncmp(de->d_name, file, fl) == 0 && de->d_name[fl] == '.' && (!*out || strcmp(de->d_name, out) < 0))
+				snprintf(out, size, "%s", de->d_name);
+		closedir(dir);
+		if (*out)
+			return true;
+	}
+	return false;
+#endif
 }
 
 int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
@@ -4719,6 +4766,25 @@ int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 	for (int i = 0; i < prog->natives.len && argc < 200; i++) {
 		NativeLib *nl = &prog->natives.items[i];
 		char path[4096];
+		if (nl->c_lib) {
+			/* extern library: linked by its name (-l), or its file */
+			if (strchr(nl->c_lib, '/') || strstr(nl->c_lib, ".so") || strstr(nl->c_lib, ".dylib")) {
+				if (!strchr(nl->c_lib, '/')) {
+					snprintf(path, sizeof path, "-l:%s", nl->c_lib);
+					argv[argc++] = strdup(path);
+				} else {
+					argv[argc++] = (char *)nl->c_lib;
+				}
+			} else {
+				char file[1024];
+				if (c_library_file(nl->c_lib, file, sizeof file))
+					snprintf(path, sizeof path, "-l:%s", file);   /* (only lib<name>.so.<N> there: no "-dev" files) */
+				else
+					snprintf(path, sizeof path, "-l%s", nl->c_lib);
+				argv[argc++] = strdup(path);
+			}
+			continue;
+		}
 		if (nl->source) {
 			argv[argc++] = (char *)nl->source;   /* (use local: one's own C, compiled in) */
 		} else {

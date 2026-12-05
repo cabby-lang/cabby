@@ -1428,7 +1428,9 @@ static void check_callback_arg(Checker *C, Expr **ap, Type *pt, const char *what
 	const char *n = a->kind == EXPR_IDENT ? a->as.ident.name : NULL;
 	GlobalName *g = n && !lookup_local(C, n) ? find_global(C, n, a->loc) : NULL;
 	if (!g || g->kind != GN_FN) {
-		check_expr(C, ap, CTX_READ, NULL);
+		Type *t = check_expr(C, ap, CTX_READ, NULL);
+		if (is_err(t) || type_eq(t, pt))
+			return;   /* (one kept in a variable or a field: the same shape) */
 		sema_error(a->loc, "expected the name of a function for %s (a '%s': '%s %s ...')", what, pt->name,
 			   ts(sig->ret_type ? sig->ret_type : &t_void), pt->name);
 		return;
@@ -2121,6 +2123,25 @@ static Type *check_builtin(Checker *C, Expr *call, Builtin b)
 		return check_addresses_builtin(C, call, b);
 	if (b == BUILTIN_ADDRESSES_OF_TEXT || b == BUILTIN_ADDRESSES_OF_ITEMS)
 		return check_of_text_items(C, call, b);
+	if (b == BUILTIN_ADDRESSES_TEXT) {
+		/* C's text: an address of its characters, to the '\0' after them */
+		ExprVec *args = &call->as.call.args;
+		if (args->len != 1) {
+			sema_error(call->loc, "'addresses.text' takes one argument: the address of C's text ('addresses.text Name')");
+			for (int i = 0; i < args->len; i++)
+				check_expr(C, &args->items[i], CTX_READ, NULL);
+			return &t_error;
+		}
+		Type *t = check_expr(C, &args->items[0], CTX_READ, NULL);
+		if (is_err(t))
+			return t;
+		if (t->kind != TY_ADDRESS || (t->inner && !(t->inner->kind == TY_INT && t->inner->bits == 8))) {
+			sema_error(args->items[0]->loc, "'addresses.text' takes the address of C's text (an 'address char', or "
+				   "'address'), not '%s'", ts(t));
+			return &t_error;
+		}
+		return &t_str;
+	}
 	if (b >= BUILTIN_ADDRESSES_ALLOCATE && b <= BUILTIN_ADDRESSES_REALLOCATE)
 		return check_memory_builtin(C, call, b);
 	if (b == BUILTIN_EVENTS_RUN || b == BUILTIN_EVENTS_STOP) {
@@ -4321,6 +4342,8 @@ static Type *check_expr_inner(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 			return to;
 		if (from->kind == TY_ADDRESS && to->kind == TY_ADDRESS)
 			return to;   /* the same memory, read as another kind */
+		if ((from->kind == TY_ADDRESS && to->kind == TY_CALLBACK) || (from->kind == TY_CALLBACK && to->kind == TY_ADDRESS))
+			return to;   /* a C function's address, as a plain address, or back */
 		sema_error(e->loc, "can't cast '%s' to '%s'; casts convert between numbers, bool and char", ts(from), ts(to));
 		return &t_error;
 	}
@@ -4330,6 +4353,40 @@ static Type *check_expr_inner(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 
 	case EXPR_SIZEOF: {
 		Type *t;
+		if (e->as.size_of.field) {
+			/* offsetof(T, A.B): each field along, in the struct it's in */
+			t = e->as.size_of.type ? resolve_type(C, e->as.size_of.type, 0, "offsetof") : &t_error;
+			if (is_err(t))
+				return t;
+			uint64_t at = 0;
+			const char *p = e->as.size_of.field;
+			while (*p) {
+				const char *dot = strchr(p, '.');
+				size_t len = dot ? (size_t)(dot - p) : strlen(p);
+				if (t->kind != TY_OBJECT || t->obj->kind == OBJ_OBJECT) {
+					sema_error(e->as.size_of.field_loc, "offsetof is for a struct or a union's fields (as C lays them "
+						   "out), and '%s' isn't one", ts(t));
+					return &t_error;
+				}
+				int k = -1;
+				for (int i = 0; i < t->obj->field_count && k < 0; i++)
+					if (strlen(t->obj->fields[i].name) == len && strncmp(t->obj->fields[i].name, p, len) == 0)
+						k = i;
+				if (k < 0) {
+					sema_error(e->as.size_of.field_loc, "'%s' has no field '%.*s'", ts(t), (int)len, p);
+					return &t_error;
+				}
+				at += t->obj->fields[k].offset;
+				t = t->obj->fields[k].type;
+				p += len + (dot ? 1 : 0);
+			}
+			e->kind = EXPR_INT;
+			memset(&e->as, 0, sizeof e->as);
+			e->as.int_lit.value = at;
+			e->as.int_lit.is_unsigned = true;
+			e->as.int_lit.longs = 1;
+			return &t_ulong;
+		}
 		C->unevaluated++;
 		if (e->as.size_of.type)
 			t = resolve_type(C, e->as.size_of.type, 0, "sizeof");
@@ -4405,6 +4462,15 @@ static bool link_wanted(Checker *C, Expr **ep, Ctx ctx, Type *expected, Type **o
 
 Type *check_expr(Checker *C, Expr **ep, Ctx ctx, Type *expected)
 {
+	/* a function's name where a callback is wanted (a field of a struct C
+	 * reads, a variable): the C function pointer to it */
+	if (expected && expected->kind == TY_CALLBACK && (*ep)->kind == EXPR_IDENT && !lookup_local(C, (*ep)->as.ident.name)) {
+		GlobalName *g = find_global(C, (*ep)->as.ident.name, (*ep)->loc);
+		if (g && g->kind == GN_FN) {
+			check_callback_arg(C, ep, expected, "it");
+			return (*ep)->ty;
+		}
+	}
 	Type *linked;
 	if (link_wanted(C, ep, ctx, expected, &linked))
 		return linked;
