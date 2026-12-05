@@ -17,7 +17,7 @@ cabby --check     prog.cby              type- and ownership-check only
 cabby --style     prog.cby              list names and calls that don't follow STYLE.md
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
-cabby --version                         which Cabby this is: "Cabby 1.80.1 (2026-12-05)"
+cabby --version                         which Cabby this is: "Cabby 1.80.1 (2026-12-06)"
 cabby --license                         Cabby's license (MIT)
 ```
 

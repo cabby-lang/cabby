@@ -189,6 +189,7 @@ a section of their own.
 | 1.78.0 | 5 December | Shapes that break into shards, cut at random (a pane cracking out from where it's hit; `set_shards false` for blocks), capes tethered so they're pulled free rather than stretched, and heroes walking up ramps again |
 | 1.79.0 | 5 December | Water that ripples (what falls in, wades through or splashes in rings it; `top_at`), a shine (`set_shine`: the sun glinting off water), shapes that melt into fluid (`set_melts`, `melt`) and ground that soaks it up (`set_soaks`), and many crates without slowing down; water's flicker gone |
 | 1.80.0 | 5 December | Fluids drawn as one smooth surface (metaballs; `set_smooth`), drops that cling to each other and to what they touch (`set_stickiness`: a drop on a dipped finger), melting in bigger drops so it's quick, and nothing pushing a drop through a floor |
+| 1.80.1 | 6 December | See-through shapes (glass, water, fluids) cast no shadow: no stripes on water in a glass (#117) |
 
 ---
 
