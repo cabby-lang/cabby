@@ -188,6 +188,7 @@ a section of their own.
 | 1.77.0 | 5 December | What playing the physics found: a hero not thrown up by crates or stepping back onto a box in the air, finer drops (`set_drop_size`) not flung out by a hero jumping in, water's current (`set_current`), drops joining water, and a waterfall in the playground |
 | 1.78.0 | 5 December | Shapes that break into shards, cut at random (a pane cracking out from where it's hit; `set_shards false` for blocks), capes tethered so they're pulled free rather than stretched, and heroes walking up ramps again |
 | 1.79.0 | 5 December | Water that ripples (what falls in, wades through or splashes in rings it; `top_at`), a shine (`set_shine`: the sun glinting off water), shapes that melt into fluid (`set_melts`, `melt`) and ground that soaks it up (`set_soaks`), and many crates without slowing down; water's flicker gone |
+| 1.80.0 | 5 December | Fluids drawn as one smooth surface (metaballs; `set_smooth`), drops that cling to each other and to what they touch (`set_stickiness`: a drop on a dipped finger), melting in bigger drops so it's quick, and nothing pushing a drop through a floor |
 
 ---
 
@@ -2969,6 +2970,41 @@ playing 1.78.0:
   hundred crates went from 21 milliseconds a frame to 6, two hundred
   settled from 6 to under 1. The playground clears thrown crates past
   the fortieth, oldest first, and has a ball of ice to touch.
+
+*Version 1.80.0, water that looks and clings like water.* Asked for
+after 1.79.0: a ball melting slowed everything down, the fluid still
+looked like balls, and could drops stick to each other, and to a finger
+poked in, as water does?
+
+* **Melting quickly.** A big ball melted into 20000 drops five
+  centimetres apart: 58 milliseconds a frame. Now a big shape melts in
+  bigger drops, about fifteen hundred at most: 7.
+* **One smooth surface.** Each drop is a ball of "density", fading out to
+  twice its size; they're summed on a grid round the fluid (a little
+  under a drop apart), and its surface is where the sum is 0.6, found in
+  each cube of the grid cut in six tetrahedra along its long diagonal
+  (marching tetrahedra: no table of 256 cases), each point where it
+  crosses an edge made once and shared, its normal the way the sum falls
+  away there. A drop with fewer than two near it is a bead of its own.
+  The first try, on a hashed grid, took 14 milliseconds a frame for 2600
+  drops; a plain grid round them, each point shared, and beads for spray
+  (so the grid could be coarser) brought it to 2. `set_smooth false`
+  draws a ball each, as before.
+* **Clinging** (`set_stickiness`, 0.3 to begin with). Drops are drawn
+  toward those a little way off and pushed from those very near
+  (Akinci, Akinci and Teschner's cohesion, its strength first ten times
+  too much: the water jumped out of the glass), so they gather into
+  beads and hold together. A drop within half its size of something
+  solid is drawn onto it and held from sliding along it, moving as it
+  moves: a finger dipped in water and lifted out has a drop hanging from
+  it (ten drops' worth; none, with no stickiness).
+* **Through the floor.** With clinging, drops were found below the
+  ground: a hero standing in the glass pushed a drop under it down into
+  the floor, the floor having had its turn already. Now a drop meets what
+  moves first, and what doesn't last.
+* In the playground, the tap pours a stream (faster, so each pour has
+  room), its glass holds fifteen hundred drops, and the waterfall's drops
+  are eight centimetres, so it comes off the edge as a sheet.
 
 ## Along the way (dates not recorded)
 
