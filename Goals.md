@@ -267,9 +267,13 @@ grows to meet it.
     and a struct found from a field inside it; C's text as a `str`
     (`addresses.text`); and `cabby bind`, a library's headers written as
     Cabby declarations, each place checked by a C compiler.*
-  - [ ] *wlroots' own bindings and a `wayland` library in Cabby (its
+  - [x] *wlroots' own bindings and a `wayland` library in Cabby (its
     lists and signals as handlers); a way for scripts to talk to it (a
-    socket, as Sway's `swaymsg`).*
+    socket, as Sway's `swaymsg`): `cabpatch msg` (1.81.1, and Cabpatch's
+    first milestone: it tiles, focuses, has workspaces and keys, tested
+    headless with real windows).*
+  - [ ] *A settings script run at start, bars (layer-shell, for Waybar),
+    several screens, animations.*
 - [ ] A web browser, and a server, both in Cabby: the browser syncs its
   settings, bookmarks, history and passwords with the server, on your own
   computer, so every computer has the same.
