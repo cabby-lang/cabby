@@ -3,7 +3,8 @@
 // steps, knock over a stack of crates, wade into a pond where crates float
 // and stones sink, stand under a tap pouring water into a glass, push
 // open a door, watch a barrel roll down a hill and a flag in the wind,
-// and break a window (F throws a crate at it).
+// break a window (F throws a crate at it), and watch crates carried down
+// a stream and over a waterfall into the pond.
 //
 //     cabby examples/physics.cby
 use world
@@ -14,6 +15,8 @@ object playground : world.window {
 	world.fluid Water
 	int Thrown
 	world.joint Hinge
+	world.fluid Falls
+	int Floated
 
 	void build {
 		set_title "Physics playground"
@@ -37,7 +40,17 @@ object playground : world.window {
 		add_box 0.3, 1.2, 8, "dimgray", 14.15, 0.6, 6
 		add_box 8.6, 1.2, 0.3, "dimgray", 10, 0.6, 1.85
 		add_box 8.6, 1.2, 0.3, "dimgray", 10, 0.6, 10.15
-		add_pool 8, 1, 8, "", 10, 0.5, 6
+		world.shape Pond = add_pool 8, 0.98, 8, "", 10, 0.51, 6
+		Pond.set_current 0, 0.4
+		// a stream above it, its current carrying what floats over the edge:
+		// a waterfall into the pond
+		add_box 2.6, 2, 6.2, "slategray", 10, 1, -0.9
+		add_box 0.3, 0.7, 6.2, "dimgray", 8.55, 2.35, -0.9
+		add_box 0.3, 0.7, 6.2, "dimgray", 11.45, 2.35, -0.9
+		add_box 2.6, 0.7, 0.3, "dimgray", 10, 2.35, -3.85
+		world.shape Stream = add_pool 2.6, 0.45, 6, "", 10, 2.225, -0.8
+		Stream.set_current 0, 1.5
+		Falls = add_fluid 0.05, 0.05, 0.05, "#5fa8f0b0", 10, 2.3, 2.3
 		for I in 3 {
 			world.shape Wood = add_box 0.8, 0.8, 0.8, "sandybrown", 8 + I * 1.5, 3 + I, 5
 			Wood.set_tumbles true
@@ -78,6 +91,7 @@ object playground : world.window {
 		Hero.set_capsule 0.3
 		Hero.set_climb 0.35
 		Hero.set_density 950
+		Hero.set_bounce 0
 		world.cloth Cape = add_cloth 0.6, 1.1, "purple", 0, 1.0, 4.3
 		Cape.pin_top_to Hero
 		on_frame step
@@ -123,8 +137,18 @@ object playground : world.window {
 			C.set_spin 3, 0, 2
 			Thrown++
 		}
-		if Water.count < 600 && frame % 3 == 0 {
+		if Water.count < 2500 {
 			Water.pour -6.1, 2.4, 6, 0, -1, 0, 7
+		}
+		// the waterfall, poured along the stream's edge; it joins the pond
+		for I in 40 {
+			Falls.pour 8.75 + I * 0.0625, 2.4, 2.24, 0, -(I % 3) * 0.4, 1.3 + (I % 4) * 0.15, 1
+		}
+		// now and then a crate set floating at the stream's head
+		if frame % 180 == 60 && Floated < 8 {
+			world.shape Log = add_box 0.5, 0.5, 0.5, "burlywood", 9.4 + (Floated % 3) * 0.6, 2.9, -3.2
+			Log.set_tumbles true
+			Floated++
 		}
 		follow Hero, 7, 3
 	}

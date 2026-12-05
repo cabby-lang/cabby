@@ -188,6 +188,10 @@ newest Cabby and runs its tests).
     (`set_capsule`), cylinders that roll, joints (pins, hinges with
     motors and limits, ropes) for doors, lanterns and wheels, cloth
     (flags, curtains, capes) and shapes that shatter.*
+  - [x] *What playing it found (1.77.0): a hero no longer thrown up by
+    crates it runs into, nor stepping back onto a box in the air; finer
+    drops (`set_drop_size`) that a hero jumping in doesn't fling out;
+    water's current (`set_current`), and a waterfall into the pond.*
   - [ ] *Your `play.cby` is the seed of it: Majd the Boy walking and
     running (Shift, from 1.31.0), a phoenix on his shoulder, coins to
     collect.*

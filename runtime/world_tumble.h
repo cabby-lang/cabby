@@ -1122,7 +1122,10 @@ static void push_tumbler(Shape *s, Shape *o, D3 p, D3 n)
 	D3 rn = d3_cross(rp, n);
 	double k = 1 / ms + 1 / mo + d3_dot(rn, inv_inertia_times(&t, rn));
 	double j = -vn / k;
+	double vy = s->vy;
 	s->vx += n.x * j / ms, s->vy += n.y * j / ms, s->vz += n.z * j / ms;
+	if ((s->capsule > 0 || s->climb > 0) && !s->was_on_ground && n.y < 0.7 && s->vy > fmax(vy, 0))
+		s->vy = fmax(vy, 0);   /* (a hero: as meet_still) */
 	o->vx -= n.x * j / mo, o->vy -= n.y * j / mo, o->vz -= n.z * j / mo;
 	r->spin = d3_sub(r->spin, inv_inertia_times(&t, d3_scale(rn, j)));
 	r->quiet = 0;
