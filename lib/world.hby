@@ -204,6 +204,8 @@ extern void cby_world_fluid_remove long fluid
 extern double cby_world_fluid_drop_x long fluid, long i
 extern double cby_world_fluid_drop_y long fluid, long i
 extern double cby_world_fluid_drop_z long fluid, long i
+extern void cby_world_shape_set_capsule long shape, double radius
+extern double cby_world_shape_capsule long shape
 extern void cby_world_set_gravity long win, double g
 extern double cby_world_gravity long win
 extern double cby_world_shape_distance_to long shape, long other
@@ -575,6 +577,19 @@ object world.shape {
 
 	double climb const {
 		return cby_world_shape_climb Id
+	}
+
+	// falling, it's a capsule (a cylinder with round ends, upright) this
+	// wide (its radius, in metres), as tall as it is, its middle its box's,
+	// not its box: as a hero is in most games, it slides along walls and
+	// round corners, rides up a kerb lower than its radius, and stands on a
+	// slope at one point (0: its box again, to begin with)
+	void set_capsule double Radius const {
+		cby_world_shape_set_capsule Id, Radius
+	}
+
+	double capsule const {
+		return cby_world_shape_capsule Id
 	}
 
 	// it turns as it falls, as a real crate or ball does: tips over an

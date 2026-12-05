@@ -458,6 +458,7 @@ typedef struct Shape {
 	int water;            /* water (add_pool): not solid; what falls in it floats or sinks */
 	double waves;         /* (water's: how high its waves are, metres) */
 	double wet;           /* how much of it is under water, 0 to 1 (this frame) */
+	double capsule;       /* falling, a capsule this wide (radius), as tall as its box: a hero (0: its box) */
 	/* its slot's use: a slot is used again once its shape is removed, and
 	 * a shape's id is its slot and this, so an id kept after its shape was
 	 * removed doesn't reach the next shape in its slot */
@@ -2283,6 +2284,54 @@ static void meet_still(int64_t world_id, int64_t id, Shape *s, int j, D3 n, doub
 	}
 }
 
+/* a capsule (s's: upright, as tall as its box a, its radius s->capsule)
+ * in o (slot j, its body b): balls along it, half a radius apart, each
+ * met as a ball is; the deepest: its depth (0: none), the way out, how
+ * high what it met goes */
+static double capsule_contact(const Shape *s, Body a, const Shape *o, Body b, D3 *n, double *top)
+{
+	double r = s->capsule;
+	D3 c = d3_scale(d3_add(a.lo, a.hi), 0.5);
+	double y0 = a.lo.y + r, y1 = a.hi.y - r;
+	if (y1 < y0)
+		y0 = y1 = c.y;   /* (shorter than it's wide: one ball) */
+	int nb = (int)ceil((y1 - y0) / (r * 0.5)) + 1;
+	if (nb > 64)
+		nb = 64;
+	int plane = o->model < 0 && o->mesh == MESH_PLANE;
+	int exact = is_exact(o);
+	int nparts = exact ? 0 : solid_parts(o);
+	double best = 0;
+	for (int i = 0; i < nb; i++) {
+		double y = nb > 1 ? y0 + (y1 - y0) * i / (nb - 1) : y0;
+		Body ball = { 1, { c.x, y, c.z }, r, { c.x - r, y - r, c.z - r }, { c.x + r, y + r, c.z + r } };
+		if (ball.lo.x > b.hi.x || b.lo.x > ball.hi.x || ball.lo.y > b.hi.y || b.lo.y > ball.hi.y ||
+		    ball.lo.z > b.hi.z || b.lo.z > ball.hi.z)
+			continue;
+		if (exact) {
+			D3 w;
+			double t = 0, in = exact_contact(o, &ball, &w, &t);
+			if (in > best)
+				best = in, *n = w, *top = t;
+			continue;
+		}
+		for (int pk = 0; pk < (nparts ? nparts : 1); pk++) {
+			Body bb = b;
+			if (nparts) {
+				V3 lo, hi;
+				part_box(o, pk, &lo, &hi);
+				bb.ball = 0;
+				bb.lo = (D3){ lo.x, lo.y, lo.z }, bb.hi = (D3){ hi.x, hi.y, hi.z };
+			}
+			D3 w;
+			double in;
+			if (contact(&ball, &bb, plane, &w, &in) && in > best)
+				best = in, *n = w, *top = bb.ball ? bb.c.y + bb.r : bb.hi.y;
+		}
+	}
+	return best;
+}
+
 static void physics_meet(int64_t world_id, int64_t id)
 {
 	Shape *s = &shapes[id - 1];
@@ -2302,6 +2351,35 @@ static void physics_meet(int64_t world_id, int64_t id)
 			if (o->world != world_id || !o->alive || !o->solid || roots[j] == id)
 				continue;
 			Body whole = still[j];
+			if (s->capsule > 0 && nown == 1 && !(o->falls && !o->joined && !o->tumbles)) {
+				/* a capsule (a hero): what it meets, the deepest first */
+				for (int round = 0; round < 4; round++) {
+					Body a = still[id - 1];
+					D3 c = d3_scale(d3_add(a.lo, a.hi), 0.5);
+					double r = s->capsule;
+					D3 lo = { fmin(a.lo.x, c.x - r), a.lo.y, fmin(a.lo.z, c.z - r) },
+					   hi = { fmax(a.hi.x, c.x + r), a.hi.y, fmax(a.hi.z, c.z + r) };
+					if (lo.x > whole.hi.x || whole.lo.x > hi.x || lo.y > whole.hi.y || whole.lo.y > hi.y ||
+					    lo.z > whole.hi.z || whole.lo.z > hi.z)
+						break;
+					D3 n;
+					double top = 0, depth = capsule_contact(s, a, o, whole, &n, &top);
+					if (depth <= 1e-9)
+						break;
+					if (o->tumbles) {
+						D3 p = { c.x - n.x * r, fmax(a.lo.y, fmin(a.hi.y, c.y - n.y * (a.hi.y - a.lo.y) / 2)), c.z - n.z * r };
+						push_tumbler(s, o, p, n);
+						if (n.y < -0.7 && s->was_on_ground) {
+							o->y += n.y * depth;
+							moved(world_id, roots[j]);
+							whole = still[j];
+							continue;
+						}
+					}
+					meet_still(world_id, id, s, j, n, depth, top, a.lo.y);
+				}
+				continue;
+			}
 			if (is_exact(o)) {
 				/* (its triangles, the deepest first, a few times over) */
 				for (int k = 0; k < nown; k++)
@@ -2564,6 +2642,13 @@ void cby_world_shape_set_spin(int64_t id, double x, double y, double z)
 	r->spin = (D3){ x, y, z };
 	r->quiet = 0;
 }
+void cby_world_shape_set_capsule(int64_t id, double r)
+{
+	if (!(r >= 0))
+		fail("%s", "a capsule's radius is 0 (its box again) or more, in metres");
+	shape(id)->capsule = r;
+}
+double cby_world_shape_capsule(int64_t id) { return shape(id)->capsule; }
 void cby_world_set_gravity(int64_t id, double g) { world(id)->gravity = g; }
 double cby_world_gravity(int64_t id) { return world(id)->gravity; }
 
