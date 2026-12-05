@@ -197,6 +197,8 @@ newest Cabby and runs its tests).
     stretched, when caught; ramps walked up again.*
   - [x] *Water that ripples and glints (1.79.0), shapes that melt into
     fluid and ground that soaks it up, and hundreds of crates at speed.*
+  - [x] *Fluids that look like water (1.80.0), one smooth surface round
+    their drops, and drops that cling to each other and to a finger.*
   - [ ] *Your `play.cby` is the seed of it: Majd the Boy walking and
     running (Shift, from 1.31.0), a phoenix on his shoulder, coins to
     collect.*

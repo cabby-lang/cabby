@@ -206,6 +206,10 @@ extern void cby_world_fluid_set_viscosity long fluid, double v
 extern void cby_world_fluid_set_color long fluid, str color
 extern void cby_world_fluid_set_drop_size long fluid, double m
 extern double cby_world_fluid_drop_size long fluid
+extern void cby_world_fluid_set_smooth long fluid, bool on
+extern void cby_world_fluid_set_stickiness long fluid, double k
+extern double cby_world_fluid_stickiness long fluid
+extern bool cby_world_fluid_smooth long fluid
 extern void cby_world_fluid_remove long fluid
 extern double cby_world_fluid_drop_x long fluid, long i
 extern double cby_world_fluid_drop_y long fluid, long i
@@ -1003,6 +1007,27 @@ object world.fluid {
 
 	double drop_size const {
 		return cby_world_fluid_drop_size Id
+	}
+
+	// drawn as one smooth surface round its drops, as water is (true, to
+	// begin with), or a small ball for each drop
+	void set_smooth bool On const {
+		cby_world_fluid_set_smooth Id, On
+	}
+
+	bool smooth const {
+		return cby_world_fluid_smooth Id
+	}
+
+	// how much its drops cling to each other (into beads, a body of it
+	// holding together) and to what they touch (a drop on a finger, on the
+	// side of a glass): 0, not at all, to 1; water's 0.3, to begin with
+	void set_stickiness double Stickiness const {
+		cby_world_fluid_set_stickiness Id, Stickiness
+	}
+
+	double stickiness const {
+		return cby_world_fluid_stickiness Id
 	}
 
 	void remove const {

@@ -12,9 +12,9 @@
  * flow, pour, splash and fill what holds them. They're kept as dense as
  * water is, each step (Macklin and Müller's position-based fluids: each
  * drop moved until those near it are as close as water's), meet what's
- * solid as balls do, and push what falls or tumbles as they hit it. Drawn,
- * each is a small see-through ball, bigger than it is, so they run
- * together. */
+ * solid as balls do, and push what falls or tumbles as they hit it. They
+ * cling, to each other and to what they touch. Drawn, it's one smooth
+ * surface round them (below). */
 
 /* ---- water */
 
@@ -367,9 +367,12 @@ typedef struct Fluid {
 	int n, cap;
 	D3 *x, *v, *p;        /* each drop's place, velocity, and where it's going this step */
 	double *lambda;
+	unsigned char *near;  /* (how many drops are near each, last step: few, it's spray) */
 	Color color;
 	double viscosity;     /* 0 to 1: water 0.05, honey 0.6 */
 	double size;          /* metres between its drops, at rest */
+	double stick;         /* how much its drops cling to each other and to what they touch, 0 to 1 */
+	int smooth;           /* drawn as one surface (to begin with), not a ball each */
 	uint32_t soak_seed;   /* (which drops are soaked up: the same each time) */
 	int64_t drawn;        /* its shape (a mesh) */
 } Fluid;
@@ -435,6 +438,7 @@ static void fluid_room(Fluid *f, int more)
 	f->v = realloc(f->v, sizeof *f->v * (size_t)f->cap);
 	f->p = realloc(f->p, sizeof *f->p * (size_t)f->cap);
 	f->lambda = realloc(f->lambda, sizeof *f->lambda * (size_t)f->cap);
+	f->near = realloc(f->near, (size_t)f->cap);
 }
 
 static void add_drop(Fluid *f, D3 x, D3 v)
@@ -444,6 +448,7 @@ static void add_drop(Fluid *f, D3 x, D3 v)
 	f->v[f->n] = v;
 	f->p[f->n] = x;
 	f->lambda[f->n] = 0;
+	f->near[f->n] = 0;
 	f->n++;
 }
 
@@ -533,6 +538,8 @@ static int cap_near_solid, nnear_solid;
 /* a drop at p, out of what's solid it went into; its velocity v, along
  * what it meets (and what falls or tumbles pushed by it) */
 static double drop_soak;   /* (the last drop_meets: how fast what it met soaks it up) */
+static double drop_band;   /* (how near a drop clings to what's solid: 0, it doesn't) */
+static double drop_pull;   /* (and how much it's drawn onto it, each step, 0 to 1) */
 
 static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v, double rad, int push)
 {
@@ -566,10 +573,18 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v, double rad, int 
 		if (first < far)
 			*p = d3_add(from, d3_scale(dir, fmax(first - 0.001, 0)));
 	}
-	Body d = { 1, *p, rad, d3_sub(*p, (D3){ rad, rad, rad }), d3_add(*p, (D3){ rad, rad, rad }) };
+	/* (met as a ball a little bigger, if it clings: near enough, it's
+	 * drawn onto what's there, rather than pushed out of it) */
+	double band = drop_band, reach = rad + band;
+	Body d = { 1, *p, reach, d3_sub(*p, (D3){ reach, reach, reach }), d3_add(*p, (D3){ reach, reach, reach }) };
+	/* (what moves first, then what doesn't: a hero standing in it can't
+	 * push a drop down into the floor, the floor having had its say) */
+	for (int pass = 0; pass < 2; pass++)
 	for (int k = 0; k < nnear_solid; k++) {
 		int j = near_solid[k];
 		Shape *o = &shapes[j];
+		if ((o->falls || o->tumbles) != (pass == 0))
+			continue;
 		D3 n;
 		double depth = 0;
 		if (near_exact[k]) {
@@ -593,13 +608,13 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v, double rad, int 
 			D3 q = nearest_in_box(&t, d.c);
 			D3 dd = d3_sub(d.c, q);
 			double len = d3_len(dd);
-			if (len < rad && len > 1e-9) {
-				depth = rad - len, n = d3_scale(dd, 1 / len);
+			if (len < reach && len > 1e-9) {
+				depth = reach - len, n = d3_scale(dd, 1 / len);
 			} else if (len <= 1e-9) {
 				D3 out;
 				double in;
 				if (inside_box(&t, d.c, &out, &in))
-					depth = in + rad, n = out;
+					depth = in + reach, n = out;
 			}
 		} else {
 			Body b = near_body[k];
@@ -624,9 +639,20 @@ static void drop_meets(int64_t world_id, D3 from, D3 *p, D3 *v, double rad, int 
 		if (depth <= 0)
 			continue;
 		drop_soak = fmax(drop_soak, o->soaks);
+		depth -= band;
+		if (depth <= 0) {
+			/* (near it, not in it: it clings, drawn onto it a little, and
+			 * slowed along it, moving as it does) */
+			*p = d3_add(*p, d3_scale(n, depth * drop_pull));
+			D3 vo = { o->vx, o->vy, o->vz };
+			D3 rel = d3_sub(d3_sub(*p, from), d3_scale(vo, PHYSICS_DT));
+			D3 along = d3_sub(rel, d3_scale(n, d3_dot(rel, n)));
+			*p = d3_sub(*p, d3_scale(along, drop_pull * 0.6));
+			continue;
+		}
 		*p = d3_add(*p, d3_scale(n, depth));
 		d.c = *p;
-		d.lo = d3_sub(*p, (D3){ rad, rad, rad }), d.hi = d3_add(*p, (D3){ rad, rad, rad });
+		d.lo = d3_sub(*p, (D3){ reach, reach, reach }), d.hi = d3_add(*p, (D3){ reach, reach, reach });
 		/* (its velocity into it gone, and slowed along it a little) */
 		D3 vo = { o->vx, o->vy, o->vz };
 		D3 rel = d3_sub(*v, vo);
@@ -716,6 +742,10 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 		});
 	}
 	nbr_at[f->n] = nn;
+	for (int i = 0; i < f->n; i++) {
+		int c = nbr_at[i + 1] - nbr_at[i];
+		f->near[i] = (unsigned char)(c > 255 ? 255 : c);
+	}
 	double eps = 600.0 / (drop_rest * drop_rest) * 1e-4;
 	double corr_w = poly6(0.04 * drop_h * drop_h);
 	for (int it = 0; it < 3; it++) {
@@ -756,7 +786,9 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 			if (it == 2) {
 				/* (out of what's solid: at the end of the step's pushing) */
 				D3 vel = d3_scale(d3_sub(f->p[i], f->x[i]), 1 / dt);
+				drop_band = f->stick > 0 ? drop_d * 0.5 : 0, drop_pull = f->stick * 0.5;
 				drop_meets(world_id, f->x[i], &f->p[i], &vel, drop_r, 1);
+				drop_band = drop_pull = 0;
 				if (drop_soak > 0) {
 					/* (on ground that soaks it up: now and then, gone) */
 					f->soak_seed = f->soak_seed * 1664525u + 1013904223u;
@@ -778,6 +810,27 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 		if (now > most)
 			v = d3_scale(v, most / now);
 		f->v[i] = v;
+	}
+	/* drawn together (cohesion, as Akinci, Akinci and Teschner have it):
+	 * each drop pulled toward those a little way off, pushed from those
+	 * very near, so drops gather into beads and a body of it holds
+	 * together at its top, as water's does */
+	if (f->stick > 0) {
+		double h = drop_h, h6 = pow(h, 6) / 64, gam = f->stick * 3;
+		for (int i = 0; i < f->n; i++) {
+			D3 a = { 0, 0, 0 };
+			for (int q = nbr_at[i]; q < nbr_at[i + 1]; q++) {
+				int j = nbr[q];
+				D3 d = d3_sub(f->p[j], f->p[i]);
+				double r = d3_len(d);
+				if (r >= h || r < 1e-9)
+					continue;
+				double c3 = (h - r) * (h - r) * (h - r) * r * r * r;
+				double k = (r > h / 2 ? c3 : 2 * c3 - h6) / h6;
+				a = d3_add(a, d3_scale(d, k / r));
+			}
+			f->v[i] = d3_add(f->v[i], d3_scale(a, gam * dt));
+		}
 	}
 	double c = f->viscosity;
 	if (c > 0) {
@@ -828,12 +881,234 @@ static void fluid_step(int64_t world_id, Fluid *f, double gravity)
 		f->x[kept] = f->p[i];
 		f->v[kept] = f->v[i];
 		f->p[kept] = f->p[i];
+		f->near[kept] = f->near[i];
 		kept++;
 	}
 	f->n = kept;
 }
 
-/* drawn: a small ball for each drop, bigger than it, so they run together */
+/* ---- drawn: one smooth surface round its drops, as water's is (the
+ * drops are balls of a "density" that fades from each one's middle to
+ * twice its size; summed on a grid of points, made only where drops are;
+ * its surface is where that sum is 0.75, found in each cube of the grid
+ * cut in six tetrahedra, Bloomenthal's and Wyvill's metaballs, its
+ * normals the way the sum falls away; on a grid round the fluid, a
+ * little over half a drop apart). A drop alone is a bead, near
+ * others it runs into them. Or (set_smooth false) a small ball each. */
+
+#define SPRAY 2              /* (a drop with fewer near it than this: spray, a bead) */
+
+static float *dense;          /* (the drops' sum at each point of a grid round them) */
+static size_t cap_dense;
+/* (each edge of the grid the surface crosses: its point in the mesh, made
+ * once, shared by the triangles round it) */
+static int64_t *edge_key;
+static uint32_t *edge_at;
+static int cap_edges, nedges;
+
+/* where the surface crosses from a (inside) to b: its place and normal
+ * (the way the sum falls, worked out from the points beside each) */
+static void surface_point(const float *F, int nx, int ny, int nz, double g, D3 o, int a, int b, float iso, float *out)
+{
+	int ax = a % nx, ay = a / nx % ny, az = a / (nx * ny), bx = b % nx, by = b / nx % ny, bz = b / (nx * ny);
+	float fa = F[a], fb = F[b];
+	float t = (fa - iso) / (fa - fb);
+	out[0] = (float)(o.x + (ax + (bx - ax) * t) * g);
+	out[1] = (float)(o.y + (ay + (by - ay) * t) * g);
+	out[2] = (float)(o.z + (az + (bz - az) * t) * g);
+	float ga[3], gb[3];
+	int pts[2][3] = { { ax, ay, az }, { bx, by, bz } };
+	for (int w = 0; w < 2; w++) {
+		int x = pts[w][0], y = pts[w][1], z = pts[w][2];
+		float *gr = w ? gb : ga;
+		gr[0] = F[(size_t)(z * ny + y) * nx + (x + 1 < nx ? x + 1 : x)] - F[(size_t)(z * ny + y) * nx + (x > 0 ? x - 1 : x)];
+		gr[1] = F[(size_t)(z * ny + (y + 1 < ny ? y + 1 : y)) * nx + x] - F[(size_t)(z * ny + (y > 0 ? y - 1 : y)) * nx + x];
+		gr[2] = F[(size_t)((z + 1 < nz ? z + 1 : z) * ny + y) * nx + x] - F[(size_t)((z > 0 ? z - 1 : z) * ny + y) * nx + x];
+	}
+	float n[3], len = 0;
+	for (int k = 0; k < 3; k++) {
+		n[k] = -(ga[k] + (gb[k] - ga[k]) * t);   /* (out: the way it falls) */
+		len += n[k] * n[k];
+	}
+	len = sqrtf(len);
+	for (int k = 0; k < 3; k++)
+		out[3 + k] = len > 1e-9f ? n[k] / len : (k == 1);
+}
+
+/* the mesh's point where the surface crosses the edge from a to b (a
+ * before b in the grid), made the first time */
+static uint32_t surface_vertex(Mesh *m, const float *F, int nx, int ny, int nz, double g, D3 o, int a, int b, float iso)
+{
+	int lo = a < b ? a : b, hi = a < b ? b : a;
+	/* (which way it goes from lo: along x, y and z, or some of them) */
+	int lx = lo % nx, ly = lo / nx % ny, hx = hi % nx, hy = hi / nx % ny;
+	int kind = (hx != lx) | (hy != ly) << 1 | ((lo / (nx * ny)) != (hi / (nx * ny))) << 2;
+	int64_t key = (int64_t)lo * 8 + kind;
+	if (nedges * 2 >= cap_edges) {
+		/* (more room: put again) */
+		int was = cap_edges;
+		int64_t *ok = edge_key;
+		uint32_t *oa = edge_at;
+		cap_edges = was ? was * 2 : 4096;
+		edge_key = calloc((size_t)cap_edges, sizeof *edge_key);
+		edge_at = malloc(sizeof *edge_at * (size_t)cap_edges);
+		for (int k = 0; k < was; k++)
+			if (ok[k]) {
+				uint64_t h = (uint64_t)ok[k] * 0x9E3779B97F4A7C15ull;
+				int at = (int)(h >> 33) & (cap_edges - 1);
+				while (edge_key[at])
+					at = (at + 1) & (cap_edges - 1);
+				edge_key[at] = ok[k], edge_at[at] = oa[k];
+			}
+		free(ok), free(oa);
+	}
+	uint64_t h = (uint64_t)(key + 1) * 0x9E3779B97F4A7C15ull;
+	int at = (int)(h >> 33) & (cap_edges - 1);
+	while (edge_key[at]) {
+		if (edge_key[at] == key + 1)
+			return edge_at[at];
+		at = (at + 1) & (cap_edges - 1);
+	}
+	float pt[6];
+	surface_point(F, nx, ny, nz, g, o, F[a] > iso ? a : b, F[a] > iso ? b : a, iso, pt);
+	uint32_t v = (uint32_t)m->nv;
+	mesh_vertex(m, pt[0], pt[1], pt[2], pt[3], pt[4], pt[5], 0, 0);
+	edge_key[at] = key + 1, edge_at[at] = v;
+	nedges++;
+	return v;
+}
+
+/* a triangle of the mesh's points, turned to face the way their normals do */
+static void surface_tri(Mesh *m, uint32_t a, uint32_t b, uint32_t c)
+{
+	const float *pa = m->v + VERT * a, *pb = m->v + VERT * b, *pc = m->v + VERT * c;
+	float e1[3] = { pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2] }, e2[3] = { pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2] };
+	float fn[3] = { e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
+	float d = fn[0] * (pa[3] + pb[3] + pc[3]) + fn[1] * (pa[4] + pb[4] + pc[4]) + fn[2] * (pa[5] + pb[5] + pc[5]);
+	if (a == b || b == c || a == c)
+		return;
+	if (d < 0)
+		mesh_triangle(m, a, c, b);
+	else
+		mesh_triangle(m, a, b, c);
+}
+
+static void fluid_surface(Fluid *f, Mesh *m)
+{
+	if (!f->n)
+		return;
+	double R = drop_d * 2;               /* (how far a drop's density reaches) */
+	float iso = 0.6f;
+	D3 lo = { 1e300, 1e300, 1e300 }, hi = { -1e300, -1e300, -1e300 };
+	int body = 0;
+	for (int i = 0; i < f->n; i++)
+		if (f->near[i] >= SPRAY)
+			lo = d3_lo(lo, f->x[i]), hi = d3_hi(hi, f->x[i]), body++;
+	if (!body)
+		return;
+	lo = d3_sub(lo, (D3){ R, R, R }), hi = d3_add(hi, (D3){ R, R, R });
+	/* (the grid: most of a drop apart; coarser, spread far) */
+	double g = drop_d * 0.8;
+	for (;;) {
+		double cells = ((hi.x - lo.x) / g + 2) * ((hi.y - lo.y) / g + 2) * ((hi.z - lo.z) / g + 2);
+		if (cells <= 3e6)
+			break;
+		g *= 1.25;
+	}
+	int nx = (int)ceil((hi.x - lo.x) / g) + 2, ny = (int)ceil((hi.y - lo.y) / g) + 2, nz = (int)ceil((hi.z - lo.z) / g) + 2;
+	size_t n = (size_t)nx * ny * nz;
+	if (n > cap_dense) {
+		free(dense);
+		cap_dense = n + n / 2;
+		dense = malloc(sizeof *dense * cap_dense);
+	}
+	float *F = dense;
+	memset(F, 0, sizeof *F * n);
+	if (edge_key)
+		memset(edge_key, 0, sizeof *edge_key * (size_t)cap_edges);
+	nedges = 0;
+	int reach = (int)ceil(R / g);
+	double r2 = R * R;
+	for (int i = 0; i < f->n; i++) {
+		if (f->near[i] < SPRAY)
+			continue;   /* (spray: a bead of its own) */
+		D3 p = d3_sub(f->x[i], lo);
+		int cx = (int)floor(p.x / g), cy = (int)floor(p.y / g), cz = (int)floor(p.z / g);
+		for (int z = cz - reach + 1; z <= cz + reach; z++) {
+			if (z < 0 || z >= nz)
+				continue;
+			double dz = z * g - p.z;
+			for (int y = cy - reach + 1; y <= cy + reach; y++) {
+				if (y < 0 || y >= ny)
+					continue;
+				double dy = y * g - p.y, dyz = dy * dy + dz * dz;
+				if (dyz >= r2)
+					continue;
+				float *row = F + (size_t)(z * ny + y) * nx;
+				double xr = sqrt(r2 - dyz);
+				int x0 = (int)ceil((p.x - xr) / g), x1 = (int)floor((p.x + xr) / g);
+				if (x0 < 0)
+					x0 = 0;
+				if (x1 >= nx)
+					x1 = nx - 1;
+				(void)cx;
+				for (int x = x0; x <= x1; x++) {
+					double dx = x * g - p.x;
+					double q = 1 - (dx * dx + dyz) / r2;
+					if (q > 0)
+						row[x] += (float)(q * q * q);
+				}
+			}
+		}
+	}
+	/* each cube cut in six tetrahedra, along its long diagonal (the same
+	 * way in each, so they meet) */
+	static const int tet[6][4] = { { 0, 1, 3, 7 }, { 0, 3, 2, 7 }, { 0, 2, 6, 7 }, { 0, 6, 4, 7 }, { 0, 4, 5, 7 }, { 0, 5, 1, 7 } };
+	size_t sx = 1, sy = (size_t)nx, sz = (size_t)nx * ny;
+	for (int z = 0; z + 1 < nz; z++)
+		for (int y = 0; y + 1 < ny; y++)
+			for (int x = 0; x + 1 < nx; x++) {
+				size_t base = z * sz + y * sy + x;
+				int c[8];
+				int in = 0;
+				for (int b = 0; b < 8; b++) {
+					c[b] = (int)(base + ((b & 1) ? sx : 0) + ((b & 2) ? sy : 0) + ((b & 4) ? sz : 0));
+					in += F[c[b]] > iso;
+				}
+				if (in == 0 || in == 8)
+					continue;
+				for (int t = 0; t < 6; t++) {
+					const int *q = tet[t];
+					int ins[4], outs[4], ni = 0, no = 0;
+					for (int a = 0; a < 4; a++) {
+						if (F[c[q[a]]] > iso)
+							ins[ni++] = c[q[a]];
+						else
+							outs[no++] = c[q[a]];
+					}
+					if (ni == 0 || ni == 4)
+						continue;
+					uint32_t vt[4];
+					if (ni == 1 || ni == 3) {
+						/* (one corner apart from the rest: a triangle round it) */
+						int lone = ni == 1 ? ins[0] : outs[0];
+						int *rest = ni == 1 ? outs : ins;
+						for (int e = 0; e < 3; e++)
+							vt[e] = surface_vertex(m, F, nx, ny, nz, g, lo, lone, rest[e], iso);
+						surface_tri(m, vt[0], vt[1], vt[2]);
+					} else {
+						/* (two and two: a four-sided piece, two triangles) */
+						vt[0] = surface_vertex(m, F, nx, ny, nz, g, lo, ins[0], outs[0], iso);
+						vt[1] = surface_vertex(m, F, nx, ny, nz, g, lo, ins[0], outs[1], iso);
+						vt[2] = surface_vertex(m, F, nx, ny, nz, g, lo, ins[1], outs[1], iso);
+						vt[3] = surface_vertex(m, F, nx, ny, nz, g, lo, ins[1], outs[0], iso);
+						surface_tri(m, vt[0], vt[1], vt[2]);
+						surface_tri(m, vt[0], vt[2], vt[3]);
+					}
+				}
+			}
+}
+
 static void fluid_draw(Fluid *f)
 {
 	drop_sizes(f);
@@ -842,6 +1117,11 @@ static void fluid_draw(Fluid *f)
 		return;
 	Mesh *m = s->own;
 	m->nv = m->ni = 0;
+	if (f->smooth)
+		fluid_surface(f, m);
+	/* (and a ball for each drop: a bead, as big as a drop of it is, for
+	 * spray; or, not smooth, a ball for every drop, a little bigger than
+	 * it, so they run together) */
 	static const float ico[12][3] = { { -1, 1.618f, 0 }, { 1, 1.618f, 0 }, { -1, -1.618f, 0 }, { 1, -1.618f, 0 },
 					  { 0, -1, 1.618f }, { 0, 1, 1.618f }, { 0, -1, -1.618f }, { 0, 1, -1.618f },
 					  { 1.618f, 0, -1 }, { 1.618f, 0, 1 }, { -1.618f, 0, -1 }, { -1.618f, 0, 1 } };
@@ -849,8 +1129,10 @@ static void fluid_draw(Fluid *f)
 					{ 1, 5, 9 }, { 5, 11, 4 }, { 11, 10, 2 }, { 10, 7, 6 }, { 7, 1, 8 },
 					{ 3, 9, 4 }, { 3, 4, 2 }, { 3, 2, 6 }, { 3, 6, 8 }, { 3, 8, 9 },
 					{ 4, 9, 5 }, { 2, 4, 11 }, { 6, 2, 10 }, { 8, 6, 7 }, { 9, 8, 1 } };
-	float big = (float)(drop_d * 0.95) / 1.902f;   /* (the icosahedron's corners are 1.902 from its middle) */
+	float big = (float)(drop_d * (f->smooth ? 0.62 : 0.475)) / 1.902f;   /* (its corners are 1.902 from its middle) */
 	for (int i = 0; i < f->n; i++) {
+		if (f->smooth && f->near[i] >= SPRAY)
+			continue;
 		uint32_t base = (uint32_t)m->nv;
 		D3 c = f->x[i];
 		for (int k = 0; k < 12; k++) {
@@ -894,6 +1176,9 @@ int64_t cby_world_add_fluid(int64_t id, double w, double h, double d, const char
 	s->own = mesh_new();
 	s->solid = 0;
 	f->size = DROP_SIZE;
+	f->smooth = 1;
+	f->stick = 0.3;
+	s->shine = 0.8;
 	drop_sizes(f);
 	/* a block of drops, drop_d apart */
 	int nx = (int)floor(w / drop_d), ny = (int)floor(h / drop_d), nz = (int)floor(d / drop_d);
@@ -978,6 +1263,21 @@ void cby_world_fluid_set_drop_size(int64_t id, double m)
 }
 double cby_world_fluid_drop_size(int64_t id) { return fluid(id)->size; }
 
+/* how much its drops cling, to each other and to what they touch: 0 (not
+ * at all) to 1; 0.3, water, to begin with */
+void cby_world_fluid_set_stickiness(int64_t id, double k)
+{
+	if (!(k >= 0 && k <= 1))
+		fail("%s", "a stickiness is from 0 (drops don't cling) to 1 (they cling hard)");
+	fluid(id)->stick = k;
+}
+double cby_world_fluid_stickiness(int64_t id) { return fluid(id)->stick; }
+
+/* drawn as one smooth surface round its drops (to begin with), or a ball
+ * each */
+void cby_world_fluid_set_smooth(int64_t id, int on) { fluid(id)->smooth = on; }
+int cby_world_fluid_smooth(int64_t id) { return fluid(id)->smooth; }
+
 void cby_world_fluid_set_color(int64_t id, const char *c)
 {
 	Fluid *f = fluid(id);
@@ -989,7 +1289,7 @@ void cby_world_fluid_remove(int64_t id)
 {
 	Fluid *f = fluid(id);
 	f->alive = 0;
-	free(f->x), free(f->v), free(f->p), free(f->lambda);
+	free(f->x), free(f->v), free(f->p), free(f->lambda), free(f->near);
 	f->x = f->v = f->p = NULL;
 	f->lambda = NULL;
 	f->n = f->cap = 0;

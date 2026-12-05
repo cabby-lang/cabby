@@ -432,6 +432,11 @@ static int64_t melt(int64_t world_id, Shape *s)
 	double r = s->w / 2 * s->scale;
 	D3 c = { (lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2 };
 	D3 v = { s->vx, s->vy, s->vz };
+	/* (a big one in bigger drops: about 1500 of them, at most, not tens of
+	 * thousands, each frame) */
+	double vol = (hi.x - lo.x) * (hi.y - lo.y) * (hi.z - lo.z) * (ball ? M_PI / 6 : cyl ? M_PI / 4 : 1);
+	f->size = fmax(DROP_SIZE, cbrt(vol / 1500));
+	drop_sizes(f);
 	for (double y = lo.y + drop_d / 2; y < hi.y; y += drop_d)
 		for (double z = lo.z + drop_d / 2; z < hi.z; z += drop_d)
 			for (double x = lo.x + drop_d / 2; x < hi.x; x += drop_d) {

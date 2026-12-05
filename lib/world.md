@@ -708,9 +708,27 @@ wall, and push what falls or tumbles as they hit it. Something that
 comes in among them (a hero jumping in) pushes them aside, a little
 faster each step, never shooting them out. A drop that falls into water
 (`add_pool`) joins it, so a waterfall poured over a stream's edge into a
-pond never fills it up. Drawn, each is a small see-through ball a little bigger than
-it is, so they run together. A few thousand drops are quick; twenty
-thousand is the most a fluid has.
+pond never fills it up.
+
+Its drops **cling**, as water's do (`set_stickiness`, 0.3 to begin with):
+each is drawn toward those a little way off and pushed from those very
+near (cohesion, as Akinci, Akinci and Teschner have it), so drops gather
+into beads and a body of it holds together at its top; and a drop within
+half its size of something solid is drawn onto it and held from sliding
+along it, moving as it moves, so a finger dipped in water comes out with
+a drop on it, and drops run slowly down the side of a glass. Drops meet
+what moves first and what doesn't last, so nothing pushes one through a
+floor.
+
+Drawn, it's one **smooth surface** round its drops, as water looks: each
+drop a ball of "density" fading out to twice its size, summed on a grid
+round the fluid, the surface where the sum is 0.6 (metaballs, found by
+cutting each cube of the grid in six tetrahedra), its normals the way
+the sum falls away, and the sun's shine on it. A drop with hardly any
+near it (spray, a drip) is a round bead of its own. `set_smooth false`
+draws a small ball for each drop instead. A few thousand drops are quick
+(two and a half thousand, about 10 milliseconds a frame, the surface 2 of
+them); twenty thousand is the most a fluid has.
 
 <!-- gui: frames 400 -->
 ```cabby
@@ -748,7 +766,7 @@ int main {
 ```
 
 ```text
-1155 of 1155 drops in the glass
+1157 of 1157 drops in the glass
 ```
 
 | Member | What it does |
@@ -759,12 +777,15 @@ int main {
 | `double drop_x int I`, `drop_y`, `drop_z` | Where drop `I` is. |
 | `void set_viscosity double Viscosity` | How thick it is: 0 runs freely, 0.05 (water) to begin with, 0.6 honey. |
 | `void set_drop_size double Metres`, `double drop_size` | How far apart its drops are (0.05 to begin with; 0.02 to 0.5): smaller, finer, but more of them for as much fluid, and slower. |
+| `void set_stickiness double Stickiness`, `double stickiness` | How much its drops cling, to each other and to what they touch: 0 (not at all) to 1; 0.3, water, to begin with. |
+| `void set_smooth bool On`, `bool smooth` | Drawn as one smooth surface (true, to begin with), or a small ball for each drop. |
 
 **Melting, and soaking up.** A shape with `set_melts true` melts when
 something that moves (falls or tumbles) touches it: a hero walking into a
 ball of ice, a block of jelly dropped on a crate. It's gone, and in its
 place is a fluid, as much as it was (its ball, its cylinder or its box,
-in drops), its color, going as it went: `melted_into` is that fluid.
+in drops: a big one in bigger drops, about fifteen hundred at most, so
+it's quick), its color, going as it went: `melted_into` is that fluid.
 `melt` melts it now. A shape with `set_soaks 0.5` soaks up fluid on it
 (ground that drinks it): each drop touching it is gone, now and then,
 about half the times over a second.
