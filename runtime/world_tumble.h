@@ -160,6 +160,7 @@ typedef struct TBody {
 	int slot;             /* the shape's */
 	Rigid *r;
 	int ball;
+	int cyl;              /* a cylinder: round, its axis its own y (it rolls) */
 	double radius;
 	D3 x, v;              /* its middle (its box's), its velocity */
 	double R[3][3];
@@ -234,9 +235,79 @@ static int inside_box(const TBody *b, D3 p, D3 *out, double *depth)
 	return 1;
 }
 
+static void corners_of(const TBody *b, D3 *c);
+
+/* ---- cylinders: points round their two rims (what meets the ground,
+ * a wall, another shape), and a point inside one */
+
+#define RIM 24
+
+static int cyl_points(const TBody *b, D3 *p)
+{
+	double R[3][3];
+	memcpy(R, b->R, sizeof R);
+	double r = b->r->half.x, h = b->r->half.y;
+	int n = 0;
+	for (int e = -1; e <= 1; e += 2)
+		for (int k = 0; k < RIM; k++) {
+			double a = 2 * M_PI * k / RIM;
+			p[n++] = d3_add(b->x, m3_apply(R, (D3){ r * cos(a), e * h, r * sin(a) }));
+		}
+	return n;
+}
+
+static int inside_cyl(const TBody *b, D3 p, D3 *out, double *depth)
+{
+	double R[3][3];
+	memcpy(R, b->R, sizeof R);
+	D3 l = m3_back(R, d3_sub(p, b->x));
+	double r = b->r->half.x, h = b->r->half.y;
+	double d = sqrt(l.x * l.x + l.z * l.z);
+	double dr = r - d, dh = h - fabs(l.y);
+	if (dr <= 0 || dh <= 0)
+		return 0;
+	if (dr < dh && d > 1e-9)
+		*out = m3_apply(R, (D3){ l.x / d, 0, l.z / d }), *depth = dr;
+	else
+		*out = m3_apply(R, (D3){ 0, l.y >= 0 ? 1 : -1, 0 }), *depth = dh;
+	return 1;
+}
+
+/* a body's points (a box's corners, a cylinder's rims), and a point in it */
+static int body_points(const TBody *b, D3 *p)
+{
+	if (b->cyl)
+		return cyl_points(b, p);
+	corners_of(b, p);
+	return 8;
+}
+
+static int inside_body(const TBody *b, D3 p, D3 *out, double *depth)
+{
+	return b->cyl ? inside_cyl(b, p, out, depth) : inside_box(b, p, out, depth);
+}
+
+/* the nearest point of a cylinder to p */
+static D3 nearest_in_cyl(const TBody *b, D3 p)
+{
+	double R[3][3];
+	memcpy(R, b->R, sizeof R);
+	D3 l = m3_back(R, d3_sub(p, b->x));
+	double r = b->r->half.x, h = b->r->half.y;
+	double d = sqrt(l.x * l.x + l.z * l.z);
+	if (d > r)
+		l.x *= r / d, l.z *= r / d;
+	l.y = fmax(-h, fmin(h, l.y));
+	return d3_add(b->x, m3_apply(R, l));
+}
+
 /* the nearest point of a body's box to p */
+static D3 nearest_in_cyl(const TBody *b, D3 p);
+
 static D3 nearest_in_box(const TBody *b, D3 p)
 {
+	if (b->cyl)
+		return nearest_in_cyl(b, p);
 	double R[3][3];
 	memcpy(R, b->R, sizeof R);
 	D3 l = m3_back(R, d3_sub(p, b->x)), h = b->r->half;
@@ -342,12 +413,10 @@ static void contacts_still(int i, int j)
 {
 	TBody *a = &tb[i];
 	Shape *o = &shapes[j];
-	D3 c[8];
-	int nc = 8;
-	if (a->ball)
-		nc = 0;
-	else
-		corners_of(a, c);
+	D3 c[2 * RIM];
+	int nc = 0;
+	if (!a->ball)
+		nc = body_points(a, c);
 	if (is_exact(o)) {
 		Exact *e = exact_of(o);
 		if (!e)
@@ -367,27 +436,33 @@ static void contacts_still(int i, int j)
 		for (int k = 0; k < nc; k++) {
 			D3 m = { 0.25, 0.25, 0.25 };
 			int nf = exact_near(e, d3_sub(c[k], m), d3_add(c[k], m));
-			double best = 0;
+			double best = 1e300;   /* (the face it's least far behind: the way out of a thin wedge is its top, not its bottom) */
 			D3 bn = { 0, 1, 0 };
 			for (int f = 0; f < nf; f++) {
 				const Tri *t = &e->tri[near_found[f]];
 				double s = d3_dot(t->n, d3_sub(c[k], t->a));
-				if (s >= 0 || s < -0.25)
-					continue;
+				if (s >= 0 || s < -0.1)
+					continue;   /* (in front, or further behind than a step goes: another face's) */
 				/* (in front of the triangle's face, inside its edges) */
 				D3 q = d3_sub(c[k], d3_scale(t->n, s));
 				D3 near = nearest_on_tri(q, t);
 				if (d3_len(d3_sub(near, q)) > 1e-6)
 					continue;
-				if (-s > best)
+				if (-s < best)
 					best = -s, bn = t->n;
 			}
-			if (best > 0)
-				add_contact(i, -1, j, c[k], bn, best);
+			/* (inside it: out along that face, that face's the first met; one
+			 * met first is another's, and it's outside, as a point under
+			 * a ramp's thin end is) */
+			if (best < 1e300) {
+				D3 dummy;
+				if (ray_exact(o, c[k], bn, best + 0.01, &dummy) >= best - 1e-6)
+					add_contact(i, -1, j, c[k], bn, best);
+			}
 		}
 		/* (and the triangles' corners in it: a crate on a rock's point) */
 		D3 lo = a->x, hi = a->x;
-		for (int k = 0; k < 8; k++)
+		for (int k = 0; k < nc; k++)
 			lo = d3_lo(lo, c[k]), hi = d3_hi(hi, c[k]);
 		int nf = exact_near(e, lo, hi);
 		for (int f = 0; f < nf && f < 64; f++) {
@@ -396,7 +471,7 @@ static void contacts_still(int i, int j)
 			for (int v = 0; v < 3; v++) {
 				D3 out;
 				double in;
-				if (inside_box(a, pts[v], &out, &in) && in < 0.25)
+				if (inside_body(a, pts[v], &out, &in) && in < 0.25)
 					add_contact(i, -1, j, pts[v], d3_scale(out, -1), in);
 			}
 		}
@@ -433,10 +508,31 @@ static void contacts_still(int i, int j)
 		}
 		if (plane) {
 			double y = (b.lo.y + b.hi.y) / 2;
-			for (int k = 0; k < 8; k++)
+			for (int k = 0; k < nc; k++)
 				if (c[k].y < y && c[k].y > y - 0.5 && c[k].x >= b.lo.x && c[k].x <= b.hi.x && c[k].z >= b.lo.z &&
 				    c[k].z <= b.hi.z)
 					add_contact(i, -1, j, c[k], (D3){ 0, 1, 0 }, y - c[k].y);
+			continue;
+		}
+		if (a->cyl) {
+			/* a cylinder: its rims' points in the box, the box's corners in it */
+			for (int k = 0; k < nc; k++) {
+				D3 p = c[k];
+				double dx0 = p.x - b.lo.x, dx1 = b.hi.x - p.x, dy0 = p.y - b.lo.y, dy1 = b.hi.y - p.y,
+				       dz0 = p.z - b.lo.z, dz1 = b.hi.z - p.z;
+				if (dx0 <= 0 || dx1 <= 0 || dy0 <= 0 || dy1 <= 0 || dz0 <= 0 || dz1 <= 0)
+					continue;
+				double m = fmin(fmin(fmin(dx0, dx1), fmin(dy0, dy1)), fmin(dz0, dz1));
+				D3 n = m == dy1 ? (D3){ 0, 1, 0 } : m == dy0 ? (D3){ 0, -1, 0 } : m == dx0 ? (D3){ -1, 0, 0 }
+				       : m == dx1 ? (D3){ 1, 0, 0 } : m == dz0 ? (D3){ 0, 0, -1 } : (D3){ 0, 0, 1 };
+				add_contact(i, -1, j, p, n, m);
+			}
+			for (int k = 0; k < 8; k++) {
+				D3 p = { k & 1 ? b.hi.x : b.lo.x, k & 2 ? b.hi.y : b.lo.y, k & 4 ? b.hi.z : b.lo.z }, out;
+				double in;
+				if (inside_cyl(a, p, &out, &in))
+					add_contact(i, -1, j, p, d3_scale(out, -1), in);
+			}
 			continue;
 		}
 		/* a box lined up with the world */
@@ -471,6 +567,20 @@ static void contacts_between(int i, int k)
 			add_contact(i, k, -1, q, n, ball->radius - len);
 		else
 			add_contact(i, k, -1, q, d3_scale(n, -1), ball->radius - len);
+		return;
+	}
+	if (a->cyl || b->cyl) {
+		/* (a cylinder: each one's points in the other) */
+		D3 p[2 * RIM], out;
+		double in;
+		int np = body_points(a, p);
+		for (int m = 0; m < np; m++)
+			if (inside_body(b, p[m], &out, &in))
+				add_contact(i, k, -1, p[m], out, in);
+		np = body_points(b, p);
+		for (int m = 0; m < np; m++)
+			if (inside_body(a, p[m], &out, &in))
+				add_contact(i, k, -1, p[m], d3_scale(out, -1), in);
 		return;
 	}
 	OBox oa = obox_of(a), ob = obox_of(b);
@@ -566,6 +676,7 @@ static void tumble_step(int64_t world_id, double gravity)
 		b->slot = i;
 		b->r = rigid_of(s);
 		b->ball = s->model < 0 && s->mesh == MESH_BALL;
+		b->cyl = s->model < 0 && !s->own && s->mesh == MESH_CYLINDER;
 		b->radius = s->w / 2 * s->scale;
 		q_matrix(b->r->q, b->R);
 		b->x = d3_add((D3){ s->x, s->y, s->z }, m3_apply(b->R, b->r->off));
@@ -576,6 +687,10 @@ static void tumble_step(int64_t world_id, double gravity)
 		if (b->ball) {
 			double I = 0.4 * m * b->radius * b->radius;
 			b->inv_inertia = (D3){ 1 / I, 1 / I, 1 / I };
+		} else if (b->cyl) {
+			double r = h.x, tall = 2 * h.y;
+			double side = m * (3 * r * r + tall * tall) / 12, round = 0.5 * m * r * r;
+			b->inv_inertia = (D3){ 1 / side, 1 / round, 1 / side };
 		} else {
 			b->inv_inertia = (D3){ 3 / (m * (h.y * h.y + h.z * h.z)), 3 / (m * (h.x * h.x + h.z * h.z)),
 					       3 / (m * (h.x * h.x + h.y * h.y)) };
