@@ -1,6 +1,6 @@
 # Cabby tutorials
 
-*For Cabby 1.83.0 (2026-12-06).*
+*For Cabby 1.84.0 (2026-12-07).*
 
 A hundred and fifty-eight short programs, each about one keyword, feature or library, in
 an order where each uses only what came before it. Each one

@@ -88,7 +88,7 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `void build` | Override it: add the window's contents and handlers. `run` calls it once. |
 | `void run` | Builds the window (the first time), shows it, and handles what happens in it. Returns when it is closed. |
 | `void set_title const str &Title` | The title in the window's title bar. |
-| `void set_size int Width, int Height` | The size it opens at, in pixels (420 × 300 if not set). |
+| `void set_size int Width, int Height` | The size it opens at, in pixels (420 × 300 if not set). A panel's changes while it shows, too: a stack of notifications growing. |
 | `void close` | Closes the window, so `run` returns (a shown window is hidden). |
 | `void show` | Builds the window (the first time) and shows it, but carries on, where `run` waits: it's handled while another window runs. See [Several windows](#several-windows). |
 | `void hide` | Takes a shown window off the screen; `show` brings it back as it was. |
@@ -565,7 +565,7 @@ that isn't one is a panic that says so.
 | `void picture double X, double Y, const images.picture &Picture` | A picture in memory ([images](images.md)), its top left corner at `X, Y`: one a worker drew, say. Its pixels go to the screen again only when they've changed, so it can be shown on every redraw. |
 | `void save const str &Path` | Saves what `on_draw` draws as a PNG picture. |
 | `void on_click handler h` | Calls `h` when the canvas is clicked (with any mouse button). |
-| `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it. |
+| `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it. `gui.mouse_held` says whether its button is held down: dragging a slider. |
 | `int clicks const` | The last click's: 1, or 2 for a double click. `gui.ctrl_held` and `gui.shift_held` say whether those keys are held, to choose several things with clicks. |
 | `void on_wheel handler h` | Calls `h` when the mouse wheel turns over it; `double wheel_steps const` says how far (up: more than 0), and `mouse_x` and `mouse_y` where. |
 | `int mouse_x const`, `int mouse_y const` | Where the mouse was then, in the canvas's pixels. |
@@ -876,6 +876,7 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `font <n> <font>` | chooses a font with the n-th font button |
 | `press <n> <x> <y>` | clicks the n-th canvas, at that pixel |
 | `double <n> <x> <y>` | double-clicks the n-th canvas there |
+| `drag <n> <x> <y>` | moves the mouse there over the n-th canvas, its button held |
 | `wheel <n> <x> <y> <steps>` | turns the mouse wheel over it (up: more than 0) |
 | `point <n> <x> <y>` | moves the mouse over the n-th canvas, to that pixel |
 | `key <name>` | presses a key in the first canvas that takes keys (`space` for a space), or else gives it to the window's `on_key` |
