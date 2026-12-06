@@ -173,6 +173,7 @@ typedef struct Item {
 	int sized;            /* set_size was called */
 	int running;          /* run's loop is this window's (shown ones are handled by it) */
 	int is_layer;         /* drawn as a layer surface (Wayland), not a window */
+	int was_hidden;       /* shown, then hidden: its timers start again when it's shown */
 	char *screen;
 	Layer ls;
 	char *dialog_text;
@@ -1022,6 +1023,7 @@ static void hide_window(int64_t win)
 	}
 	w->open = 0;
 	w->closing = 0;
+	w->was_hidden = 1;
 }
 
 static void end_window(int64_t win)
@@ -4437,11 +4439,14 @@ static void open_window(int64_t win)
 	w->open = 1;
 	w->closing = 0;
 	w->dirty = 1;
-	/* (timers start again from now: a hidden window's waited) */
-	Uint64 now = SDL_GetTicks();
-	for (int i = 0; i < w->ntimers; i++)
-		if (w->timers[i].alive && w->timers[i].every)
-			w->timers[i].next = now + w->timers[i].every;
+	/* (a window shown again: its timers start again from now, as they've waited) */
+	if (w->was_hidden) {
+		Uint64 now = SDL_GetTicks();
+		for (int i = 0; i < w->ntimers; i++)
+			if (w->timers[i].alive && w->timers[i].every)
+				w->timers[i].next = now + w->timers[i].every;
+		w->was_hidden = 0;
+	}
 	SDL_ShowWindow(w->sw);
 	if (!w->focus)
 		move_focus(win, 1);
