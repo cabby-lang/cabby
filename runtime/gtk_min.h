@@ -349,6 +349,7 @@ void gtk_event_controller_set_propagation_phase(GtkEventController *controller, 
 guint gdk_keyval_to_lower(guint keyval);
 void gtk_window_set_resizable(GtkWindow *w, gboolean resizable);
 void gtk_window_set_decorated(GtkWindow *w, gboolean setting);
+gboolean gtk_window_is_active(GtkWindow *w);
 GtkWidget *gtk_widget_get_first_child(GtkWidget *w);
 void gtk_widget_set_focusable(GtkWidget *w, gboolean focusable);
 gboolean gtk_widget_grab_focus(GtkWidget *w);

@@ -19,6 +19,7 @@ if [[ ! -f "$ROOT/lib/libcabbygui.so" && ! -f "$ROOT/lib/libcabbygui.dylib" ]]; 
 	exit 0
 fi
 DIR=$ROOT/tests/panels
+cd "$ROOT"   # (the tests name their pictures from here: tests/panels/picture.png)
 TMP=$(mktemp -d)
 sway_pid=""
 cleanup() {

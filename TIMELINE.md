@@ -193,6 +193,7 @@ a section of their own.
 | 1.81.0 | 6 December | C libraries: `extern library`, callbacks kept as values (a struct's field, a variable), `offsetof` and a struct found from a field inside it, `addresses.text`, and `cabby bind` (a library's headers as Cabby declarations, checked by a C compiler) |
 | 1.81.1 | 6 December | `cabby bind` fixes from binding wlroots: a struct behind a pointer no longer half laid out, callbacks giving `unsigned int`, a struct named as a function, names in capitals (#119) |
 | 1.82.0 | 6 December | Panels: a gui window as a bar, launcher, popup or background (a layer surface on Wayland), `show` and `hide` beside the window running, canvases that fill their window, round rectangles, `text_width`, and SVG path data drawn (`path`) |
+| 1.83.0 | 6 December | See-through windows (`set_background "transparent"`), pictures fitted into a box (`image_fitted`, `gui.is_picture`), double clicks, the mouse wheel and the mouse leaving a canvas, a window's focus (`has_focus`, `on_focus`), and Ctrl and Shift held with a click |
 
 ---
 
@@ -3086,6 +3087,32 @@ draws in.
   on a real compositor: Sway, headless, in CI, where the bar is a layer
   surface the screen's width, Sway's workspace starts below its room,
   and gets it back when the bar is gone (tests/run_panel_tests.sh).
+
+*Version 1.83.0, for CabRider.* CabRider, a file browser in Cabby for
+Cabpatch, is drawn as cards with the wallpaper between them, in the
+look cabbar has: so an ordinary window could be seen through, and a
+canvas learned what a file browser needs.
+
+* **See-through windows.** A window whose background is set
+  `"transparent"` (or any color with its opacity) before it's shown is
+  made one the compositor shows through (`SDL_WINDOW_TRANSPARENT`), and
+  its background is cleared to it, as a panel's was already.
+* **Pictures in a box.** `image_fitted` draws a picture as big as fits,
+  in the box's middle, its shape kept: a preview. `gui.is_picture` asks
+  first, by stb_image's look at a file's first bytes, since drawing a
+  file that isn't one is a panic.
+* **The mouse.** A canvas's `clicks` is 2 for a double click; `on_wheel`
+  and `wheel_steps` give it the wheel; and `on_mouse_move` is called once
+  more when the mouse leaves it, `mouse_x` and `mouse_y` -1, so what's lit
+  under the mouse goes out. Test scripts gained `double` and `wheel`.
+* **Focus.** `has_focus` and `on_focus`: whether the window has the
+  keyboard, and a handler for when that changes, to mark the card that
+  has it.
+* **Keys held with a click.** `gui.ctrl_held` and `gui.shift_held`, so a
+  click can add to what's chosen, or choose a run of things.
+* **A seam mended.** A filled round rectangle whose edges fell between
+  pixels (a button as wide as its words) showed a dark line where its
+  strips met, each rounded on its own; it's drawn on whole pixels now.
 
 ## Along the way (dates not recorded)
 

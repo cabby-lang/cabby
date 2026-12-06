@@ -278,6 +278,11 @@ grows to meet it.
   - [ ] *cabbar, a bar for it in Cabby, in one look (cabby-lang/cabbar):
     gui windows as panels (1.82.0), then the bar, launcher, calendar,
     control centre, notifications and keybinding help.*
+- [ ] CabRider, a file browser in Cabby for Cabpatch (cabby-lang/cabrider),
+  in cabbar's look: cards with the wallpaper between them, a path bar with
+  back and forward, folders first, a search through every folder below,
+  network drives in one floating card, no close button and no
+  preferences. *See-through windows and what its canvas needs (1.83.0).*
 - [ ] A web browser, and a server, both in Cabby: the browser syncs its
   settings, bookmarks, history and passwords with the server, on your own
   computer, so every computer has the same.

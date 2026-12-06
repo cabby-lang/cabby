@@ -58,6 +58,15 @@ extern char cby_gui_screen_name_char long i, long k
 extern double cby_gui_canvas_text_width long canvas, str text
 extern void cby_gui_canvas_round_rectangle long canvas, double x, double y, double w, double h, double r, int filled
 extern void cby_gui_canvas_path long canvas, double x, double y, double scale, str data, int filled
+extern void cby_gui_canvas_image_fitted long canvas, double x, double y, double w, double h, str path
+extern bool cby_gui_is_picture str path
+extern bool cby_gui_ctrl_held void
+extern bool cby_gui_shift_held void
+extern int cby_gui_canvas_clicks long canvas
+extern double cby_gui_canvas_wheel_steps long canvas
+extern void cby_gui_canvas_on_wheel long canvas, handler h
+extern bool cby_gui_window_has_focus long win
+extern void cby_gui_window_on_focus long win, handler h
 extern long cby_gui_add_label long box, str text
 extern long cby_gui_add_button long box, str text
 extern long cby_gui_add_entry long box
@@ -504,6 +513,12 @@ object gui.canvas : gui.widget {
 		cby_gui_canvas_image Id, X, Y, Path
 	}
 
+	// a picture from a file, as big as fits in Width by Height and in their
+	// middle, its shape kept: a preview
+	void image_fitted double X, double Y, double Width, double Height, const str &Path {
+		cby_gui_canvas_image_fitted Id, X, Y, Width, Height, Path
+	}
+
 	// a picture in memory (use images), its top left corner at X, Y: one
 	// shown again unchanged costs next to nothing, so a picture a worker
 	// draws can be shown on every redraw
@@ -523,7 +538,8 @@ object gui.canvas : gui.widget {
 		cby_gui_canvas_on_click Id, h
 	}
 
-	// calls h each time the mouse moves over the canvas
+	// calls h each time the mouse moves over the canvas, and once when it
+	// leaves (then mouse_x and mouse_y are -1)
 	void on_mouse_move handler h {
 		cby_gui_canvas_on_mouse_move Id, h
 	}
@@ -536,6 +552,21 @@ object gui.canvas : gui.widget {
 
 	int mouse_x const {
 		return cby_gui_canvas_mouse_x Id
+	}
+
+	// the last click's: 1, or 2 for a double click
+	int clicks const {
+		return cby_gui_canvas_clicks Id
+	}
+
+	// calls h when the mouse wheel turns over the canvas; wheel_steps says
+	// how far (up: more than 0), and mouse_x and mouse_y where
+	void on_wheel handler h {
+		cby_gui_canvas_on_wheel Id, h
+	}
+
+	double wheel_steps const {
+		return cby_gui_canvas_wheel_steps Id
 	}
 
 	int mouse_y const {
@@ -923,6 +954,17 @@ object gui.window : gui.container {
 		return Win != 0 && cby_gui_window_showing(Win)
 	}
 
+	// whether it has the keyboard (it's the window in front), and a
+	// handler called when that changes
+	bool has_focus const {
+		return Win != 0 && cby_gui_window_has_focus(Win)
+	}
+
+	void on_focus handler h {
+		open
+		cby_gui_window_on_focus Win, h
+	}
+
 	// its size now, in pixels (a panel's as the screen made it)
 	int width {
 		open
@@ -1109,4 +1151,21 @@ list str gui.screens {
 		Names.add Name
 	}
 	return Names
+}
+
+// whether a file is a picture that can be shown (PNG, JPEG, BMP or GIF):
+// its first bytes looked at, not the whole of it
+bool gui.is_picture const str &Path {
+	return cby_gui_is_picture Path
+}
+
+// whether Ctrl (or a Mac's Command) is held now: in a click's handler,
+// to add to what's chosen
+bool gui.ctrl_held {
+	return cby_gui_ctrl_held
+}
+
+// whether Shift is held now: in a click's handler, for a run of things
+bool gui.shift_held {
+	return cby_gui_shift_held
 }
