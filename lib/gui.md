@@ -566,7 +566,7 @@ that isn't one is a panic that says so.
 | `void save const str &Path` | Saves what `on_draw` draws as a PNG picture. |
 | `void on_click handler h` | Calls `h` when the canvas is clicked (with any mouse button). |
 | `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it. |
-| `int clicks const` | The last click's: 1, or 2 for a double click. |
+| `int clicks const` | The last click's: 1, or 2 for a double click. `gui.ctrl_held` and `gui.shift_held` say whether those keys are held, to choose several things with clicks. |
 | `void on_wheel handler h` | Calls `h` when the mouse wheel turns over it; `double wheel_steps const` says how far (up: more than 0), and `mouse_x` and `mouse_y` where. |
 | `int mouse_x const`, `int mouse_y const` | Where the mouse was then, in the canvas's pixels. |
 | `void on_key handler h` | Calls `h` when a key is pressed while the canvas has the keys (after it's been clicked, or Tab has moved to it). Tab still moves on. |

@@ -1801,6 +1801,10 @@ int cby_gui_canvas_clicks(int64_t id) { return item(id, K_CANVAS)->clicks; }
 double cby_gui_canvas_wheel_steps(int64_t id) { return item(id, K_CANVAS)->steps; }
 void cby_gui_canvas_on_wheel(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->wheeled = (Handler){ obj, fn }; }
 
+/* the keys held now (with a click: Ctrl to add to what's chosen, Shift for a run of them) */
+bool cby_gui_ctrl_held(void) { return (SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; }
+bool cby_gui_shift_held(void) { return (SDL_GetModState() & SDL_KMOD_SHIFT) != 0; }
+
 /* whether the window has the keyboard, and a handler for when that changes */
 bool cby_gui_window_has_focus(int64_t win) { return item(win, K_WINDOW)->has_keys; }
 void cby_gui_window_on_focus(int64_t win, void *obj, void *fn) { item(win, K_WINDOW)->focus_h = (Handler){ obj, fn }; }

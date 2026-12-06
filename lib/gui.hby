@@ -60,6 +60,8 @@ extern void cby_gui_canvas_round_rectangle long canvas, double x, double y, doub
 extern void cby_gui_canvas_path long canvas, double x, double y, double scale, str data, int filled
 extern void cby_gui_canvas_image_fitted long canvas, double x, double y, double w, double h, str path
 extern bool cby_gui_is_picture str path
+extern bool cby_gui_ctrl_held void
+extern bool cby_gui_shift_held void
 extern int cby_gui_canvas_clicks long canvas
 extern double cby_gui_canvas_wheel_steps long canvas
 extern void cby_gui_canvas_on_wheel long canvas, handler h
@@ -1155,4 +1157,15 @@ list str gui.screens {
 // its first bytes looked at, not the whole of it
 bool gui.is_picture const str &Path {
 	return cby_gui_is_picture Path
+}
+
+// whether Ctrl (or a Mac's Command) is held now: in a click's handler,
+// to add to what's chosen
+bool gui.ctrl_held {
+	return cby_gui_ctrl_held()
+}
+
+// whether Shift is held now: in a click's handler, for a run of things
+bool gui.shift_held {
+	return cby_gui_shift_held()
 }

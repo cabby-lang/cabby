@@ -1172,6 +1172,9 @@ void cby_gtk_canvas_on_wheel(int64_t id, void *obj, void *fn) { (void)obj; (void
 int cby_gtk_window_has_focus(int64_t win) { return gtk_window_is_active(GTK_WINDOW(item(win, K_WINDOW)->w)); }
 void cby_gtk_window_on_focus(int64_t win, void *obj, void *fn) { (void)obj; (void)fn; item(win, K_WINDOW); }
 
+int cby_gtk_ctrl_held(void) { return 0; }
+int cby_gtk_shift_held(void) { return 0; }
+
 /* a picture's file, by its name (gtk reads it with cairo, which takes PNGs) */
 int cby_gtk_is_picture(const char *path)
 {
