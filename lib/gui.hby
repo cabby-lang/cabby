@@ -61,6 +61,7 @@ extern void cby_gui_canvas_path long canvas, double x, double y, double scale, s
 extern void cby_gui_canvas_image_fitted long canvas, double x, double y, double w, double h, str path
 extern bool cby_gui_is_picture str path
 extern bool cby_gui_ctrl_held void
+extern bool cby_gui_mouse_held void
 extern bool cby_gui_shift_held void
 extern int cby_gui_canvas_clicks long canvas
 extern double cby_gui_canvas_wheel_steps long canvas
@@ -1157,6 +1158,11 @@ list str gui.screens {
 // its first bytes looked at, not the whole of it
 bool gui.is_picture const str &Path {
 	return cby_gui_is_picture Path
+}
+
+// whether the mouse's button is held down now: in on_mouse_move, dragging
+bool gui.mouse_held {
+	return cby_gui_mouse_held
 }
 
 // whether Ctrl (or a Mac's Command) is held now: in a click's handler,

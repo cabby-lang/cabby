@@ -690,7 +690,9 @@ static void fill_ellipse(double x, double y, double rx, double ry, SDL_FColor c)
 static void thick_line(double x1, double y1, double x2, double y2, double w, SDL_FColor c)
 {
 	double dx = x2 - x1, dy = y2 - y1, len = sqrt(dx * dx + dy * dy);
-	if (w <= 1.01 && (dx == 0 || dy == 0)) {   /* a thin straight line: as SDL draws one */
+	/* a thin line: as SDL draws one, a pixel each step (as triangles, a
+	 * thin slanted one can fall between pixels' middles and not show) */
+	if (w <= 1.5) {
 		SDL_SetRenderDrawColorFloat(renderer, c.r, c.g, c.b, c.a);
 		SDL_RenderLine(renderer, (float)x1, (float)y1, (float)x2, (float)y2);
 		return;

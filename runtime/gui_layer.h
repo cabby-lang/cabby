@@ -200,6 +200,7 @@ static int layer_shell(void)
 /* one panel's layer surface */
 typedef struct {
 	struct wl_proxy *surface;
+	struct wl_proxy *wl_surface;   /* the window's own, which commits what's asked */
 	uint32_t width, height;   /* as the compositor last said (0: as asked) */
 	int configured, closed, resized;
 } Layer;
@@ -242,6 +243,7 @@ static int layer_start(Layer *l, SDL_Window *window, const char *title, const ch
 				      screen_named(screen), (uint32_t)layer, title && *title ? title : "cabby");
 	if (!l->surface)
 		return 0;
+	l->wl_surface = surface;
 	wl.add_listener(l->surface, layer_listener, l);
 	uint32_t v = wl.version(l->surface);
 	/* stretched between two opposite edges, its size that way is the screen's (0) */
@@ -261,6 +263,23 @@ static int layer_start(Layer *l, SDL_Window *window, const char *title, const ch
 		return 0;
 	}
 	return 1;
+}
+
+/* a panel shown, a new size asked for (its size along edges it's stretched
+ * between stays the screen's), and the room it keeps (-1: as it was): the
+ * compositor answers with a configure */
+static void layer_resize(Layer *l, int edges, int width, int height, int room)
+{
+	if (!l->surface)
+		return;
+	struct wl_proxy *surface = l->wl_surface;
+	uint32_t v = wl.version(l->surface);
+	int wide = (edges & EDGE_LEFT) && (edges & EDGE_RIGHT), tall = (edges & EDGE_TOP) && (edges & EDGE_BOTTOM);
+	wl.marshal_flags(l->surface, LS_SET_SIZE, NULL, v, 0, (uint32_t)(wide ? 0 : width), (uint32_t)(tall ? 0 : height));
+	if (room >= 0)
+		wl.marshal_flags(l->surface, LS_SET_EXCLUSIVE_ZONE, NULL, v, 0, room);
+	wl.marshal_flags(surface, 6, NULL, wl.version(surface), 0);   /* wl_surface.commit */
+	wl.flush(way.display);
 }
 
 static void layer_end(Layer *l)
@@ -284,6 +303,7 @@ static int layer_shell(void) { return 0; }
 static int layer_start(Layer *l, SDL_Window *window, const char *title, const char *screen, int layer, int edges,
 		       int width, int height, const int margin[4], int room, int keys) { return 0; }
 static void layer_end(Layer *l) { }
+static void layer_resize(Layer *l, int edges, int width, int height, int room) { }
 static int layer_screen_count(void) { return -1; }
 static const char *layer_screen_name(int i) { return ""; }
 #endif

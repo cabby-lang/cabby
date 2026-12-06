@@ -1,10 +1,13 @@
 // A bar on a real Wayland compositor (Sway, started headless by
 // run_panel_tests.sh): a layer surface along the top, as wide as the
 // screen and as high as it asked; the screen named as Wayland names it;
-// and the room it keeps, which Sway's workspace starts below.
+// and the room it keeps, which Sway's workspace starts below; and all of
+// that again, made taller while it shows.
 //> screens: HEADLESS-1
 //> a layer surface as wide as the screen: 1280 x 32
 //> the workspace starts below it: 32
+//> made taller while it shows: 1280 x 48
+//> and the workspace moves down: 48
 //> hidden, the room is given back: 0
 use gui
 use shell
@@ -38,6 +41,10 @@ object bar : gui.window {
 		if Step == 2 {
 			println "a layer surface as wide as the screen:", width, "x", height
 			println "the workspace starts below it:", workspace_top
+			set_size 0, 48
+		} else if Step == 4 {
+			println "made taller while it shows:", width, "x", height
+			println "and the workspace moves down:", workspace_top
 			close
 		}
 	}

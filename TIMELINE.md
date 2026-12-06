@@ -194,6 +194,7 @@ a section of their own.
 | 1.81.1 | 6 December | `cabby bind` fixes from binding wlroots: a struct behind a pointer no longer half laid out, callbacks giving `unsigned int`, a struct named as a function, names in capitals (#119) |
 | 1.82.0 | 6 December | Panels: a gui window as a bar, launcher, popup or background (a layer surface on Wayland), `show` and `hide` beside the window running, canvases that fill their window, round rectangles, `text_width`, and SVG path data drawn (`path`) |
 | 1.83.0 | 6 December | See-through windows (`set_background "transparent"`), pictures fitted into a box (`image_fitted`, `gui.is_picture`), double clicks, the mouse wheel and the mouse leaving a canvas, a window's focus (`has_focus`, `on_focus`), and Ctrl and Shift held with a click |
+| 1.84.0 | 7 December | A panel's size changed while it shows (and a bar's room with it), dragging (`gui.mouse_held`, and `drag` in test scripts), and thin slanted lines that show |
 
 ---
 
@@ -3113,6 +3114,24 @@ canvas learned what a file browser needs.
 * **A seam mended.** A filled round rectangle whose edges fell between
   pixels (a button as wide as its words) showed a dark line where its
   strips met, each rounded on its own; it's drawn on whole pixels now.
+
+*Version 1.84.0, for cabbar's popups.* cabbar's notifications stack up
+at the top right of the screen, a card each, and the stack grows and
+shrinks as they come and go; and its control centre has sliders.
+
+* **A panel's size, while it shows.** `set_size` on a panel that's
+  showing asks the compositor for the new size (and, for a bar keeping
+  room, that much room), and the window follows when it answers. Before,
+  it waited until the panel was next shown.
+* **Dragging.** `gui.mouse_held` says whether the mouse's button is held,
+  so `on_mouse_move` can drag a slider; test scripts gained
+  `drag N X Y`.
+* **Thin lines that show.** A line a pixel wide (an icon's, drawn small)
+  is drawn as SDL draws one, a pixel each step, whichever way it slants:
+  as two triangles, a slanted one could fall between pixels' middles and
+  not show at all (a 14-pixel ✕).
+* Tested on Sway, headless, in CI: a bar made taller while it shows, and
+  the workspace moved down below it.
 
 ## Along the way (dates not recorded)
 

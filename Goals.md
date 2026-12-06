@@ -274,15 +274,18 @@ grows to meet it.
     headless with real windows).*
   - [x] *A settings script run at start (config.cby), and bars
     (layer-shell: Waybar, fuzzel).*
-  - [ ] *Several screens, animations.*
+  - [x] *Several screens, animations (Cabpatch's own), and rules for
+    windows.*
   - [ ] *cabbar, a bar for it in Cabby, in one look (cabby-lang/cabbar):
     gui windows as panels (1.82.0), then the bar, launcher, calendar,
-    control centre, notifications and keybinding help.*
-- [ ] CabRider, a file browser in Cabby for Cabpatch (cabby-lang/cabrider),
+    control centre, notifications and keybinding help (popups that grow
+    and shrink, sliders dragged: 1.84.0).*
+- [x] CabRider, a file browser in Cabby for Cabpatch (cabby-lang/cabrider),
   in cabbar's look: cards with the wallpaper between them, a path bar with
   back and forward, folders first, a search through every folder below,
   network drives in one floating card, no close button and no
-  preferences. *See-through windows and what its canvas needs (1.83.0).*
+  preferences. *See-through windows and what its canvas needs (1.83.0);
+  its first milestone. Renaming, dragging and drives' passwords to come.*
 - [ ] A web browser, and a server, both in Cabby: the browser syncs its
   settings, bookmarks, history and passwords with the server, on your own
   computer, so every computer has the same.

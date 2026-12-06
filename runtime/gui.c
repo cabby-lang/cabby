@@ -832,14 +832,22 @@ void cby_gui_window_set_title(int64_t win, const char *title)
 		SDL_SetWindowTitle(w->sw, title);
 }
 
+static int auto_room(int edges, int w, int h);
+
 void cby_gui_window_set_size(int64_t win, int width, int height)
 {
 	Item *w = item(win, K_WINDOW);
 	w->width = width;
 	w->height = height;
 	w->sized = 1;
-	if (w->sw && !w->is_layer)
+	if (w->sw && w->is_layer) {
+		/* a panel showing: asked of the compositor, and the window's
+		 * size follows when it answers (in the loop, as ls.resized) */
+		layer_resize(&w->ls, w->edges, width, height, w->room == ROOM_AUTO ? auto_room(w->edges, width, height) : -1);
+	} else if (w->sw) {
 		SDL_SetWindowSize(w->sw, width, height);
+		w->dirty = 1;
+	}
 }
 
 /* ---- panels: a window that's a bar, a launcher, a background
@@ -1809,6 +1817,11 @@ bool cby_gui_is_picture(const char *path)
 int cby_gui_canvas_clicks(int64_t id) { return item(id, K_CANVAS)->clicks; }
 double cby_gui_canvas_wheel_steps(int64_t id) { return item(id, K_CANVAS)->steps; }
 void cby_gui_canvas_on_wheel(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->wheeled = (Handler){ obj, fn }; }
+
+static int script_held;   /* a test script's "drag": the button held as the mouse moves */
+
+/* whether the mouse's main button is held down now: dragging, as the mouse moves */
+bool cby_gui_mouse_held(void) { return (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0 || script_held; }
 
 /* the keys held now (with a click: Ctrl to add to what's chosen, Shift for a run of them) */
 bool cby_gui_ctrl_held(void) { return (SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; }
@@ -5081,6 +5094,18 @@ static void run_script_steps(int64_t win)
 			if (c) {
 				c->clicks = 1;
 				canvas_event(id_of(c), cmd[1] == 'r' ? 0 : 1, x, y);
+			} else {
+				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
+			}
+		} else if (strncmp(cmd, "drag ", 5) == 0) {
+			/* drag N X Y: the mouse moved over the Nth canvas, its button held */
+			int n = 0;
+			double x = 0, y = 0;
+			Item *c = sscanf(cmd + 5, "%d %lf %lf", &n, &x, &y) == 3 ? nth(K_CANVAS, n) : NULL;
+			if (c) {
+				script_held = 1;
+				canvas_event(id_of(c), 1, x, y);
+				script_held = 0;
 			} else {
 				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
 			}
