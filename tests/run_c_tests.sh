@@ -55,7 +55,11 @@ if command -v clang >/dev/null; then
 		pass=$((pass+1))
 		check_output bind_used "$TMP/bind/shapes_use.cby" $'ring true 3 -4\n1.5 9.25 true 7 2.5\nhello 48879 13.875\na list of none: true\na cone has 1 sides'
 		if grep -q '^// shape_move: left out' "$TMP/bind/shapes/shapes.hby" && grep -q '^extern int shape_log str Fmt, ...' "$TMP/bind/shapes/shapes.hby" &&
-		   ! grep -q 'shape_twice' "$TMP/bind/shapes/shapes.hby"; then pass=$((pass+1)); else
+		   ! grep -q 'shape_twice' "$TMP/bind/shapes/shapes.hby" &&
+		   grep -q '^callback unsigned int loud_count ' "$TMP/bind/shapes/shapes.hby" &&
+		   grep -q '^struct loud {' "$TMP/bind/shapes/shapes.hby" && grep -q '^	loud_wlr_private WlrPrivate$' "$TMP/bind/shapes/shapes.hby" &&
+		   grep -q '^	int AB$' "$TMP/bind/shapes/shapes.hby" &&
+		   grep -q '^extern void scene_configure address scene_configure_struct C$' "$TMP/bind/shapes/shapes.hby"; then pass=$((pass+1)); else
 			fail=$((fail+1)); echo "FAIL bind_functions"; sed 's/^/  | /' "$TMP/bind/shapes/shapes.hby"; fi
 	else
 		fail=$((fail+1)); echo "FAIL bind_checked"; sed 's/^/  | /' "$TMP/bind.err"

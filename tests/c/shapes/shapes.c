@@ -16,3 +16,6 @@ void shape_destroy(struct shape *s) { free((char *)s->name); free(s); }
 double shape_area(const struct shape *s) { return s->size[0] * s->size[2]; }
 void shape_move(struct shape *s, point_t to) { s->at = to; }
 int shape_log(const char *fmt, ...) { va_list ap; va_start(ap, fmt); int n = vprintf(fmt, ap); va_end(ap); return n; }
+
+void loud_reset(struct _LOUD *l) { l->A_B = 0; l->WLR_PRIVATE.x = 0; }
+void scene_configure(struct scene_configure *c) { c->serial++; }

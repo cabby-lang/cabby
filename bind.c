@@ -322,6 +322,9 @@ static Tdef *find_tdef(const char *name)
 	return NULL;
 }
 
+static const char *quiet(const char *n);
+static const char *cabby_name(const char *tag);
+
 static char *dupf(const char *fmt, ...)
 {
 	va_list ap;
@@ -343,7 +346,7 @@ static Rec *read_record(J *d, const char *outer, bool wanted)
 	memset(r, 0, sizeof *r);
 	const char *tag = jstr(d, "name");
 	r->tag = tag && *tag ? tag : NULL;
-	r->name = r->tag;
+	r->name = r->tag ? cabby_name(r->tag) : NULL;
 	r->is_union = jstr(d, "tagUsed") && strcmp(jstr(d, "tagUsed"), "union") == 0;
 	r->complete = jget(d, "completeDefinition") != NULL;
 	r->from_wanted = wanted;
@@ -391,12 +394,39 @@ static Rec *read_record(J *d, const char *outer, bool wanted)
 			f->anon = last_anon;
 			if (!last_anon->name) {
 				const char *base = outer ? outer : "anon";
-				last_anon->name = dupf("%s_%s", base, f->name ? f->name : "part");
+				last_anon->name = dupf("%s_%s", base, f->name ? quiet(f->name) : "part");
 			}
 		}
 	}
 	(void)outer;
 	return r;
+}
+
+/* a C name written in capitals (WLR_PRIVATE) in lower case, for building Cabby names from it */
+static const char *quiet(const char *n)
+{
+	for (const char *p = n; *p; p++)
+		if (islower((unsigned char)*p))
+			return n;
+	char *o = dupf("%s", n);
+	for (char *p = o; *p; p++)
+		*p = (char)tolower((unsigned char)*p);
+	return o;
+}
+
+/* a struct's Cabby name: C's, but one C keeps for itself (_IO_FILE) or
+ * writes in capitals is written as Cabby's are (io_file) */
+static const char *cabby_name(const char *tag)
+{
+	const char *n = tag;
+	while (*n == '_')
+		n++;
+	if (n == tag && quiet(n) == n)
+		return tag;
+	char *low = dupf("%s", n);
+	for (char *p = low; *p; p++)
+		*p = (char)tolower((unsigned char)*p);
+	return low;
 }
 
 /* the anonymous records inside one get their names once its own name is known */
@@ -406,7 +436,7 @@ static void name_inside(Rec *r)
 		Rec *a = r->fields[i].anon;
 		if (!a)
 			continue;
-		const char *fn = r->fields[i].name ? r->fields[i].name : "part";
+		const char *fn = r->fields[i].name ? quiet(r->fields[i].name) : "part";
 		if (!a->tag)
 			a->name = dupf("%s_%s", r->name, fn);
 		name_inside(a);
@@ -478,6 +508,7 @@ static char *plain_type(const char *t)
 
 static CT map_type(const char *t, const char *ctx, int depth);
 static void lay_out(Rec *r);
+static int pointee;   /* (mapping what a pointer points at: its name, not its layout) */
 
 static CT num(const char *cabby, uint64_t size)
 {
@@ -543,7 +574,10 @@ static CT base_type(const char *s, const char *ctx, int depth)
 			return bad(dupf("'%s' isn't known here", s));
 		if (!r->complete)
 			return bad(dupf("'%s' is only named, not laid out, in these headers", s));
-		lay_out(r);
+		/* (one whose layout this one is part of may be half laid out: a
+		 * pointer to it needs only its name) */
+		if (!pointee)
+			lay_out(r);
 		r->used = true;
 		CT c = { T_REC, r->name, r->size, r->align, 0, r, false, false, NULL };
 		return c;
@@ -593,7 +627,7 @@ static char *callback_sig(const char *ret, const char *params, const char *ctx, 
 					 a.kind == T_NUM ? (strstr(a.cabby, "unsigned") ? "unsigned int" : "int") : NULL;
 			if (!as)
 				return NULL;
-			n += (size_t)snprintf(sig + n, sizeof sig - n, "%s %s", first ? "" : ",", as);
+			n += (size_t)snprintf(sig + n, sizeof sig - n, "%s%s", first ? ";" : ",", as);
 			first = 0;
 			if (!save)
 				break;
@@ -686,7 +720,9 @@ static CT map_type(const char *t0, const char *ctx, int depth)
 			}
 			return c;
 		}
+		pointee++;
 		CT p = map_type(inner, ctx, depth + 1);
+		pointee--;
 		if (p.kind == T_NUM && !strcmp(p.cabby, "char")) {
 			c.cabby = "address char";
 			c.is_char_ptr = true;
@@ -725,7 +761,7 @@ static void lay_out(Rec *r)
 		Field *f = &r->fields[i];
 		CT c = f->anon ? (lay_out(f->anon), f->anon->used = true,
 				 (CT){ T_REC, f->anon->name, f->anon->size, f->anon->align, 0, f->anon, false, false, NULL })
-			       : map_type(f->type, dupf("%s_%s", r->name ? r->name : "anon", f->name ? f->name : "part"), 0);
+			       : map_type(f->type, dupf("%s_%s", r->name ? r->name : "anon", f->name ? quiet(f->name) : "part"), 0);
 		if (f->anon && f->type && f->type[strlen(f->type) - 1] == ']') {
 			/* (an array of them) */
 			const char *lb = strrchr(f->type, '[');
@@ -796,6 +832,7 @@ static const char *safe(const char *n)
 /* a field's or a parameter's: a capital at the start of each word */
 static const char *camel(const char *n)
 {
+	n = quiet(n);
 	char buf[256];
 	size_t o = 0;
 	bool cap = true;
@@ -852,7 +889,7 @@ static void write_rec(Rec *r)
 		Field *f = &r->fields[i];
 		if (f->anon || f->bits >= 0)
 			continue;
-		CT c = map_type(f->type, dupf("%s_%s", r->name, f->name ? f->name : "part"), 0);
+		CT c = map_type(f->type, dupf("%s_%s", r->name, f->name ? quiet(f->name) : "part"), 0);
 		if (c.rec)
 			write_rec(c.rec);
 	}
@@ -891,7 +928,7 @@ static void write_rec(Rec *r)
 				c.len = (uint64_t)strtoull(lb + 1, NULL, 10);
 			}
 		} else {
-			c = map_type(f->type, dupf("%s_%s", r->name, f->name ? f->name : "part"), 0);
+			c = map_type(f->type, dupf("%s_%s", r->name, f->name ? quiet(f->name) : "part"), 0);
 		}
 		if (r->offs[i] > at && !r->is_union) {
 			/* (room C leaves that Cabby's rules wouldn't: none, normally) */
@@ -1104,7 +1141,7 @@ int bind_main(int argc, char **argv)
 					 (!strncmp(t, "union ", 6) && !strcmp(t + 6, name) && last_anon->is_union));
 			if (names_it) {
 				td.anon = last_anon;
-				last_anon->name = name;
+				last_anon->name = cabby_name(name);
 				last_anon->tag = name;
 				last_anon->by_typedef = true;
 				last_anon->from_wanted = wanted;
@@ -1140,6 +1177,18 @@ int bind_main(int argc, char **argv)
 				fns[nfns++] = (Fn){ name, d };
 			}
 		}
+	}
+	/* C's structs and functions have names of their own; Cabby's are one
+	 * set: a struct named as a function is renamed (the function is the
+	 * library's own name) */
+	for (int i = 0; i < nrecs; i++) {
+		if (!recs[i]->name)
+			continue;
+		for (int f = 0; f < nfns; f++)
+			if (!strcmp(recs[i]->name, fns[f].name)) {
+				recs[i]->name = dupf("%s_struct", recs[i]->name);
+				break;
+			}
 	}
 	out = output ? fopen(output, "w") : stdout;
 	if (!out) {
@@ -1254,9 +1303,10 @@ int bind_main(int argc, char **argv)
 		fprintf(out, "extern library \"%s\"\n\n", library);
 	if (ncbs) {
 		for (int i = 0; i < ncbs; i++) {
-			/* "void address, address" -> "callback void name address A, address B" */
+			/* "unsigned int;address,address" -> "callback unsigned int name
+			 * address A, address B" */
 			char *sig = dupf("%s", cbs[i].sig);
-			char *sp = strchr(sig, ' ');
+			char *sp = strchr(sig, ';');
 			if (sp)
 				*sp = 0;
 			fprintf(out, "callback %s %s", sig, safe(cbs[i].name));

@@ -191,6 +191,7 @@ a section of their own.
 | 1.80.0 | 5 December | Fluids drawn as one smooth surface (metaballs; `set_smooth`), drops that cling to each other and to what they touch (`set_stickiness`: a drop on a dipped finger), melting in bigger drops so it's quick, and nothing pushing a drop through a floor |
 | 1.80.1 | 6 December | See-through shapes (glass, water, fluids) cast no shadow: no stripes on water in a glass (#117) |
 | 1.81.0 | 6 December | C libraries: `extern library`, callbacks kept as values (a struct's field, a variable), `offsetof` and a struct found from a field inside it, `addresses.text`, and `cabby bind` (a library's headers as Cabby declarations, checked by a C compiler) |
+| 1.81.1 | 6 December | `cabby bind` fixes from binding wlroots: a struct behind a pointer no longer half laid out, callbacks giving `unsigned int`, a struct named as a function, names in capitals (#119) |
 
 ---
 
