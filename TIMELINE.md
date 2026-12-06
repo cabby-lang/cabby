@@ -195,7 +195,7 @@ a section of their own.
 | 1.82.0 | 6 December | Panels: a gui window as a bar, launcher, popup or background (a layer surface on Wayland), `show` and `hide` beside the window running, canvases that fill their window, round rectangles, `text_width`, and SVG path data drawn (`path`) |
 | 1.83.0 | 6 December | See-through windows (`set_background "transparent"`), pictures fitted into a box (`image_fitted`, `gui.is_picture`), double clicks, the mouse wheel and the mouse leaving a canvas, a window's focus (`has_focus`, `on_focus`), and Ctrl and Shift held with a click |
 | 1.84.0 | 7 December | A panel's size changed while it shows (and a bar's room with it), dragging (`gui.mouse_held`, and `drag` in test scripts), and thin slanted lines that show |
-| 1.85.0 | 7 December | SVG pictures (nanosvg): an icon theme's icons on a canvas and in `images`, drawn sharp at the size wanted (`images.load_fitted`); a photo scaled twice as fast; the Wi-Fi's name read without a scan for networks |
+| 1.85.0 | 7 December | SVG pictures (nanosvg): an icon theme's icons on a canvas and in `images`, drawn sharp at the size wanted (`images.load_fitted`); a photo scaled twice as fast; the Wi-Fi's name read without a scan for networks; a crash in panels mended (a layer surface's news written into freed memory) |
 
 ---
 
@@ -3150,6 +3150,20 @@ read: the launcher showed a letter for them.
   first (a 6000 by 4000 photo: 384 MB), and went down the picture a
   column at a time; it takes a row at a time now, both ways, in half the
   time (cabbar's wallpaper, made the screen's size as it starts).
+* **A crash in panels mended.** What the compositor says of a layer
+  surface (its size, that it's closed) was written straight into the
+  window's item, and the list of items moves when it grows: a panel first
+  shown after another (cabbar's launcher, its control centre) moved them,
+  and the next word from the compositor went into freed memory. The
+  program crashed later, wherever it happened to be: "free(): invalid
+  pointer", "stack overflow (or invalid memory access)", or in Mesa as a
+  panel was hidden. It's written apart now, where it stays put, and read
+  from there. Seen in cabbar's CI, under gdb: its launcher, then its
+  session's choices.
+* **Keys kept as a panel's hidden.** Hiding a panel threw away every event
+  waiting, other windows' too (keys being typed, a panel just shown that
+  was to be drawn); with a window's loop running to look at them, they're
+  kept.
 * **The Wi-Fi's name, at once.** `networks.wifi_name` asked nmcli for its
   list of networks, and nmcli looked for them again if its list was more
   than half a minute old: seconds, and a bar waiting. It takes the list as
