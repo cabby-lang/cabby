@@ -17,6 +17,7 @@
  * check. The two draw alike: the same shapes, lit the same way. */
 
 #define SDL_LIB_NAME "world"
+#define SVG_OWNER world
 #include "sdl_common.h"
 #include <ctype.h>
 #include <dlfcn.h>

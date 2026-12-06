@@ -560,7 +560,7 @@ that isn't one is a panic that says so.
 | `double text_width const str &Text` | How wide `Text` would be, written now (in `on_draw`, in its font and size): to center it, or put it at the right. |
 | `void path double X, double Y, double Scale, const str &Data` | SVG path data (`"M4 9h4l5-4v14l-5-4H4z"`: an icon as a designer drew it, or as an SVG file has it), its `0, 0` at `X, Y` and `Scale` times as big, outlined in the line width, round at its ends and corners. Every command SVG has is read (`M L H V C S Q T A Z`, and the small ones); data that isn't path data is a panic that says why. |
 | `void fill_path ...` | The same, filled in (each part of it on its own, so a hole in it is filled too). |
-| `void image double X, double Y, const str &Path` | A picture from a file (PNG, JPEG...), its top left corner at `X, Y`. |
+| `void image double X, double Y, const str &Path` | A picture from a file (PNG, JPEG, BMP, GIF or SVG, an SVG at the size it says it is), its top left corner at `X, Y`. It's read once, and kept. For an icon from an icon theme, `images.load_fitted` draws an SVG sharp at the size wanted, for `picture`. |
 | `void image_fitted double X, double Y, double Width, double Height, const str &Path` | The same, as big as fits in `Width` by `Height`, in their middle, its shape kept: a preview. `gui.is_picture Path` says first whether a file is one (its first bytes are looked at, not the whole of it). |
 | `void picture double X, double Y, const images.picture &Picture` | A picture in memory ([images](images.md)), its top left corner at `X, Y`: one a worker drew, say. Its pixels go to the screen again only when they've changed, so it can be shown on every redraw. |
 | `void save const str &Path` | Saves what `on_draw` draws as a PNG picture. |
@@ -917,8 +917,8 @@ Window programs run both ways: `cabby app.cby`, or `cabby -c app.cby` for a
 native program. The library (`libcabbygui`) is built with Cabby when SDL 3
 is installed: `sdl3` on Arch, `libsdl3-dev` on Debian, `brew install sdl3`
 on a Mac. Without it, `use gui` stops with a message saying what to install.
-Pictures are read, and text drawn, by code built into Cabby (stb_image and
-stb_truetype), with the computer's own fonts.
+Pictures are read, and text drawn, by code built into Cabby (stb_image,
+nanosvg and stb_truetype), with the computer's own fonts.
 
 ## Typing in text boxes
 

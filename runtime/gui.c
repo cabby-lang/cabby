@@ -12,6 +12,7 @@
  * is drawn at the screen's own size, so it stays sharp. */
 
 #define SDL_LIB_NAME "gui"
+#define SVG_OWNER gui
 #include "sdl_common.h"
 #include "sdl_browser.h"
 #include "video_source.h"
@@ -1811,7 +1812,7 @@ void cby_gui_canvas_image_fitted(int64_t id, double x, double y, double w, doubl
 bool cby_gui_is_picture(const char *path)
 {
 	int w, h, n;
-	return stbi_info(path, &w, &h, &n) != 0;
+	return stbi_info(path, &w, &h, &n) != 0 || svg_file(path);
 }
 
 int cby_gui_canvas_clicks(int64_t id) { return item(id, K_CANVAS)->clicks; }

@@ -5835,6 +5835,37 @@ int main {
 //> text: 52 16 40
 //> bigger text: 32
 
+
+### images_svg
+// an SVG (as an icon theme's are): read at its own size, and drawn sharp
+// at the size wanted; a file that isn't one, an empty picture. (gui as
+// well: each library has its own SVG reader, and they mustn't clash)
+use images
+use files
+use gui
+
+int main {
+	str Svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 16 16\">"
+	Svg = Svg + "<rect x=\"0\" y=\"0\" width=\"16\" height=\"16\" fill=\"#ff0000\"/>"
+	Svg = Svg + "<rect x=\"8\" y=\"0\" width=\"8\" height=\"16\" fill=\"#0000ff\"/></svg>"
+	files.write "icon-case.svg", Svg
+	images.picture A = images.load "icon-case.svg"
+	println "its own size:", A.width, A.height, A.red(2, 8), A.blue(13, 8), gui.is_picture("icon-case.svg")
+	images.picture B = images.load_fitted "icon-case.svg", 64, 32
+	println "fitted:", B.width, B.height, B.red(4, 16), B.blue(28, 16), B.red(15, 16)
+	B.save "icon-case.png"
+	images.picture C = images.load_fitted "icon-case.png", 16, 16
+	println "a PNG, fitted:", C.width, C.height
+	images.picture D = images.load_fitted "not-there.svg", 32, 32
+	println "not there:", D.is_empty
+	files.delete "icon-case.svg"
+	files.delete "icon-case.png"
+	return 0
+}
+//> its own size: 16 16 255 255 true
+//> fitted: 32 32 255 255 255
+//> a PNG, fitted: 16 16
+//> not there: true
 ### conditional_operator
 //> 10 1.0 10 0.5
 //> 1 one

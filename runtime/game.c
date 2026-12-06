@@ -24,6 +24,7 @@
 #else
 #define SDL_LIB_NAME "game"
 #endif
+#define SVG_OWNER game
 #include "sdl_common.h"
 #include "sdl_browser.h"
 #include <ctype.h>

@@ -195,6 +195,7 @@ a section of their own.
 | 1.82.0 | 6 December | Panels: a gui window as a bar, launcher, popup or background (a layer surface on Wayland), `show` and `hide` beside the window running, canvases that fill their window, round rectangles, `text_width`, and SVG path data drawn (`path`) |
 | 1.83.0 | 6 December | See-through windows (`set_background "transparent"`), pictures fitted into a box (`image_fitted`, `gui.is_picture`), double clicks, the mouse wheel and the mouse leaving a canvas, a window's focus (`has_focus`, `on_focus`), and Ctrl and Shift held with a click |
 | 1.84.0 | 7 December | A panel's size changed while it shows (and a bar's room with it), dragging (`gui.mouse_held`, and `drag` in test scripts), and thin slanted lines that show |
+| 1.85.0 | 7 December | SVG pictures (nanosvg): an icon theme's icons on a canvas and in `images`, drawn sharp at the size wanted (`images.load_fitted`); a photo scaled twice as fast; the Wi-Fi's name read without a scan for networks |
 
 ---
 
@@ -3132,6 +3133,27 @@ shrinks as they come and go; and its control centre has sliders.
   not show at all (a 14-pixel ✕).
 * Tested on Sway, headless, in CI: a bar made taller while it shows, and
   the workspace moved down below it.
+
+*Version 1.85.0, for cabbar's launcher.* Most of an icon theme's icons
+(Papirus's, and many a program's own) are SVG files, which Cabby couldn't
+read: the launcher showed a letter for them.
+
+* **SVG pictures.** nanosvg, built in as stb_image is, reads them:
+  `images.load`, a canvas's `image` and `image_fitted`, `gui.image` and
+  `gui.is_picture` take an SVG as they take a PNG. Each library keeps its
+  own copy, under names of its own, so a program using two doesn't clash.
+* **Pictures fitted as they're read.** `images.load_fitted Path, Width,
+  Height` draws an SVG at that size, so a 16-pixel icon shown at 32 is
+  sharp, and scales anything else to it; a file that can't be read gives
+  an empty picture, not a panic, as an icon theme can have a broken one.
+* **A photo scaled sooner.** `scaled` made a float copy of every pixel
+  first (a 6000 by 4000 photo: 384 MB), and went down the picture a
+  column at a time; it takes a row at a time now, both ways, in half the
+  time (cabbar's wallpaper, made the screen's size as it starts).
+* **The Wi-Fi's name, at once.** `networks.wifi_name` asked nmcli for its
+  list of networks, and nmcli looked for them again if its list was more
+  than half a minute old: seconds, and a bar waiting. It takes the list as
+  it is now (`--rescan no`).
 
 ## Along the way (dates not recorded)
 

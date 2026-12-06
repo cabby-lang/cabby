@@ -153,6 +153,12 @@ typedef struct Picture {
 static Picture *pictures;
 static int npictures;
 
+/* SVG pictures, as well (svg_pictures.h): this library's own copy */
+#ifndef SVG_OWNER
+#define SVG_OWNER sdl
+#endif
+#include "svg_pictures.h"
+
 static int picture(const char *path)
 {
 	for (int i = 0; i < npictures; i++)
@@ -161,7 +167,9 @@ static int picture(const char *path)
 	int w, h, n;
 	unsigned char *rgba = stbi_load(path, &w, &h, &n, 4);
 	if (!rgba)
-		fail("can't show the picture '%s': it isn't there, or isn't a picture (PNG, JPEG, BMP or GIF)", path);
+		rgba = svg_pixels(path, 0, 0, &w, &h);   /* (at the size it says it is) */
+	if (!rgba)
+		fail("can't show the picture '%s': it isn't there, or isn't a picture (PNG, JPEG, BMP, GIF or SVG)", path);
 	Picture p = { strdup(path), w, h, rgba, NULL, NULL, w, h, 0, 0 };
 	for (int y = 0; y < h; y++)
 		for (int x = 0; x < w; x++)

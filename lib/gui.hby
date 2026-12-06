@@ -1154,7 +1154,7 @@ list str gui.screens {
 	return Names
 }
 
-// whether a file is a picture that can be shown (PNG, JPEG, BMP or GIF):
+// whether a file is a picture that can be shown (PNG, JPEG, BMP, GIF or SVG):
 // its first bytes looked at, not the whole of it
 bool gui.is_picture const str &Path {
 	return cby_gui_is_picture Path

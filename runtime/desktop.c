@@ -658,7 +658,7 @@ static char *wifi_name(void)
 	if (out && *out)
 		return out;
 	free(out);
-	const char *nm[] = { "nmcli", "-t", "-f", "active,ssid", "device", "wifi", NULL };
+	const char *nm[] = { "nmcli", "-t", "-f", "active,ssid", "device", "wifi", "list", "--rescan", "no", NULL };
 	out = capture(nm);
 	char *name = NULL;
 	for (char *line = out; line && *line; ) {
