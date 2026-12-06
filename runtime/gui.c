@@ -289,6 +289,15 @@ static void fill_rect(double x, double y, double w, double h, SDL_FColor c)
 
 static void fill_round(double x, double y, double w, double h, double r, SDL_FColor c)
 {
+	/* on whole pixels: its strips, rounded each on its own, would otherwise
+	 * leave a seam between them (a box as wide as text, say) */
+	double x2 = floor(x + w + 0.5), y2 = floor(y + h + 0.5);
+	x = floor(x + 0.5);
+	y = floor(y + 0.5);
+	w = x2 - x;
+	h = y2 - y;
+	if (w <= 0 || h <= 0)
+		return;
 	if (r * 2 > h)
 		r = h / 2;
 	if (r * 2 > w)
