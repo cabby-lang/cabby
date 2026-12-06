@@ -41,6 +41,23 @@ extern void cby_gui_window_set_size long win, int width, int height
 extern void cby_gui_window_run long win
 extern void cby_gui_window_close long win
 extern void cby_gui_window_destroy long win
+extern void cby_gui_window_show long win
+extern void cby_gui_window_hide long win
+extern bool cby_gui_window_showing long win
+extern int cby_gui_window_width long win
+extern int cby_gui_window_height long win
+extern void cby_gui_window_set_panel long win, str edges
+extern void cby_gui_window_set_layer long win, str layer
+extern void cby_gui_window_set_margins long win, int top, int right, int bottom, int left
+extern void cby_gui_window_set_room long win, int pixels
+extern void cby_gui_window_set_keyboard long win, str how
+extern void cby_gui_window_set_screen long win, str name
+extern long cby_gui_screen_count void
+extern long cby_gui_screen_name_length long i
+extern char cby_gui_screen_name_char long i, long k
+extern double cby_gui_canvas_text_width long canvas, str text
+extern void cby_gui_canvas_round_rectangle long canvas, double x, double y, double w, double h, double r, int filled
+extern void cby_gui_canvas_path long canvas, double x, double y, double scale, str data, int filled
 extern long cby_gui_add_label long box, str text
 extern long cby_gui_add_button long box, str text
 extern long cby_gui_add_entry long box
@@ -418,6 +435,15 @@ object gui.canvas : gui.widget {
 		cby_gui_canvas_rectangle Id, X, Y, Width, Height, 1
 	}
 
+	// with round corners, Radius across
+	void round_rectangle double X, double Y, double Width, double Height, double Radius {
+		cby_gui_canvas_round_rectangle Id, X, Y, Width, Height, Radius, 0
+	}
+
+	void fill_round_rectangle double X, double Y, double Width, double Height, double Radius {
+		cby_gui_canvas_round_rectangle Id, X, Y, Width, Height, Radius, 1
+	}
+
 	// X, Y is the center
 	void circle double X, double Y, double Radius {
 		cby_gui_canvas_ellipse Id, X, Y, Radius, Radius, 0
@@ -455,6 +481,22 @@ object gui.canvas : gui.widget {
 	// text, its top left corner at X, Y
 	void write double X, double Y, const str &Text {
 		cby_gui_canvas_text Id, X, Y, Text
+	}
+
+	// how wide Text would be, in the font and size it would be written in
+	double text_width const str &Text {
+		return cby_gui_canvas_text_width Id, Text
+	}
+
+	// SVG path data ("M4 9h4l5-4v14l-5-4H4z": an icon as a designer drew
+	// it), its 0, 0 at X, Y and Scale times as big, outlined in the line
+	// width (round at its ends and corners); fill_path fills it
+	void path double X, double Y, double Scale, const str &Data {
+		cby_gui_canvas_path Id, X, Y, Scale, Data, 0
+	}
+
+	void fill_path double X, double Y, double Scale, const str &Data {
+		cby_gui_canvas_path Id, X, Y, Scale, Data, 1
 	}
 
 	// a picture from a file, its top left corner at X, Y
@@ -859,6 +901,85 @@ object gui.window : gui.container {
 		}
 	}
 
+	// Shows the window and carries on, where run waits: it's handled while
+	// another window runs (a bar's calendar, while the bar runs).
+	void show {
+		open
+		if !Built {
+			Built = true
+			build
+		}
+		cby_gui_window_show Win
+	}
+
+	// Takes it off the screen; show (or run) brings it back as it was.
+	void hide {
+		if Win != 0 {
+			cby_gui_window_hide Win
+		}
+	}
+
+	bool showing const {
+		return Win != 0 && cby_gui_window_showing(Win)
+	}
+
+	// its size now, in pixels (a panel's as the screen made it)
+	int width {
+		open
+		return cby_gui_window_width Win
+	}
+
+	int height {
+		open
+		return cby_gui_window_height Win
+	}
+
+	// ---- panels: a window that's a bar, a dock, a launcher, a background.
+	// Set before it's shown. On Wayland (Sway, Hyprland, Cabpatch...) it's a
+	// layer surface; elsewhere, a window without a frame at those edges.
+
+	// the edges it's against: "top", "bottom left right", "all", or ""
+	// (the middle of the screen); against two opposite edges, it stretches
+	// between them. A bar along one edge keeps its room: windows stay out.
+	void set_panel const str &Edges {
+		open
+		cby_gui_window_set_panel Win, Edges
+	}
+
+	// "background", "bottom" (under windows), "top" (over them: the one a
+	// panel starts in), "overlay" (over fullscreen ones too)
+	void set_layer const str &Layer {
+		open
+		cby_gui_window_set_layer Win, Layer
+	}
+
+	// the space between it and the edges it's against
+	void set_margins int Top, int Right, int Bottom, int Left {
+		open
+		cby_gui_window_set_margins Win, Top, Right, Bottom, Left
+	}
+
+	// the room it keeps at its edge, that windows stay out of: pixels, 0
+	// for none, or -1 to go over what other panels keep too
+	void set_room int Pixels {
+		open
+		cby_gui_window_set_room Win, Pixels
+	}
+
+	// whether it has the keyboard: "none" (a bar), "always" while it's
+	// shown (a launcher), or "on_click"
+	void set_keyboard const str &How {
+		open
+		cby_gui_window_set_keyboard Win, How
+	}
+
+	// the screen it's on, by name, as gui.screens gives them ("" for the
+	// one the computer chooses)
+	void set_screen const str &Name {
+		open
+		cby_gui_window_set_screen Win, Name
+	}
+
 	// ---- timers: they run while the window is open
 
 	// calls h every so often: every time.seconds(1), tick
@@ -973,4 +1094,19 @@ object gui.window : gui.container {
 			cby_gui_window_destroy Win
 		}
 	}
+}
+
+// the screens, by name: "HDMI-A-1", "eDP-1" on Wayland (as set_screen
+// takes them)
+list str gui.screens {
+	list str Names
+	long N = cby_gui_screen_count()
+	for i in N {
+		str Name
+		for k in cby_gui_screen_name_length(i) {
+			Name += cby_gui_screen_name_char(i, k)
+		}
+		Names.add Name
+	}
+	return Names
 }

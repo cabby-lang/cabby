@@ -17,6 +17,8 @@
 #include "video_source.h"
 #include <ctype.h>
 #include <dlfcn.h>
+#include "gui_layer.h"
+#include "path_data.h"
 
 /* ------------------------------------------------------------- the look */
 
@@ -147,6 +149,7 @@ typedef struct Item {
 	SDL_FColor ink, paper;
 	/* canvases (and a window's own keys: keyed and key) */
 	int cw, ch;
+	int fills;            /* added at 0 by 0: as big as the room it's given */
 	Handler draw, clicked, moved, keyed;
 	int mouse_x, mouse_y;
 	char key[32];
@@ -163,6 +166,16 @@ typedef struct Item {
 	float density;
 	int dragging;         /* the mouse button is down on `pressed` */
 	int dialog;           /* windows: a message or question showing over them (D_...) */
+	/* windows as panels (set_panel, set_layer...): a bar, a launcher, a
+	 * background. edges: EDGE_..., layer: LAYER_..., room: kept for it
+	 * (ROOM_AUTO, or pixels; -1: over others' room too), keys: KEYS_... */
+	int panel, edges, layer, pmargin[4], room, pkeys;
+	int sized;            /* set_size was called */
+	int running;          /* run's loop is this window's (shown ones are handled by it) */
+	int is_layer;         /* drawn as a layer surface (Wayland), not a window */
+	int was_hidden;       /* shown, then hidden: its timers start again when it's shown */
+	char *screen;
+	Layer ls;
 	char *dialog_text;
 	Handler dialog_h;
 	int dialog_button;    /* the button with the keys: 0 the first */
@@ -541,8 +554,8 @@ static void natural(int64_t id, int *w, int *h)
 		*w = *h = 1;
 		break;
 	case K_CANVAS:
-		*w = it->cw;
-		*h = it->ch;
+		*w = it->fills ? 1 : it->cw;
+		*h = it->fills ? 1 : it->ch;
 		break;
 	case K_TABS: {
 		int mw = 0, mh = 0;
@@ -627,6 +640,8 @@ static void natural(int64_t id, int *w, int *h)
 static int grows_wide(int64_t id)
 {
 	Item *it = &items[id - 1];
+	if (it->kind == K_CANVAS && it->fills)
+		return 1;
 	switch (it->kind) {
 	case K_ENTRY: case K_TEXT_AREA: case K_LIST: case K_SLIDER: case K_PROGRESS: case K_TABS: case K_TABLE:
 	case K_VIDEO:
@@ -645,6 +660,8 @@ static int grows_wide(int64_t id)
 static int grows_tall(int64_t id)
 {
 	Item *it = &items[id - 1];
+	if (it->kind == K_CANVAS && it->fills)
+		return 1;
 	switch (it->kind) {
 	case K_TEXT_AREA: case K_LIST: case K_TABS: case K_TABLE: case K_VIDEO:
 		return 1;
@@ -699,12 +716,13 @@ static void place_kids(Item *it, int x, int y, int w, int h)
 			if (++given == growers)
 				extra = spare - extra * (growers - 1);   /* (the last takes what's left over) */
 		}
+		int own = own_size(ki->kind) && !(ki->kind == K_CANVAS && ki->fills);
 		if (it->is_row) {
-			int ch = own_size(ki->kind) ? kh : h;
+			int ch = own ? kh : h;
 			place(k, at, y, kw + extra, ch);
 			at += kw + extra + SPACING;
 		} else {
-			int cw = own_size(ki->kind) ? kw : w;
+			int cw = own ? kw : w;
 			place(k, x, at, cw, kh + extra);
 			at += kh + extra + SPACING;
 		}
@@ -718,6 +736,10 @@ static void place(int64_t id, int x, int y, int w, int h)
 	it->y = y;
 	it->w = w;
 	it->h = h;
+	if (it->kind == K_CANVAS && it->fills && (it->cw != (w < 1 ? 1 : w) || it->ch != (h < 1 ? 1 : h))) {
+		it->cw = w < 1 ? 1 : w;
+		it->ch = h < 1 ? 1 : h;
+	}
 	if (it->kind == K_TABS) {
 		/* the page showing, under the tabs; the others nowhere */
 		for (int i = 0; i < it->nkids; i++) {
@@ -750,13 +772,16 @@ static void place(int64_t id, int x, int y, int w, int h)
 
 static int bar_h(int64_t win) { return items[win - 1].nmenus ? BAR_H : 0; }
 
+/* the room round a window's contents (none in a panel: a bar is all its own) */
+static int margin_of(int64_t win) { return items[win - 1].panel ? 0 : MARGIN; }
+
 static void layout(int64_t win)
 {
 	Item *w = &items[win - 1];
 	int ww, wh;
 	SDL_GetWindowSize(w->sw, &ww, &wh);
-	int top = bar_h(win);
-	place(w->box, MARGIN, top + MARGIN, ww - 2 * MARGIN, wh - top - 2 * MARGIN);
+	int top = bar_h(win), m = margin_of(win);
+	place(w->box, m, top + m, ww - 2 * m, wh - top - 2 * m);
 	double x = 6;
 	for (int i = 0; i < w->nmenus; i++) {
 		Item *m = &items[w->menus[i] - 1];
@@ -775,6 +800,8 @@ int64_t cby_gui_window_new(void)
 	items[id - 1].width = 420;
 	items[id - 1].height = 300;
 	items[id - 1].title = strdup("");
+	items[id - 1].layer = LAYER_TOP;
+	items[id - 1].room = ROOM_AUTO;
 	int64_t box = add_item(K_BOX, id, 0);
 	items[id - 1].box = box;
 	return id;
@@ -795,8 +822,167 @@ void cby_gui_window_set_size(int64_t win, int width, int height)
 	Item *w = item(win, K_WINDOW);
 	w->width = width;
 	w->height = height;
-	if (w->sw)
+	w->sized = 1;
+	if (w->sw && !w->is_layer)
 		SDL_SetWindowSize(w->sw, width, height);
+}
+
+/* ---- panels: a window that's a bar, a launcher, a background
+ *
+ * Set before it's shown. On Wayland it's a layer surface (gui_layer.h);
+ * elsewhere a window without a frame, placed at its edges as well as a
+ * window can be. */
+
+/* "top", "bottom left right", "all", "" (none: the middle of the screen) */
+void cby_gui_window_set_panel(int64_t win, const char *edges)
+{
+	Item *w = item(win, K_WINDOW);
+	w->panel = 1;
+	w->edges = 0;
+	char word[16];
+	int n = 0;
+	for (const char *p = edges;; p++) {
+		if (*p && *p != ' ' && *p != ',') {
+			if (n < (int)sizeof word - 1)
+				word[n++] = (char)tolower((unsigned char)*p);
+			continue;
+		}
+		word[n] = 0;
+		if (strcmp(word, "top") == 0)
+			w->edges |= EDGE_TOP;
+		else if (strcmp(word, "bottom") == 0)
+			w->edges |= EDGE_BOTTOM;
+		else if (strcmp(word, "left") == 0)
+			w->edges |= EDGE_LEFT;
+		else if (strcmp(word, "right") == 0)
+			w->edges |= EDGE_RIGHT;
+		else if (strcmp(word, "all") == 0)
+			w->edges |= EDGE_TOP | EDGE_BOTTOM | EDGE_LEFT | EDGE_RIGHT;
+		else if (n)
+			fail("set_panel: '%s' isn't an edge (top, bottom, left, right or all)", word);
+		n = 0;
+		if (!*p)
+			break;
+	}
+}
+
+/* "background", "bottom" (under windows), "top" (over them), "overlay" (over fullscreen ones too) */
+void cby_gui_window_set_layer(int64_t win, const char *layer)
+{
+	Item *w = item(win, K_WINDOW);
+	w->panel = 1;
+	if (strcmp(layer, "background") == 0)
+		w->layer = LAYER_BACKGROUND;
+	else if (strcmp(layer, "bottom") == 0)
+		w->layer = LAYER_BOTTOM;
+	else if (strcmp(layer, "top") == 0)
+		w->layer = LAYER_TOP;
+	else if (strcmp(layer, "overlay") == 0)
+		w->layer = LAYER_OVERLAY;
+	else
+		fail("set_layer: '%s' isn't a layer (background, bottom, top or overlay)", layer);
+}
+
+/* the space between it and the edges it's against */
+void cby_gui_window_set_margins(int64_t win, int top, int right, int bottom, int left)
+{
+	Item *w = item(win, K_WINDOW);
+	w->panel = 1;
+	w->pmargin[0] = top;
+	w->pmargin[1] = right;
+	w->pmargin[2] = bottom;
+	w->pmargin[3] = left;
+}
+
+/* the room it keeps at its edge, that windows stay out of: pixels, or -1
+ * to go over what other panels keep too (a launcher over the whole screen) */
+void cby_gui_window_set_room(int64_t win, int pixels)
+{
+	Item *w = item(win, K_WINDOW);
+	w->panel = 1;
+	w->room = pixels < -1 ? -1 : pixels;
+}
+
+/* whether it has the keyboard: "none", "always" (while it's shown), "on_click" */
+void cby_gui_window_set_keyboard(int64_t win, const char *how)
+{
+	Item *w = item(win, K_WINDOW);
+	w->panel = 1;
+	if (strcmp(how, "none") == 0)
+		w->pkeys = KEYS_NONE;
+	else if (strcmp(how, "always") == 0)
+		w->pkeys = KEYS_ALWAYS;
+	else if (strcmp(how, "on_click") == 0)
+		w->pkeys = KEYS_ON_CLICK;
+	else
+		fail("set_keyboard: '%s' isn't one (none, always or on_click)", how);
+}
+
+/* the screen it's on, by name ("HDMI-A-1"; "": the compositor chooses) */
+void cby_gui_window_set_screen(int64_t win, const char *name)
+{
+	Item *w = item(win, K_WINDOW);
+	w->panel = 1;
+	set_str(&w->screen, name);
+}
+
+/* its size now (as the compositor made it, for a panel) */
+int cby_gui_window_width(int64_t win)
+{
+	Item *w = item(win, K_WINDOW);
+	int ww = w->width, wh;
+	if (w->sw)
+		SDL_GetWindowSize(w->sw, &ww, &wh);
+	return ww;
+}
+
+int cby_gui_window_height(int64_t win)
+{
+	Item *w = item(win, K_WINDOW);
+	int ww, wh = w->height;
+	if (w->sw)
+		SDL_GetWindowSize(w->sw, &ww, &wh);
+	return wh;
+}
+
+bool cby_gui_window_showing(int64_t win) { return item(win, K_WINDOW)->open; }
+
+static void start_sdl(void);
+
+/* the screens, by name: Wayland's ("HDMI-A-1", "eDP-1") where panels are
+ * layer surfaces, SDL's elsewhere */
+static const char *screen_name(int64_t i)
+{
+	start_sdl();
+	if (!scripted() && layer_screen_count() >= 0)
+		return layer_screen_name((int)i);
+	int n = 0;
+	SDL_DisplayID *all = SDL_GetDisplays(&n);
+	static char name[128];
+	name[0] = 0;
+	if (all && i >= 0 && i < n && SDL_GetDisplayName(all[i]))
+		snprintf(name, sizeof name, "%s", SDL_GetDisplayName(all[i]));
+	SDL_free(all);
+	return name;
+}
+
+int64_t cby_gui_screen_count(void)
+{
+	start_sdl();
+	int n = scripted() ? -1 : layer_screen_count();
+	if (n >= 0)
+		return n;
+	SDL_DisplayID *all = SDL_GetDisplays(&n);
+	SDL_free(all);
+	return n;
+}
+
+int64_t cby_gui_screen_name_length(int64_t i) { return (int64_t)strlen(screen_name(i)); }
+
+char cby_gui_screen_name_char(int64_t i, int64_t k)
+{
+	const char *t = screen_name(i);
+	return k >= 0 && k < (int64_t)strlen(t) ? t[k] : 0;
 }
 
 static void stop_timers(Item *w)
@@ -812,12 +998,15 @@ void cby_gui_window_close(int64_t win)
 		w->closing = 1;
 }
 
-static void end_window(int64_t win)
+/* its SDL window gone; it can be shown again (show, run) */
+static void hide_window(int64_t win)
 {
 	Item *w = &items[win - 1];
 	videos_end(win);
 	if (w->sw) {
 		forget_textures(w->r);
+		layer_end(&w->ls);
+		w->is_layer = 0;
 		SDL_DestroyRenderer(w->r);
 		SDL_DestroyWindow(w->sw);
 		w->sw = NULL;
@@ -833,8 +1022,15 @@ static void end_window(int64_t win)
 		}
 	}
 	w->open = 0;
-	w->destroyed = 1;
-	stop_timers(w);
+	w->closing = 0;
+	w->was_hidden = 1;
+}
+
+static void end_window(int64_t win)
+{
+	hide_window(win);
+	items[win - 1].destroyed = 1;
+	stop_timers(&items[win - 1]);
 }
 
 void cby_gui_window_destroy(int64_t win)
@@ -899,6 +1095,7 @@ int64_t cby_gui_add_image(int64_t box, const char *path)
 int64_t cby_gui_add_canvas(int64_t box, int width, int height)
 {
 	int64_t id = add_to(box, K_CANVAS, "");
+	items[id - 1].fills = width <= 0 && height <= 0;
 	items[id - 1].cw = width < 1 ? 1 : width;
 	items[id - 1].ch = height < 1 ? 1 : height;
 	return id;
@@ -1393,7 +1590,9 @@ void cby_gui_canvas_set_color(int64_t id, const char *c) { pen_for(id); pen = fc
 void cby_gui_canvas_fill_with(int64_t id, const char *c)
 {
 	Item *it = pen_for(id);
+	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);   /* (in place of what's there: "transparent" clears it) */
 	fill_rect(0, 0, it->cw, it->ch, fcolor(color(c)));
+	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 }
 
 void cby_gui_canvas_set_line_width(int64_t id, double w) { pen_for(id); pen_width = (float)(w > 0 ? w : 1); }
@@ -1485,6 +1684,79 @@ void cby_gui_canvas_text(int64_t id, double x, double y, const char *text)
 {
 	pen_for(id);
 	draw_text(pen_font, font_size, x, y, text, pen);
+}
+
+/* how wide text is, drawn as it would be now (in on_draw: its font and size) */
+double cby_gui_canvas_text_width(int64_t id, const char *text)
+{
+	item(id, K_CANVAS);
+	if (drawing == id)
+		return text_width(pen_font, font_size, text);
+	return text_width(font_for("Sans", 0, 0), 14, text);
+}
+
+/* a rectangle with rounded corners, R across */
+void cby_gui_canvas_round_rectangle(int64_t id, double x, double y, double w, double h, double r, int filled)
+{
+	pen_for(id);
+	if (r * 2 > w)
+		r = w / 2;
+	if (r * 2 > h)
+		r = h / 2;
+	if (r < 0)
+		r = 0;
+	if (filled) {
+		fill_round(x, y, w, h, r, pen);
+		return;
+	}
+	/* its outline, as a path: sides, and quarter circles at the corners */
+	double xy[2 * 4 * 9];
+	int n = 0;
+	double cx[4] = { x + w - r, x + w - r, x + r, x + r }, cy[4] = { y + r, y + h - r, y + h - r, y + r };
+	for (int k = 0; k < 4; k++)
+		for (int i = 0; i <= 8; i++) {
+			double a = -M_PI / 2 + (k + i / 8.0) * M_PI / 2;
+			xy[n++] = cx[k] + r * cos(a);
+			xy[n++] = cy[k] + r * sin(a);
+		}
+	for (int i = 0; i < n / 2; i++) {
+		int j = (i + 1) % (n / 2);
+		thick_line(xy[2 * i], xy[2 * i + 1], xy[2 * j], xy[2 * j + 1], pen_width, pen);
+		if (pen_width > 1)
+			fill_ellipse(xy[2 * i], xy[2 * i + 1], pen_width / 2, pen_width / 2, pen);
+	}
+}
+
+/* SVG path data, drawn with its 0, 0 at X, Y and Scale times as big:
+ * outlined, as an icon's lines are (round at their ends and corners), or filled */
+void cby_gui_canvas_path(int64_t id, double x, double y, double scale, const char *data, int filled)
+{
+	pen_for(id);
+	PathData p;
+	path_read(data, x, y, scale, &p);
+	if (p.error) {
+		const char *why = p.error;
+		path_free(&p);
+		fail("path: %s", why);
+	}
+	for (int i = 0; i < p.n; i++) {
+		PathPart *part = &p.parts[i];
+		if (filled) {
+			if (part->n >= 3)
+				fill_polygon(part->xy, part->n, pen);
+			continue;
+		}
+		int ends = part->closed ? part->n : part->n - 1;
+		for (int k = 0; k < ends; k++) {
+			int j = (k + 1) % part->n;
+			thick_line(part->xy[2 * k], part->xy[2 * k + 1], part->xy[2 * j], part->xy[2 * j + 1], pen_width, pen);
+		}
+		/* round joins and ends (a lone point, "h.01", is a dot) */
+		if (pen_width > 1)
+			for (int k = 0; k < part->n; k++)
+				fill_ellipse(part->xy[2 * k], part->xy[2 * k + 1], pen_width / 2, pen_width / 2, pen);
+	}
+	path_free(&p);
 }
 
 void cby_gui_canvas_image(int64_t id, double x, double y, const char *path)
@@ -3265,7 +3537,7 @@ static void draw_window(int64_t win)
 	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 	Item *box = &items[w->box - 1];
 	SDL_FColor bg = box->has_paper ? box->paper : C_WINDOW;   /* (set_background on the window: all of it) */
-	SDL_SetRenderDrawColorFloat(renderer, bg.r, bg.g, bg.b, 1);
+	SDL_SetRenderDrawColorFloat(renderer, bg.r, bg.g, bg.b, w->panel ? bg.a : 1);   /* (a panel can be see-through) */
 	SDL_RenderClear(renderer);
 	draw_item(w->box, win);
 	draw_menu_bar(win);
@@ -4017,14 +4289,121 @@ static char *script_left;
 static char *script_all;      /* (kept, so it's freed with the program, not lost) */
 static int script_loaded;
 
-void cby_gui_window_run(int64_t win)
+/* the room a panel keeps for itself when it's told nothing: its height
+ * along a top or bottom edge (stretched along it, or not), its width along
+ * a left or right one; none in a corner, the middle, or over everything */
+static int auto_room(int edges, int w, int h)
 {
-	Item *w = item(win, K_WINDOW);
-	if (w->destroyed || w->open)
+	int tb = edges & (EDGE_TOP | EDGE_BOTTOM), lr = edges & (EDGE_LEFT | EDGE_RIGHT);
+	int one_tb = tb == EDGE_TOP || tb == EDGE_BOTTOM, one_lr = lr == EDGE_LEFT || lr == EDGE_RIGHT;
+	if (one_tb && (lr == 0 || lr == (EDGE_LEFT | EDGE_RIGHT)))
+		return h;
+	if (one_lr && (tb == 0 || tb == (EDGE_TOP | EDGE_BOTTOM)))
+		return w;
+	return 0;
+}
+
+/* a panel's window: one SDL makes with no role, for us to give one, and
+ * made for OpenGL as its renderer will want it (OpenGL ES 2, else OpenGL
+ * 2.1): otherwise SDL makes the window again for the renderer, and the
+ * new one is an ordinary window, not ours to make a panel */
+static SDL_Window *panel_window(Item *w, int es, SDL_Renderer **r)
+{
+	SDL_GL_ResetAttributes();
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, es ? SDL_GL_CONTEXT_PROFILE_ES : 0);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, es ? 0 : 1);
+	SDL_PropertiesID props = SDL_CreateProperties();
+	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_WAYLAND_SURFACE_ROLE_CUSTOM_BOOLEAN, true);
+	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
+	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_TRANSPARENT_BOOLEAN, true);
+	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN, true);
+	SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, w->title);
+	SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, w->sized && w->width > 0 ? w->width : 1);
+	SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, w->sized && w->height > 0 ? w->height : 1);
+	SDL_Window *sw = SDL_CreateWindowWithProperties(props);
+	SDL_DestroyProperties(props);
+	*r = sw ? SDL_CreateRenderer(sw, es ? "opengles2" : "opengl") : NULL;
+	SDL_GL_ResetAttributes();
+	if (sw && !*r) {
+		SDL_DestroyWindow(sw);
+		sw = NULL;
+	}
+	return sw;
+}
+
+/* a panel as a layer surface, on Wayland (nothing done: it can't be) */
+static void open_layer(int64_t win)
+{
+	if (scripted() || IN_BROWSER || !layer_shell())
 		return;
+	Item *w = &items[win - 1];
+	SDL_Renderer *r = NULL;
+	SDL_Window *sw = panel_window(w, 1, &r);
+	if (!sw)
+		sw = panel_window(w, 0, &r);
+	if (!sw) {
+		fprintf(stderr, "gui: a panel needs OpenGL, and there's none (%s): it's a window instead\n", SDL_GetError());
+		return;
+	}
+	renderer = r;
+	density = 1;
+	int nw, nh;
+	natural(w->box, &nw, &nh);   /* (how big it would be: what it's asked to be, unless set) */
+	int pw = w->sized ? w->width : nw, ph = w->sized ? w->height : nh;
+	int room = w->room == ROOM_AUTO ? auto_room(w->edges, pw, ph) : w->room;
+	if (!layer_start(&w->ls, sw, w->title, w->screen, w->layer, w->edges, pw, ph, w->pmargin, room, w->pkeys)) {
+		SDL_DestroyRenderer(r);
+		SDL_DestroyWindow(sw);
+		return;
+	}
+	w->sw = sw;
+	w->r = r;
+	w->is_layer = 1;
+	SDL_SetWindowSize(sw, w->ls.width ? (int)w->ls.width : pw, w->ls.height ? (int)w->ls.height : ph);
+	w->ls.resized = 0;
+}
+
+/* a panel that isn't a layer surface: a window without a frame, as big as
+ * it's asked to be and placed at its edges of the screen */
+static void place_panel(int64_t win, int nw, int nh)
+{
+	Item *w = &items[win - 1];
+	SDL_Rect b = { 0, 0, 1280, 720 };
+	SDL_DisplayID d = SDL_GetPrimaryDisplay();
+	int n = 0;
+	SDL_DisplayID *all = SDL_GetDisplays(&n);
+	for (int i = 0; all && i < n; i++)
+		if (w->screen && *w->screen && SDL_GetDisplayName(all[i]) && strcmp(SDL_GetDisplayName(all[i]), w->screen) == 0)
+			d = all[i];
+	SDL_free(all);
+	if (d)
+		SDL_GetDisplayBounds(d, &b);
+	const int *m = w->pmargin;   /* top, right, bottom, left */
+	int pw = w->sized ? w->width : nw, ph = w->sized ? w->height : nh;
+	if ((w->edges & EDGE_LEFT) && (w->edges & EDGE_RIGHT))
+		pw = b.w - m[3] - m[1];
+	if ((w->edges & EDGE_TOP) && (w->edges & EDGE_BOTTOM))
+		ph = b.h - m[0] - m[2];
+	int x = w->edges & EDGE_LEFT ? b.x + m[3] : w->edges & EDGE_RIGHT ? b.x + b.w - pw - m[1] : b.x + (b.w - pw) / 2;
+	int y = w->edges & EDGE_TOP ? b.y + m[0] : w->edges & EDGE_BOTTOM ? b.y + b.h - ph - m[2] : b.y + (b.h - ph) / 2;
+	SDL_SetWindowSize(w->sw, pw < 1 ? 1 : pw, ph < 1 ? 1 : ph);
+	SDL_SetWindowPosition(w->sw, x, y);
+}
+
+/* a window's SDL window made, sized, shown and drawn */
+static void open_window(int64_t win)
+{
 	start_sdl();
+	Item *w = &items[win - 1];
+	if (!w->sw && w->panel)
+		open_layer(win);
+	w = &items[win - 1];
 	if (!w->sw) {
 		SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
+		if (w->panel)
+			flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN | SDL_WINDOW_TRANSPARENT |
+				(w->layer >= LAYER_TOP ? SDL_WINDOW_ALWAYS_ON_TOP : 0);
 		if (!make_window(w->title, w->width, w->height, flags, scripted() || IN_BROWSER, &w->sw, &w->r)) {
 			fprintf(stderr, "gui: can't open a window: %s\n", SDL_GetError());
 			ssh_instead("gui", "tui");
@@ -4037,25 +4416,98 @@ void cby_gui_window_run(int64_t win)
 		SDL_SetRenderScale(w->r, w->density, w->density);
 		if (!scripted())
 			SDL_SetRenderVSync(w->r, 1);   /* (not for a test's: SDL would wait a 60th of a second a frame) */
+	} else if (w->is_layer) {
+		w->density = SDL_GetWindowPixelDensity(w->sw);
+		if (w->density <= 0)
+			w->density = 1;
+		SDL_SetRenderScale(w->r, w->density, w->density);
 	}
 	/* big enough for what's in it */
 	renderer = w->r;
 	density = w->density;
-	int nw, nh;
+	int nw, nh, m = margin_of(win);
 	natural(w->box, &nw, &nh);
-	nw += 2 * MARGIN;
-	nh += 2 * MARGIN + bar_h(win);
-	SDL_SetWindowMinimumSize(w->sw, nw, nh);
-	SDL_SetWindowSize(w->sw, w->width > nw ? w->width : nw, w->height > nh ? w->height : nh);
+	nw += 2 * m;
+	nh += 2 * m + bar_h(win);
+	if (w->panel) {
+		if (!w->is_layer)
+			place_panel(win, nw, nh);
+	} else {
+		SDL_SetWindowMinimumSize(w->sw, nw, nh);
+		SDL_SetWindowSize(w->sw, w->width > nw ? w->width : nw, w->height > nh ? w->height : nh);
+	}
 	w->open = 1;
 	w->closing = 0;
 	w->dirty = 1;
+	/* (a window shown again: its timers start again from now, as they've waited) */
+	if (w->was_hidden) {
+		Uint64 now = SDL_GetTicks();
+		for (int i = 0; i < w->ntimers; i++)
+			if (w->timers[i].alive && w->timers[i].every)
+				w->timers[i].next = now + w->timers[i].every;
+		w->was_hidden = 0;
+	}
 	SDL_ShowWindow(w->sw);
 	if (!w->focus)
 		move_focus(win, 1);
 	show(win);
 	a11y_start();
 	a11y_tick();
+}
+
+/* windows shown beside the one running: closed ones hidden; panels the
+ * compositor closed, or made another size */
+static void tend_windows(void)
+{
+	for (int64_t i = 1; i <= nitems; i++) {
+		Item *w = &items[i - 1];
+		if (w->kind != K_WINDOW || !w->open)
+			continue;
+		if (w->is_layer && w->ls.closed)
+			w->closing = 1;
+		if (w->is_layer && w->ls.resized && !w->closing) {
+			w->ls.resized = 0;
+			int ww, wh;
+			SDL_GetWindowSize(w->sw, &ww, &wh);
+			SDL_SetWindowSize(w->sw, w->ls.width ? (int)w->ls.width : ww, w->ls.height ? (int)w->ls.height : wh);
+			w->dirty = 1;
+		}
+		if (w->closing && !w->running)
+			hide_window(i);
+	}
+}
+
+/* Shows the window and carries on: it's handled while another window runs
+ * (a bar's calendar, while the bar runs). */
+void cby_gui_window_show(int64_t win)
+{
+	Item *w = item(win, K_WINDOW);
+	if (w->destroyed || w->open)
+		return;
+	open_window(win);
+}
+
+/* Takes it off the screen; show (or run) brings it back as it was. */
+void cby_gui_window_hide(int64_t win)
+{
+	Item *w = item(win, K_WINDOW);
+	if (!w->open)
+		return;
+	if (w->running)
+		w->closing = 1;   /* (its run returns) */
+	else
+		hide_window(win);
+}
+
+void cby_gui_window_run(int64_t win)
+{
+	Item *w = item(win, K_WINDOW);
+	if (w->destroyed || w->running)
+		return;
+	if (!w->open)
+		open_window(win);
+	w = &items[win - 1];
+	w->running = 1;
 	if (scripted()) {
 		if (!script_loaded) {
 			script_loaded = 1;
@@ -4083,9 +4535,11 @@ void cby_gui_window_run(int64_t win)
 			}
 			if (ev_step)
 				ev_step(0);
+			tend_windows();
 			show_changed();
 		}
 	}
+	items[win - 1].running = 0;
 	if (!items[win - 1].destroyed)
 		end_window(win);
 	fflush(stdout);

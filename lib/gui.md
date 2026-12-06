@@ -89,7 +89,13 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `void run` | Builds the window (the first time), shows it, and handles what happens in it. Returns when it is closed. |
 | `void set_title const str &Title` | The title in the window's title bar. |
 | `void set_size int Width, int Height` | The size it opens at, in pixels (420 × 300 if not set). |
-| `void close` | Closes the window, so `run` returns. |
+| `void close` | Closes the window, so `run` returns (a shown window is hidden). |
+| `void show` | Builds the window (the first time) and shows it, but carries on, where `run` waits: it's handled while another window runs. See [Several windows](#several-windows). |
+| `void hide` | Takes a shown window off the screen; `show` brings it back as it was. |
+| `bool showing const` | Whether it's on the screen. |
+| `int width`, `int height` | Its size now, in pixels: a [panel](#panels-bars-launchers-and-backgrounds)'s as the screen made it. |
+| `void set_panel const str &Edges` | Makes it a [panel](#panels-bars-launchers-and-backgrounds) against those edges of the screen. |
+| `void set_layer`, `set_margins`, `set_room`, `set_keyboard`, `set_screen` | A panel's layer, margins, room, keyboard and screen: see [Panels](#panels-bars-launchers-and-backgrounds). |
 | `void every duration Wait, handler h` | Calls `h` every so often: `every time.seconds(1), tick`. See [Timers](#timers). |
 | `void after duration Wait, handler h` | Calls `h` once, after a while. |
 | `void stop_timers` | Stops all of this window's timers. |
@@ -114,7 +120,8 @@ w.run
 ```
 
 When a window object is dropped, its window is destroyed with it, along with
-its timers. A window cannot be run again after it has been closed.
+its timers. A window cannot be run again after it has been closed; one
+that was shown and hidden can be shown (or run) again.
 
 ## Containers: windows, rows and columns
 
@@ -515,7 +522,9 @@ the sun moves to 80
 to the right, and `y` counts *down*, so `0, 0` is the top left and `Width,
 Height` the bottom right. Each drawing starts on white, in black, with
 lines 1 pixel wide and text 14 pixels high. A canvas stays the size it was
-added with.
+added with, unless it was added at `0, 0`: then it fills the room it's
+given, and grows and shrinks with the window (`width` and `height` say how
+big it is now). That's how a bar is drawn: one canvas, as big as the bar.
 
 **Colors** are written as on web pages: a name (`"red"`, `"steelblue"`,
 `"lightyellow"`: the 148 CSS names), `"#rrggbb"` in hexadecimal
@@ -527,15 +536,17 @@ that isn't one is a panic that says so.
 |---|---|
 | `void on_draw handler h` | Calls `h` to draw the canvas, whenever it needs drawing. |
 | `void redraw` | Draws it again soon (calls `on_draw`'s handler), to show what changed. |
-| `int width const`, `int height const` | Its size, in pixels, as it was added. |
+| `int width const`, `int height const` | Its size, in pixels: as it was added, or as it is now if it was added at 0 by 0. |
 | `void set_color const str &Color` | The color for what's drawn next. |
-| `void fill_with const str &Color` | The whole canvas in one color (the drawing color stays as it was). |
+| `void fill_with const str &Color` | The whole canvas in one color, in place of what was there: `"transparent"` clears it, for a see-through panel (the drawing color stays as it was). |
 | `void set_line_width double Width` | How wide lines are, in pixels (1 to begin with). |
 | `void set_font_size double Size` | How high text is, in pixels (14 to begin with). |
 | `void set_font const str &Font` | The font for text, written as a font button gives it: `"Serif Bold 16"`, its size in pixels (`"Sans 14"` to begin with). In tui only the size counts. |
 | `void line double X1, double Y1, double X2, double Y2` | A line between two points. |
 | `void rectangle double X, double Y, double Width, double Height` | A rectangle's outline; `X, Y` is its top left corner. |
 | `void fill_rectangle ...` | The same, filled in. |
+| `void round_rectangle double X, double Y, double Width, double Height, double Radius` | A rectangle with round corners, `Radius` across. |
+| `void fill_round_rectangle ...` | The same, filled in: a card, a button, a bar's island. |
 | `void circle double X, double Y, double Radius` | A circle's outline; `X, Y` is its center. |
 | `void fill_circle ...` | The same, filled in. |
 | `void ellipse double X, double Y, double Across, double Down` | An ellipse (an oval), `Across` and `Down` from its center to its edges. |
@@ -544,6 +555,9 @@ that isn't one is a panic that says so.
 | `void polygon const list double &Corners` | A shape through its corners, given as `x, y, x, y ...`: `{10, 10, 90, 10, 50, 80}` is a triangle. |
 | `void fill_polygon ...` | The same, filled in. |
 | `void write double X, double Y, const str &Text` | Text, its top left corner at `X, Y`. |
+| `double text_width const str &Text` | How wide `Text` would be, written now (in `on_draw`, in its font and size): to center it, or put it at the right. |
+| `void path double X, double Y, double Scale, const str &Data` | SVG path data (`"M4 9h4l5-4v14l-5-4H4z"`: an icon as a designer drew it, or as an SVG file has it), its `0, 0` at `X, Y` and `Scale` times as big, outlined in the line width, round at its ends and corners. Every command SVG has is read (`M L H V C S Q T A Z`, and the small ones); data that isn't path data is a panic that says why. |
+| `void fill_path ...` | The same, filled in (each part of it on its own, so a hole in it is filled too). |
 | `void image double X, double Y, const str &Path` | A picture from a file (PNG, JPEG...), its top left corner at `X, Y`. |
 | `void picture double X, double Y, const images.picture &Picture` | A picture in memory ([images](images.md)), its top left corner at `X, Y`: one a worker drew, say. Its pixels go to the screen again only when they've changed, so it can be shown on every redraw. |
 | `void save const str &Path` | Saves what `on_draw` draws as a PNG picture. |
@@ -756,6 +770,81 @@ void show_settings {
 }
 ```
 
+Or `show` it: it's shown and the handler carries on at once, and the
+window that's running handles both. `hide` takes it away again, and
+`show` brings it back as it was, built once (a palette of tools, a bar's
+calendar):
+
+```cabby
+void toggle_calendar {
+	if Calendar.showing {
+		Calendar.hide
+	} else {
+		Calendar.show
+	}
+}
+```
+
+## Panels: bars, launchers and backgrounds
+
+A window can be a *panel*: a bar along an edge of the screen, a dock, a
+launcher over everything, a notification in a corner, the picture behind
+the windows. `set_panel` says which edges of the screen it's against;
+against two opposite edges, it stretches between them:
+
+```cabby
+use gui
+
+object bar : gui.window {
+	gui.canvas C
+
+	void build {
+		set_panel "top left right"        // along the top, the screen's width
+		set_size 0, 40                    // (0: as wide as the screen)
+		set_background "transparent"
+		C = add_canvas 0, 0               // as big as the bar
+		C.on_draw draw
+	}
+
+	void draw {
+		C.fill_with "transparent"
+		C.set_color "#1e1e2e"
+		C.fill_round_rectangle 8, 4, 120, 32, 12
+		C.set_color "#cdd6f4"
+		C.set_line_width 1.75
+		C.path 20, 8, 1, "M4 9h4l5-4v14l-5-4H4z M16.5 9a4 4 0 0 1 0 6"
+		C.write 52, 13, "64%"
+	}
+}
+
+int main {
+	bar b
+	b.run
+}
+```
+
+On Wayland (Sway, Hyprland, river, labwc, Cabpatch and most other
+compositors) a panel is a *layer surface*, as Waybar's bar is: the
+compositor keeps it in place, and keeps the room it asks for. It's drawn
+with OpenGL there (every desktop has it; Mesa's software one will do).
+Elsewhere (X11, a Mac, a test's window) it's a window without a frame, at
+those edges as well as a window can be.
+
+| Member | What it does |
+|---|---|
+| `void set_panel const str &Edges` | The edges it's against: `"top"`, `"bottom left right"`, `"top right"` (a corner), `"all"` (the whole screen), or `""` (the middle). |
+| `void set_layer const str &Layer` | `"background"` (behind everything: a wallpaper), `"bottom"` (under windows), `"top"` (over them: where a panel starts), `"overlay"` (over fullscreen windows too). |
+| `void set_margins int Top, int Right, int Bottom, int Left` | The space between it and the edges it's against: a popup under a bar is `set_panel "top right"` with a top margin. |
+| `void set_room int Pixels` | The room it keeps at its edge, which windows stay out of. A panel along one edge keeps its own height (or width) unless told; `0` keeps none, and `-1` goes over the room other panels keep too (a launcher over the whole screen). |
+| `void set_keyboard const str &How` | `"none"` (a bar: the windows keep the keys), `"always"` while it's shown (a launcher you type into), or `"on_click"`. |
+| `void set_screen const str &Name` | The screen it's on, as `gui.screens` names them (`""`: the one the compositor chooses). Two screens, two bars: one window each. |
+
+They're set before the panel is shown (in `build`). `width` and `height`
+say how big the screen made it; a canvas added at `0, 0` fills it.
+
+`gui.screens` is the screens' names, as a `list str`: Wayland's
+(`"HDMI-A-1"`, `"eDP-1"`) where panels are layer surfaces.
+
 ## Testing a window without a person
 
 With the environment variable `CABBY_GUI_SCRIPT` set, windows follow a
@@ -931,7 +1020,8 @@ The gtk library has every object and method on this page, with `gtk.`
 names: `gtk.window`, `gtk.button`, `add_button` ... Changing `gui` to
 `gtk` (and `gui.` to `gtk.`) gives the same program drawn by GTK 4, with
 GTK's own widgets and dialogs. Everything works the same, and the same
-scripts test it.
+scripts test it, but for panels: GTK has no layer shell of its own, so in
+gtk a panel is a window without a frame.
 
 Use it for GTK's look. Its widgets are read by a screen reader as gui's
 are, by GTK itself (`set_description` is passed on to it). It's built with Cabby when
@@ -946,7 +1036,6 @@ ignore.
 
 * Trees (rows inside rows), and tables whose cells can be edited in place
 * Date pickers
-* Panels and bars for a desktop (the long-term aim)
 * VoiceOver on a Mac (Linux's screen readers read gui; gtk's read on both)
 * Right-to-left text boxes lined up on the right (they start on the left,
   as other text boxes do); bidirectional marks and embeddings

@@ -119,6 +119,11 @@ typedef enum { CAIRO_LINE_JOIN_MITER, CAIRO_LINE_JOIN_ROUND, CAIRO_LINE_JOIN_BEV
 typedef struct {
 	double ascent, descent, height, max_x_advance, max_y_advance;
 } cairo_font_extents_t;
+typedef struct {
+	double x_bearing, y_bearing, width, height, x_advance, y_advance;
+} cairo_text_extents_t;
+typedef enum { CAIRO_OPERATOR_CLEAR, CAIRO_OPERATOR_SOURCE, CAIRO_OPERATOR_OVER } cairo_operator_t;
+typedef struct _GdkMonitor GdkMonitor;
 
 typedef void (*GCallback)(void);
 typedef void (*GClosureNotify)(gpointer data, void *closure);
@@ -228,6 +233,8 @@ void gtk_widget_set_visible(GtkWidget *w, gboolean visible);
 void gtk_widget_set_size_request(GtkWidget *w, int width, int height);
 gboolean gtk_widget_get_mapped(GtkWidget *w);
 GdkDisplay *gdk_display_get_default(void);
+GListModel *gdk_display_get_monitors(GdkDisplay *display);
+const char *gdk_monitor_get_connector(GdkMonitor *monitor);
 void gdk_display_flush(GdkDisplay *display);
 int gtk_widget_get_width(GtkWidget *w);
 int gtk_widget_get_height(GtkWidget *w);
@@ -341,6 +348,7 @@ gint64 gdk_frame_clock_get_frame_time(GdkFrameClock *frame_clock);
 void gtk_event_controller_set_propagation_phase(GtkEventController *controller, GtkPropagationPhase phase);
 guint gdk_keyval_to_lower(guint keyval);
 void gtk_window_set_resizable(GtkWindow *w, gboolean resizable);
+void gtk_window_set_decorated(GtkWindow *w, gboolean setting);
 GtkWidget *gtk_widget_get_first_child(GtkWidget *w);
 void gtk_widget_set_focusable(GtkWidget *w, gboolean focusable);
 gboolean gtk_widget_grab_focus(GtkWidget *w);
@@ -444,6 +452,8 @@ void cairo_set_source_surface(cairo_t *cr, cairo_surface_t *surface, double x, d
 void cairo_set_line_width(cairo_t *cr, double width);
 void cairo_set_line_cap(cairo_t *cr, cairo_line_cap_t cap);
 void cairo_set_line_join(cairo_t *cr, cairo_line_join_t join);
+void cairo_set_operator(cairo_t *cr, cairo_operator_t op);
+void cairo_text_extents(cairo_t *cr, const char *utf8, cairo_text_extents_t *extents);
 void cairo_new_path(cairo_t *cr);
 void cairo_close_path(cairo_t *cr);
 void cairo_move_to(cairo_t *cr, double x, double y);

@@ -192,6 +192,7 @@ a section of their own.
 | 1.80.1 | 6 December | See-through shapes (glass, water, fluids) cast no shadow: no stripes on water in a glass (#117) |
 | 1.81.0 | 6 December | C libraries: `extern library`, callbacks kept as values (a struct's field, a variable), `offsetof` and a struct found from a field inside it, `addresses.text`, and `cabby bind` (a library's headers as Cabby declarations, checked by a C compiler) |
 | 1.81.1 | 6 December | `cabby bind` fixes from binding wlroots: a struct behind a pointer no longer half laid out, callbacks giving `unsigned int`, a struct named as a function, names in capitals (#119) |
+| 1.82.0 | 6 December | Panels: a gui window as a bar, launcher, popup or background (a layer surface on Wayland), `show` and `hide` beside the window running, canvases that fill their window, round rectangles, `text_width`, and SVG path data drawn (`path`) |
 
 ---
 
@@ -3049,6 +3050,42 @@ own: so Cabby's low end grew to meet a C library that size.
 * Tested against the real libwayland-server: a display, a listener in a
   struct of ours, found from it again when the display is destroyed, and a
   timer on its event loop, interpreted and compiled (tests/run_c_tests.sh).
+
+*Version 1.82.0, panels.* For cabbar, a bar for Cabpatch written in
+Cabby: gui windows that are bars and popups, drawn with what a designer
+draws in.
+
+* **Panels.** `set_panel "top left right"` makes a window a bar along
+  the top of the screen; `set_layer`, `set_margins`, `set_room` (the room
+  it keeps, which windows stay out of), `set_keyboard` and `set_screen`
+  make it a launcher, a popup under a bar, a dock, a wallpaper.
+  `gui.screens` names the screens as Wayland does (`"HDMI-A-1"`). On
+  Wayland it's a layer surface: SDL makes the window's surface with no
+  role of its own (its "custom role" window), and gui makes it one.
+  Wayland's library is loaded when a panel is first wanted (SDL has it
+  loaded already) and the protocol's two interfaces are written out in
+  C as wayland-scanner would write them, so gui still builds and runs
+  without Wayland; there (X11, a Mac, a test) a panel is a window without
+  a frame at its edges, as it is in gtk.
+* **`show` and `hide`.** `run` shows a window and waits; `show` shows it
+  and carries on, the running window's loop handling both; `hide` takes
+  it away, built once and shown again as it was. A window's SDL window
+  is now made in one place for `run` and `show`, and taken down in one
+  place for `hide` and the end. Timers of a hidden window wait, and start
+  again from when it's shown.
+* **The canvas.** Added at `0, 0`, it fills the room it's given and
+  grows with the window. `round_rectangle` and `fill_round_rectangle`;
+  `text_width`, to center or right-align text; `fill_with` puts its
+  color in place of what's there, so `"transparent"` clears it; and
+  `path` and `fill_path` draw SVG path data (every command, arcs
+  included, from the SVG standard's own way of finding an arc's center),
+  outlined with round ends and corners: an icon as a designer drew it,
+  drawn by gui and by gtk alike.
+* Tested offscreen (a bar's canvas filling it, the island's and the
+  icon's pixels, a popup shown, hidden and shown again, built once), and
+  on a real compositor: Sway, headless, in CI, where the bar is a layer
+  surface the screen's width, Sway's workspace starts below its room,
+  and gets it back when the bar is gone (tests/run_panel_tests.sh).
 
 ## Along the way (dates not recorded)
 

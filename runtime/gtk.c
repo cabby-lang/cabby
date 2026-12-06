@@ -27,6 +27,7 @@
 #include <dlfcn.h>
 #include <math.h>
 #include <poll.h>
+#include "path_data.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -107,7 +108,8 @@ typedef struct Item {
 	char *chosen;        /* windows: the file a dialog chose */
 	/* canvases */
 	Handler draw;        /* on_draw (fn NULL: none) */
-	int width, height;   /* the size it was added with */
+	int width, height;   /* the size it was added with (one added at 0 by 0: as it is drawn) */
+	int fills;           /* added at 0 by 0: as big as the room it is given */
 	int mouse_x, mouse_y;
 	char key[32];        /* the last key pressed in it (or, for a window, its own keys) */
 	Handler clicked, moved, keyed;   /* on_click, on_mouse_move, on_key (fn NULL: none); a window's on_key */
@@ -311,6 +313,70 @@ void cby_gtk_window_set_title(int64_t win, const char *title)
 void cby_gtk_window_set_size(int64_t win, int width, int height)
 {
 	gtk_window_set_default_size(GTK_WINDOW(item(win, K_WINDOW)->w), width, height);
+}
+
+/* Panels: GTK has no layer-shell of its own (that's gtk4-layer-shell's),
+ * so here a panel is a window without a frame. */
+void cby_gtk_window_set_panel(int64_t win, const char *edges)
+{
+	(void)edges;
+	gtk_window_set_decorated(GTK_WINDOW(item(win, K_WINDOW)->w), FALSE);
+}
+void cby_gtk_window_set_layer(int64_t win, const char *layer) { (void)layer; cby_gtk_window_set_panel(win, ""); }
+void cby_gtk_window_set_margins(int64_t win, int t, int r, int b, int l) { cby_gtk_window_set_panel(win, ""); }
+void cby_gtk_window_set_room(int64_t win, int pixels) { (void)pixels; cby_gtk_window_set_panel(win, ""); }
+void cby_gtk_window_set_keyboard(int64_t win, const char *how) { (void)how; cby_gtk_window_set_panel(win, ""); }
+void cby_gtk_window_set_screen(int64_t win, const char *name) { (void)name; cby_gtk_window_set_panel(win, ""); }
+
+void cby_gtk_window_show(int64_t win)
+{
+	Item *it = item(win, K_WINDOW);
+	if (it->destroyed || it->open)
+		return;
+	it->open = 1;
+	gtk_window_present(GTK_WINDOW(it->w));
+}
+
+void cby_gtk_window_hide(int64_t win)
+{
+	Item *it = item(win, K_WINDOW);
+	if (!it->open)
+		return;
+	gtk_widget_set_visible(it->w, FALSE);
+	it->open = 0;
+}
+
+int cby_gtk_window_showing(int64_t win) { return item(win, K_WINDOW)->open; }
+int cby_gtk_window_width(int64_t win) { return gtk_widget_get_width(item(win, K_WINDOW)->w); }
+int cby_gtk_window_height(int64_t win) { return gtk_widget_get_height(item(win, K_WINDOW)->w); }
+
+/* the screens: GDK's monitors, by their connectors' names */
+static const char *gtk_screen_name(int64_t i)
+{
+	static char name[128];
+	name[0] = 0;
+	GListModel *m = gdk_display_get_monitors(gdk_display_get_default());
+	GdkMonitor *mon = m && i >= 0 && i < (int64_t)g_list_model_get_n_items(m) ? g_list_model_get_item(m, (guint)i) : NULL;
+	if (mon) {
+		const char *c = gdk_monitor_get_connector(mon);
+		snprintf(name, sizeof name, "%s", c ? c : "");
+		g_object_unref(mon);
+	}
+	return name;
+}
+
+int64_t cby_gtk_screen_count(void)
+{
+	GdkDisplay *d = gdk_display_get_default();
+	return d ? (int64_t)g_list_model_get_n_items(gdk_display_get_monitors(d)) : 0;
+}
+
+int64_t cby_gtk_screen_name_length(int64_t i) { return (int64_t)strlen(gtk_screen_name(i)); }
+
+char cby_gtk_screen_name_char(int64_t i, int64_t k)
+{
+	const char *t = gtk_screen_name(i);
+	return k >= 0 && k < (int64_t)strlen(t) ? t[k] : 0;
 }
 
 void cby_gtk_window_close(int64_t win)
@@ -824,6 +890,10 @@ static void on_canvas_draw(GtkDrawingArea *area, cairo_t *cr, int width, int hei
 {
 	(void)area;
 	int64_t id = (int64_t)(intptr_t)data;
+	if (id >= 1 && id <= nitems && items[id - 1].fills) {   /* (added at 0 by 0: as big as its room) */
+		items[id - 1].width = width;
+		items[id - 1].height = height;
+	}
 	if (id >= 1 && id <= nitems && window_alive(items[id - 1].win))
 		draw_canvas(id, cr, width, height);
 }
@@ -840,6 +910,7 @@ static cairo_t *pen(int64_t id)
 int64_t cby_gtk_add_canvas(int64_t box, int width, int height)
 {
 	GtkWidget *a = gtk_drawing_area_new();
+	int fills = width <= 0 && height <= 0;
 	if (width < 1)
 		width = 1;
 	if (height < 1)
@@ -847,11 +918,17 @@ int64_t cby_gtk_add_canvas(int64_t box, int width, int height)
 	gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(a), width);
 	gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(a), height);
 	gtk_widget_set_focusable(a, TRUE);
-	gtk_widget_set_halign(a, GTK_ALIGN_START);   /* its own size, not stretched to fit */
-	gtk_widget_set_valign(a, GTK_ALIGN_START);
+	if (fills) {
+		gtk_widget_set_hexpand(a, TRUE);
+		gtk_widget_set_vexpand(a, TRUE);
+	} else {
+		gtk_widget_set_halign(a, GTK_ALIGN_START);   /* its own size, not stretched to fit */
+		gtk_widget_set_valign(a, GTK_ALIGN_START);
+	}
 	int64_t id = place(box, a, a, K_CANVAS);
 	items[id - 1].width = width;
 	items[id - 1].height = height;
+	items[id - 1].fills = fills;
 	gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(a), on_canvas_draw, (gpointer)(intptr_t)id, NULL);
 	return id;
 }
@@ -871,6 +948,8 @@ void cby_gtk_canvas_redraw(int64_t id) { gtk_widget_queue_draw(item(id, K_CANVAS
 static GdkRGBA color_of(const char *spec)
 {
 	GdkRGBA c;
+	if (strcmp(spec, "transparent") == 0)   /* (as gui says it: nothing there) */
+		return (GdkRGBA){ 0, 0, 0, 0 };
 	if (!gdk_rgba_parse(&c, spec))
 		fail("'%s' isn't a color (write a name, such as \"red\" or \"steelblue\", or \"#3366cc\")", spec);
 	return c;
@@ -890,6 +969,7 @@ void cby_gtk_canvas_fill_with(int64_t id, const char *color)
 	GdkRGBA c = color_of(color);
 	Item *it = item(id, K_CANVAS);
 	cairo_save(cr);
+	cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);   /* (in place of what's there: "transparent" clears it) */
 	cairo_set_source_rgba(cr, c.red, c.green, c.blue, c.alpha);
 	cairo_rectangle(cr, 0, 0, it->width, it->height);
 	cairo_fill(cr);
@@ -1022,6 +1102,67 @@ void cby_gtk_canvas_text(int64_t id, double x, double y, const char *text)
 	cairo_move_to(cr, x, y + fe.ascent);
 	cairo_show_text(cr, text);
 	cairo_new_path(cr);
+}
+
+double cby_gtk_canvas_text_width(int64_t id, const char *text)
+{
+	item(id, K_CANVAS);
+	cairo_text_extents_t e;
+	if (drawing && drawing_id == id) {
+		cairo_text_extents(drawing, text, &e);
+		return e.x_advance;
+	}
+	cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
+	cairo_t *cr = cairo_create(s);
+	cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+	cairo_set_font_size(cr, 14);
+	cairo_text_extents(cr, text, &e);
+	cairo_destroy(cr);
+	cairo_surface_destroy(s);
+	return e.x_advance;
+}
+
+void cby_gtk_canvas_round_rectangle(int64_t id, double x, double y, double w, double h, double r, int filled)
+{
+	cairo_t *cr = pen(id);
+	if (r * 2 > w)
+		r = w / 2;
+	if (r * 2 > h)
+		r = h / 2;
+	if (r < 0)
+		r = 0;
+	cairo_new_path(cr);
+	cairo_arc(cr, x + w - r, y + r, r, -M_PI / 2, 0);
+	cairo_arc(cr, x + w - r, y + h - r, r, 0, M_PI / 2);
+	cairo_arc(cr, x + r, y + h - r, r, M_PI / 2, M_PI);
+	cairo_arc(cr, x + r, y + r, r, M_PI, 3 * M_PI / 2);
+	cairo_close_path(cr);
+	finish(cr, filled);
+}
+
+void cby_gtk_canvas_path(int64_t id, double x, double y, double scale, const char *data, int filled)
+{
+	cairo_t *cr = pen(id);
+	PathData p;
+	path_read(data, x, y, scale, &p);
+	if (p.error) {
+		const char *why = p.error;
+		path_free(&p);
+		fail("path: %s", why);
+	}
+	cairo_new_path(cr);
+	for (int i = 0; i < p.n; i++) {
+		PathPart *part = &p.parts[i];
+		cairo_move_to(cr, part->xy[0], part->xy[1]);
+		for (int k = 1; k < part->n; k++)
+			cairo_line_to(cr, part->xy[2 * k], part->xy[2 * k + 1]);
+		if (part->n == 1)
+			cairo_line_to(cr, part->xy[0] + 0.01, part->xy[1]);   /* (a lone point: a dot, with round ends) */
+		if (part->closed)
+			cairo_close_path(cr);
+	}
+	path_free(&p);
+	finish(cr, filled);
 }
 
 /* Pictures, loaded once each and kept */
