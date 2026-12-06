@@ -4311,6 +4311,9 @@ static void open_layer(int64_t win)
 	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_WAYLAND_SURFACE_ROLE_CUSTOM_BOOLEAN, true);
 	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
 	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_TRANSPARENT_BOOLEAN, true);
+	/* (made for OpenGL from the start: SDL would otherwise make the window
+	 * again for its renderer, and the new one isn't ours to give a role) */
+	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN, true);
 	SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, w->title);
 	SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, w->sized && w->width > 0 ? w->width : 1);
 	SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, w->sized && w->height > 0 ? w->height : 1);
@@ -4318,8 +4321,11 @@ static void open_layer(int64_t win)
 	SDL_DestroyProperties(props);
 	if (!sw)
 		return;
-	SDL_Renderer *r = SDL_CreateRenderer(sw, NULL);
+	SDL_Renderer *r = SDL_CreateRenderer(sw, "opengles2");
+	if (!r)
+		r = SDL_CreateRenderer(sw, "opengl");
 	if (!r) {
+		fprintf(stderr, "gui: a panel needs OpenGL, and there's none (%s): it's a window instead\n", SDL_GetError());
 		SDL_DestroyWindow(sw);
 		return;
 	}

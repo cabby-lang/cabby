@@ -825,9 +825,10 @@ int main {
 
 On Wayland (Sway, Hyprland, river, labwc, Cabpatch and most other
 compositors) a panel is a *layer surface*, as Waybar's bar is: the
-compositor keeps it in place, and keeps the room it asks for. Elsewhere
-(X11, a Mac, a test's window) it's a window without a frame, at those
-edges as well as a window can be.
+compositor keeps it in place, and keeps the room it asks for. It's drawn
+with OpenGL there (every desktop has it; Mesa's software one will do).
+Elsewhere (X11, a Mac, a test's window) it's a window without a frame, at
+those edges as well as a window can be.
 
 | Member | What it does |
 |---|---|

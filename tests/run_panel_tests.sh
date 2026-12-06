@@ -5,7 +5,9 @@
 # as gui's tests do, following their //script line (CABBY_GUI_SCRIPT);
 # there a panel is a window without a frame. wayland_*.cby run on a real
 # Wayland compositor, where a panel is a layer surface: Sway, started
-# headless here (no screen needed), and skipped without it.
+# headless here (no screen needed), and skipped without it. A panel is
+# drawn with OpenGL, Mesa's software one here (LIBGL_ALWAYS_SOFTWARE),
+# which hands Sway its pictures in shared memory.
 #
 # Usage: run_panel_tests.sh ./cabby [run|compile]
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -64,7 +66,7 @@ for f in "$DIR"/*.cby; do
 			continue
 		fi
 		env -u DISPLAY -u CABBY_GUI_SCRIPT XDG_RUNTIME_DIR="$TMP/run" WAYLAND_DISPLAY="$WAYLAND" SWAYSOCK="$SWAYSOCK" \
-			SDL_VIDEO_DRIVER=wayland timeout 30 "${run[@]}" > "$TMP/got" 2> "$TMP/err"
+			SDL_VIDEO_DRIVER=wayland LIBGL_ALWAYS_SOFTWARE=1 timeout 30 "${run[@]}" > "$TMP/got" 2> "$TMP/err"
 	else
 		script=$(sed -n 's/^\/\/script //p' "$f")
 		CABBY_GUI_SCRIPT="$script" timeout 30 "${run[@]}" > "$TMP/got" 2> "$TMP/err"
