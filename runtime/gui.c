@@ -4301,32 +4301,47 @@ static int auto_room(int edges, int w, int h)
 	return 0;
 }
 
-/* a panel as a layer surface, on Wayland (nothing done: it can't be) */
-static void open_layer(int64_t win)
+/* a panel's window: one SDL makes with no role, for us to give one, and
+ * made for OpenGL as its renderer will want it (OpenGL ES 2, else OpenGL
+ * 2.1): otherwise SDL makes the window again for the renderer, and the
+ * new one is an ordinary window, not ours to make a panel */
+static SDL_Window *panel_window(Item *w, int es, SDL_Renderer **r)
 {
-	if (scripted() || IN_BROWSER || !layer_shell())
-		return;
-	Item *w = &items[win - 1];
+	SDL_GL_ResetAttributes();
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, es ? SDL_GL_CONTEXT_PROFILE_ES : 0);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, es ? 0 : 1);
 	SDL_PropertiesID props = SDL_CreateProperties();
 	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_WAYLAND_SURFACE_ROLE_CUSTOM_BOOLEAN, true);
 	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
 	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_TRANSPARENT_BOOLEAN, true);
-	/* (made for OpenGL from the start: SDL would otherwise make the window
-	 * again for its renderer, and the new one isn't ours to give a role) */
 	SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN, true);
 	SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, w->title);
 	SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, w->sized && w->width > 0 ? w->width : 1);
 	SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, w->sized && w->height > 0 ? w->height : 1);
 	SDL_Window *sw = SDL_CreateWindowWithProperties(props);
 	SDL_DestroyProperties(props);
-	if (!sw)
-		return;
-	SDL_Renderer *r = SDL_CreateRenderer(sw, "opengles2");
-	if (!r)
-		r = SDL_CreateRenderer(sw, "opengl");
-	if (!r) {
-		fprintf(stderr, "gui: a panel needs OpenGL, and there's none (%s): it's a window instead\n", SDL_GetError());
+	*r = sw ? SDL_CreateRenderer(sw, es ? "opengles2" : "opengl") : NULL;
+	SDL_GL_ResetAttributes();
+	if (sw && !*r) {
 		SDL_DestroyWindow(sw);
+		sw = NULL;
+	}
+	return sw;
+}
+
+/* a panel as a layer surface, on Wayland (nothing done: it can't be) */
+static void open_layer(int64_t win)
+{
+	if (scripted() || IN_BROWSER || !layer_shell())
+		return;
+	Item *w = &items[win - 1];
+	SDL_Renderer *r = NULL;
+	SDL_Window *sw = panel_window(w, 1, &r);
+	if (!sw)
+		sw = panel_window(w, 0, &r);
+	if (!sw) {
+		fprintf(stderr, "gui: a panel needs OpenGL, and there's none (%s): it's a window instead\n", SDL_GetError());
 		return;
 	}
 	renderer = r;
