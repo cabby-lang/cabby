@@ -272,8 +272,12 @@ grows to meet it.
     socket, as Sway's `swaymsg`): `cabpatch msg` (1.81.1, and Cabpatch's
     first milestone: it tiles, focuses, has workspaces and keys, tested
     headless with real windows).*
-  - [ ] *A settings script run at start, bars (layer-shell, for Waybar),
-    several screens, animations.*
+  - [x] *A settings script run at start (config.cby), and bars
+    (layer-shell: Waybar, fuzzel).*
+  - [ ] *Several screens, animations.*
+  - [ ] *cabbar, a bar for it in Cabby, in one look (cabby-lang/cabbar):
+    gui windows as panels (1.82.0), then the bar, launcher, calendar,
+    control centre, notifications and keybinding help.*
 - [ ] A web browser, and a server, both in Cabby: the browser syncs its
   settings, bookmarks, history and passwords with the server, on your own
   computer, so every computer has the same.

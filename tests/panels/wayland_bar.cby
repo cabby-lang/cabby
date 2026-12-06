@@ -1,0 +1,53 @@
+// A bar on a real Wayland compositor (Sway, started headless by
+// run_panel_tests.sh): a layer surface along the top, as wide as the
+// screen and as high as it asked; the screen named as Wayland names it;
+// and the room it keeps, which Sway's workspace starts below.
+//> screens: HEADLESS-1
+//> a layer surface as wide as the screen: 1280 x 32
+//> the workspace starts below it: 32
+//> hidden, the room is given back: 0
+use gui
+use shell
+use time
+
+object bar : gui.window {
+	gui.canvas C
+	int Step
+
+	void build {
+		set_title "test-bar"
+		set_panel "top left right"
+		set_size 0, 32
+		C = add_canvas 0, 0
+		C.on_draw draw
+		every time.milliseconds(300), next
+	}
+
+	void draw {
+		C.fill_with "#1e1e2e"
+	}
+
+	// where Sway's first workspace starts, down the screen
+	int workspace_top {
+		str Y = shell.run "swaymsg -t get_workspaces -r | tr -d ' \\n' | grep -o '\"rect\":{\"x\":[0-9]*,\"y\":[0-9]*' | head -1 | sed 's/.*://'"
+		return Y.to_int
+	}
+
+	void next {
+		Step++
+		if Step == 2 {
+			println "a layer surface as wide as the screen:", width, "x", height
+			println "the workspace starts below it:", workspace_top
+			close
+		}
+	}
+}
+
+int main {
+	println "screens:", gui.screens.join(", ")
+	bar B
+	B.run
+	time.sleep time.milliseconds(300)
+	println "hidden, the room is given back:", B.workspace_top
+	return 0
+}

@@ -20,6 +20,8 @@ $t/run_tutorial_tests.sh ./cabby run
 $t/run_tutorial_tests.sh ./cabby compile
 $t/run_gtk_tests.sh ./cabby run
 $t/run_gtk_tests.sh ./cabby compile
+$t/run_panel_tests.sh ./cabby run
+$t/run_panel_tests.sh ./cabby compile
 $t/run_dbus_tests.sh ./cabby run
 $t/run_dbus_tests.sh ./cabby compile
 $t/run_desktop_tests.sh ./cabby run
