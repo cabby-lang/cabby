@@ -1162,10 +1162,10 @@ bool gui.is_picture const str &Path {
 // whether Ctrl (or a Mac's Command) is held now: in a click's handler,
 // to add to what's chosen
 bool gui.ctrl_held {
-	return cby_gui_ctrl_held()
+	return cby_gui_ctrl_held
 }
 
 // whether Shift is held now: in a click's handler, for a run of things
 bool gui.shift_held {
-	return cby_gui_shift_held()
+	return cby_gui_shift_held
 }
