@@ -1,0 +1,60 @@
+// An ordinary window that can be seen through (CabRider's cards, with the
+// wallpaper between them): its background "transparent", a canvas filling
+// it, a double click, the wheel, the mouse leaving, and a picture fitted
+// into a box.
+//script wait 30; pixel 4 4; pixel 40 40; pixel 190 20; press 1 40 40; double 1 40 40; wheel 1 50 60 -2; point 1 30 30; point 1 -1 -1; close
+//> a picture? true false
+//> pixel 4 4: #000000
+//> pixel 40 40: #1e1e2e
+//> pixel 190 20: #89b4fa
+//> clicked 1
+//> clicked 2
+//> wheel -2.0 at 50 60
+//> moved to 30 30
+//> left: -1 -1
+use gui
+
+object cards : gui.window {
+	gui.canvas C
+
+	void build {
+		set_title "cards"
+		set_size 300, 200
+		set_background "transparent"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_wheel turned
+		C.on_mouse_move moved
+	}
+
+	void draw {
+		C.fill_with "transparent"
+		C.set_color "#1e1e2e"
+		C.fill_round_rectangle 8, 8, 140, 100, 12
+		C.image_fitted 160, 8, 60, 30, "tests/panels/picture.png"
+	}
+
+	void clicked {
+		println "clicked", C.clicks
+	}
+
+	void turned {
+		println "wheel", C.wheel_steps, "at", C.mouse_x, C.mouse_y
+	}
+
+	void moved {
+		if C.mouse_x < 0 {
+			println "left:", C.mouse_x, C.mouse_y
+		} else {
+			println "moved to", C.mouse_x, C.mouse_y
+		}
+	}
+}
+
+int main {
+	println "a picture?", gui.is_picture("tests/panels/picture.png"), gui.is_picture("tests/panels/see_through.cby")
+	cards W
+	W.run
+	return 0
+}

@@ -1165,6 +1165,20 @@ void cby_gtk_canvas_path(int64_t id, double x, double y, double scale, const cha
 	finish(cr, filled);
 }
 
+/* clicks, the wheel, and the window's focus: what gtk has of them */
+int cby_gtk_canvas_clicks(int64_t id) { item(id, K_CANVAS); return 1; }
+double cby_gtk_canvas_wheel_steps(int64_t id) { item(id, K_CANVAS); return 0; }
+void cby_gtk_canvas_on_wheel(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
+int cby_gtk_window_has_focus(int64_t win) { return gtk_window_is_active(GTK_WINDOW(item(win, K_WINDOW)->w)); }
+void cby_gtk_window_on_focus(int64_t win, void *obj, void *fn) { (void)obj; (void)fn; item(win, K_WINDOW); }
+
+/* a picture's file, by its name (gtk reads it with cairo, which takes PNGs) */
+int cby_gtk_is_picture(const char *path)
+{
+	size_t n = strlen(path);
+	return n > 4 && strcmp(path + n - 4, ".png") == 0;
+}
+
 /* Pictures, loaded once each and kept */
 typedef struct Picture {
 	char *path;
@@ -1202,6 +1216,22 @@ void cby_gtk_canvas_image(int64_t id, double x, double y, const char *path)
 	cairo_surface_t *p = picture(path);
 	cairo_save(cr);
 	cairo_set_source_surface(cr, p, x, y);
+	cairo_paint(cr);
+	cairo_restore(cr);
+}
+
+void cby_gtk_canvas_image_fitted(int64_t id, double x, double y, double w, double h, const char *path)
+{
+	cairo_t *cr = pen(id);
+	cairo_surface_t *p = picture(path);
+	double pw = cairo_image_surface_get_width(p), ph = cairo_image_surface_get_height(p);
+	if (pw <= 0 || ph <= 0)
+		return;
+	double k = fmin(w / pw, h / ph);
+	cairo_save(cr);
+	cairo_translate(cr, x + (w - pw * k) / 2, y + (h - ph * k) / 2);
+	cairo_scale(cr, k, k);
+	cairo_set_source_surface(cr, p, 0, 0);
 	cairo_paint(cr);
 	cairo_restore(cr);
 }

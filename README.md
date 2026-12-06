@@ -18,7 +18,7 @@ cabby --style     prog.cby              list names and calls that don't follow S
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
 cabby bind header.h... [-o lib.hby]     a C library's headers, as Cabby declarations
-cabby --version                         which Cabby this is: "Cabby 1.82.0 (2026-12-06)"
+cabby --version                         which Cabby this is: "Cabby 1.83.0 (2026-12-06)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -1361,7 +1361,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.82.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.83.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1560,7 +1560,10 @@ int main {
   put a window up beside the one running, and take it down again. A
   canvas added at `0, 0` fills the window; it draws `round_rectangle`s,
   measures text (`text_width`), and draws SVG path data (`path`), so
-  icons can be drawn from a designer's paths.
+  icons can be drawn from a designer's paths. A window set
+  `set_background "transparent"` can be seen through where nothing's
+  drawn; `image_fitted` draws a preview, and a canvas has double clicks
+  (`clicks`), the wheel (`on_wheel`) and the window's focus (`has_focus`).
 * **Menus and shortcuts.** `gui.menu File = add_menu "File"` puts a menu
   on the window's menu bar; `File.add_item "Save", "Ctrl+S", save` adds an
   item with its handler and shortcut (`""` for none), `add_separator` a

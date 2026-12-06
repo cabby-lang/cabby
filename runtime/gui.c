@@ -151,6 +151,9 @@ typedef struct Item {
 	int cw, ch;
 	int fills;            /* added at 0 by 0: as big as the room it's given */
 	Handler draw, clicked, moved, keyed;
+	Handler wheeled;      /* canvases: on_wheel */
+	int clicks;           /* canvases: 1, or 2 for a double click */
+	double steps;         /* canvases: how far the wheel turned (up: more than 0) */
 	int mouse_x, mouse_y;
 	char key[32];
 	/* windows */
@@ -174,6 +177,9 @@ typedef struct Item {
 	int running;          /* run's loop is this window's (shown ones are handled by it) */
 	int is_layer;         /* drawn as a layer surface (Wayland), not a window */
 	int was_hidden;       /* shown, then hidden: its timers start again when it's shown */
+	int see_through;      /* its background can be seen through (set_background "transparent") */
+	int has_keys;         /* windows: it has the keyboard (the one in front) */
+	Handler focus_h;      /* windows: on_focus */
 	char *screen;
 	Layer ls;
 	char *dialog_text;
@@ -1768,6 +1774,36 @@ void cby_gui_canvas_image(int64_t id, double x, double y, const char *path)
 	if (t)
 		SDL_RenderTexture(renderer, t, NULL, &r);
 }
+
+/* a picture from a file, as big as fits in Width by Height and in their
+ * middle, its shape kept (a preview) */
+void cby_gui_canvas_image_fitted(int64_t id, double x, double y, double w, double h, const char *path)
+{
+	pen_for(id);
+	int pic = picture(path);
+	SDL_Texture *t = picture_texture(pic);
+	double pw = pictures[pic].w, ph = pictures[pic].h;
+	if (!t || pw <= 0 || ph <= 0)
+		return;
+	double k = fmin(w / pw, h / ph);
+	SDL_FRect r = { (float)(x + (w - pw * k) / 2), (float)(y + (h - ph * k) / 2), (float)(pw * k), (float)(ph * k) };
+	SDL_RenderTexture(renderer, t, NULL, &r);
+}
+
+/* whether a file is a picture that can be drawn (its header read, not its pixels) */
+bool cby_gui_is_picture(const char *path)
+{
+	int w, h, n;
+	return stbi_info(path, &w, &h, &n) != 0;
+}
+
+int cby_gui_canvas_clicks(int64_t id) { return item(id, K_CANVAS)->clicks; }
+double cby_gui_canvas_wheel_steps(int64_t id) { return item(id, K_CANVAS)->steps; }
+void cby_gui_canvas_on_wheel(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->wheeled = (Handler){ obj, fn }; }
+
+/* whether the window has the keyboard, and a handler for when that changes */
+bool cby_gui_window_has_focus(int64_t win) { return item(win, K_WINDOW)->has_keys; }
+void cby_gui_window_on_focus(int64_t win, void *obj, void *fn) { item(win, K_WINDOW)->focus_h = (Handler){ obj, fn }; }
 
 /* a picture of the images library's (runtime/images.c), drawn: a texture
  * kept for each picture shown, its pixels sent again only once they've
@@ -3537,7 +3573,7 @@ static void draw_window(int64_t win)
 	SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
 	Item *box = &items[w->box - 1];
 	SDL_FColor bg = box->has_paper ? box->paper : C_WINDOW;   /* (set_background on the window: all of it) */
-	SDL_SetRenderDrawColorFloat(renderer, bg.r, bg.g, bg.b, w->panel ? bg.a : 1);   /* (a panel can be see-through) */
+	SDL_SetRenderDrawColorFloat(renderer, bg.r, bg.g, bg.b, w->panel || w->see_through ? bg.a : 1);   /* (a panel, or a window set so, can be see-through) */
 	SDL_RenderClear(renderer);
 	draw_item(w->box, win);
 	draw_menu_bar(win);
@@ -3750,6 +3786,7 @@ static void mouse_down(int64_t win, double mx, double my)
 		break;
 	}
 	case K_CANVAS:
+		it->clicks = clicks;
 		canvas_event(id, 0, mx - it->x, my - it->y);
 		break;
 	case K_VIDEO:
@@ -3797,8 +3834,12 @@ static void mouse_move(int64_t win, double mx, double my)
 	}
 	int64_t h = at(w->box, mx, my);
 	if (h != w->hover) {
+		int64_t was = w->hover;
 		w->hover = h;
 		w->dirty = 1;
+		/* (a canvas the mouse has left is told: mouse_x and mouse_y are -1) */
+		if (was && items[was - 1].kind == K_CANVAS && items[was - 1].moved.fn)
+			canvas_event(was, 1, -1, -1);
 	}
 	if (w->dragging && w->pressed) {
 		Item *it = &items[w->pressed - 1];
@@ -3821,6 +3862,13 @@ static void wheel(int64_t win, double mx, double my, double dy)
 	int64_t id = at(items[win - 1].box, mx, my);
 	for (; id; id = items[id - 1].parent) {
 		Item *it = &items[id - 1];
+		if (it->kind == K_CANVAS && it->wheeled.fn) {
+			it->steps = dy;
+			it->mouse_x = (int)floor(mx - it->x);
+			it->mouse_y = (int)floor(my - it->y);
+			call(it->wheeled, it->win);
+			return;
+		}
 		if (it->kind == K_LIST || it->kind == K_TEXT_AREA) {
 			scroll_by(it, -dy * 3 * lh());
 			return;
@@ -4200,6 +4248,7 @@ static void handle(SDL_Event *e)
 	switch (e->type) {
 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED: case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
 	case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+	case SDL_EVENT_WINDOW_FOCUS_GAINED: case SDL_EVENT_WINDOW_FOCUS_LOST:
 		win = window_of(e->window.windowID);
 		break;
 	case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP:
@@ -4237,9 +4286,19 @@ static void handle(SDL_Event *e)
 	case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
 		w->dirty = 1;
 		break;
-	case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+	case SDL_EVENT_WINDOW_MOUSE_LEAVE: {
+		int64_t was = w->hover;
 		w->hover = 0;
 		w->dirty = 1;
+		if (was && items[was - 1].kind == K_CANVAS && items[was - 1].moved.fn)
+			canvas_event(was, 1, -1, -1);
+		break;
+	}
+	case SDL_EVENT_WINDOW_FOCUS_GAINED: case SDL_EVENT_WINDOW_FOCUS_LOST:
+		w->has_keys = e->type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+		w->dirty = 1;
+		if (w->focus_h.fn)
+			call(w->focus_h, win);
 		break;
 	case SDL_EVENT_KEY_DOWN:
 		if (composing && composing[0] && composing_win == win)
@@ -4401,6 +4460,11 @@ static void open_window(int64_t win)
 	w = &items[win - 1];
 	if (!w->sw) {
 		SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
+		/* (a background that can be seen through: the window's made so) */
+		Item *b = &items[w->box - 1];
+		w->see_through = b->has_paper && b->paper.a < 1;
+		if (w->see_through)
+			flags |= SDL_WINDOW_TRANSPARENT;
 		if (w->panel)
 			flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN | SDL_WINDOW_TRANSPARENT |
 				(w->layer >= LAYER_TOP ? SDL_WINDOW_ALWAYS_ON_TOP : 0);
@@ -5001,10 +5065,36 @@ static void run_script_steps(int64_t win)
 			int n = 0;
 			double x = 0, y = 0;
 			Item *c = sscanf(cmd + 6, "%d %lf %lf", &n, &x, &y) == 3 ? nth(K_CANVAS, n) : NULL;
-			if (c)
+			if (c) {
+				c->clicks = 1;
 				canvas_event(id_of(c), cmd[1] == 'r' ? 0 : 1, x, y);
-			else
+			} else {
 				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
+			}
+		} else if (strncmp(cmd, "double ", 7) == 0) {
+			/* double N X Y: a double click on the Nth canvas */
+			int n = 0;
+			double x = 0, y = 0;
+			Item *c = sscanf(cmd + 7, "%d %lf %lf", &n, &x, &y) == 3 ? nth(K_CANVAS, n) : NULL;
+			if (c) {
+				c->clicks = 2;
+				canvas_event(id_of(c), 0, x, y);
+			} else {
+				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
+			}
+		} else if (strncmp(cmd, "wheel ", 6) == 0) {
+			/* wheel N X Y STEPS: the wheel turned over the Nth canvas (up: more than 0) */
+			int n = 0;
+			double x = 0, y = 0, steps = 0;
+			Item *c = sscanf(cmd + 6, "%d %lf %lf %lf", &n, &x, &y, &steps) == 4 ? nth(K_CANVAS, n) : NULL;
+			if (c && c->wheeled.fn) {
+				c->steps = steps;
+				c->mouse_x = (int)x;
+				c->mouse_y = (int)y;
+				call(c->wheeled, c->win);
+			} else {
+				fprintf(stderr, "gui script: no canvas with on_wheel for '%s'\n", cmd);
+			}
 		} else if (strncmp(cmd, "key ", 4) == 0) {
 			int found = 0;
 			for (int i = 0; i < nitems && !found; i++)

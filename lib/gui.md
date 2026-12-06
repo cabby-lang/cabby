@@ -93,6 +93,8 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `void show` | Builds the window (the first time) and shows it, but carries on, where `run` waits: it's handled while another window runs. See [Several windows](#several-windows). |
 | `void hide` | Takes a shown window off the screen; `show` brings it back as it was. |
 | `bool showing const` | Whether it's on the screen. |
+| `bool has_focus const` | Whether it has the keyboard: it's the window in front. |
+| `void on_focus handler h` | Calls `h` when it gets the keyboard, or loses it (to draw what has it differently). |
 | `int width`, `int height` | Its size now, in pixels: a [panel](#panels-bars-launchers-and-backgrounds)'s as the screen made it. |
 | `void set_panel const str &Edges` | Makes it a [panel](#panels-bars-launchers-and-backgrounds) against those edges of the screen. |
 | `void set_layer`, `set_margins`, `set_room`, `set_keyboard`, `set_screen` | A panel's layer, margins, room, keyboard and screen: see [Panels](#panels-bars-launchers-and-backgrounds). |
@@ -559,10 +561,13 @@ that isn't one is a panic that says so.
 | `void path double X, double Y, double Scale, const str &Data` | SVG path data (`"M4 9h4l5-4v14l-5-4H4z"`: an icon as a designer drew it, or as an SVG file has it), its `0, 0` at `X, Y` and `Scale` times as big, outlined in the line width, round at its ends and corners. Every command SVG has is read (`M L H V C S Q T A Z`, and the small ones); data that isn't path data is a panic that says why. |
 | `void fill_path ...` | The same, filled in (each part of it on its own, so a hole in it is filled too). |
 | `void image double X, double Y, const str &Path` | A picture from a file (PNG, JPEG...), its top left corner at `X, Y`. |
+| `void image_fitted double X, double Y, double Width, double Height, const str &Path` | The same, as big as fits in `Width` by `Height`, in their middle, its shape kept: a preview. `gui.is_picture Path` says first whether a file is one (its first bytes are looked at, not the whole of it). |
 | `void picture double X, double Y, const images.picture &Picture` | A picture in memory ([images](images.md)), its top left corner at `X, Y`: one a worker drew, say. Its pixels go to the screen again only when they've changed, so it can be shown on every redraw. |
 | `void save const str &Path` | Saves what `on_draw` draws as a PNG picture. |
 | `void on_click handler h` | Calls `h` when the canvas is clicked (with any mouse button). |
-| `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it. |
+| `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it. |
+| `int clicks const` | The last click's: 1, or 2 for a double click. |
+| `void on_wheel handler h` | Calls `h` when the mouse wheel turns over it; `double wheel_steps const` says how far (up: more than 0), and `mouse_x` and `mouse_y` where. |
 | `int mouse_x const`, `int mouse_y const` | Where the mouse was then, in the canvas's pixels. |
 | `void on_key handler h` | Calls `h` when a key is pressed while the canvas has the keys (after it's been clicked, or Tab has moved to it). Tab still moves on. |
 | `str key const` | The key, named as `read_key` names keys: a character as itself (`"a"`, `" "`), the others by name (`"up"`, `"down"`, `"left"`, `"right"`, `"enter"`, `"escape"`, `"backspace"`, `"delete"`, `"home"`, `"end"`, `"page_up"`, `"page_down"`, `"f1"`...). |
@@ -839,6 +844,12 @@ those edges as well as a window can be.
 | `void set_keyboard const str &How` | `"none"` (a bar: the windows keep the keys), `"always"` while it's shown (a launcher you type into), or `"on_click"`. |
 | `void set_screen const str &Name` | The screen it's on, as `gui.screens` names them (`""`: the one the compositor chooses). Two screens, two bars: one window each. |
 
+An ordinary window can be seen through too: `set_background "transparent"`
+(or a color with its opacity, `"#1e1e2ecc"`) before it's shown, and a
+canvas that clears itself with `fill_with "transparent"`, and what's
+behind the window shows wherever nothing is drawn: cards with the
+wallpaper between them.
+
 They're set before the panel is shown (in `build`). `width` and `height`
 say how big the screen made it; a canvas added at `0, 0` fills it.
 
@@ -864,6 +875,8 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `color <n> <color>` | chooses a color with the n-th color button |
 | `font <n> <font>` | chooses a font with the n-th font button |
 | `press <n> <x> <y>` | clicks the n-th canvas, at that pixel |
+| `double <n> <x> <y>` | double-clicks the n-th canvas there |
+| `wheel <n> <x> <y> <steps>` | turns the mouse wheel over it (up: more than 0) |
 | `point <n> <x> <y>` | moves the mouse over the n-th canvas, to that pixel |
 | `key <name>` | presses a key in the first canvas that takes keys (`space` for a space), or else gives it to the window's `on_key` |
 | `menu <Menu> > <Item>` | chooses an item from a menu: `menu File > Save` |
