@@ -196,6 +196,7 @@ a section of their own.
 | 1.83.0 | 6 December | See-through windows (`set_background "transparent"`), pictures fitted into a box (`image_fitted`, `gui.is_picture`), double clicks, the mouse wheel and the mouse leaving a canvas, a window's focus (`has_focus`, `on_focus`), and Ctrl and Shift held with a click |
 | 1.84.0 | 7 December | A panel's size changed while it shows (and a bar's room with it), dragging (`gui.mouse_held`, and `drag` in test scripts), and thin slanted lines that show |
 | 1.85.0 | 7 December | SVG pictures (nanosvg): an icon theme's icons on a canvas and in `images`, drawn sharp at the size wanted (`images.load_fitted`); a photo scaled twice as fast; the Wi-Fi's name read without a scan for networks; a crash in panels mended (a layer surface's news written into freed memory) |
+| 1.85.1 | 7 December | A key repeated into a window that never saw it pressed is passed over: Escape, pressed in a panel that closed, went on repeating into the next one shown, which closed at once (#124) |
 
 ---
 
@@ -3168,6 +3169,17 @@ read: the launcher showed a letter for them.
   list of networks, and nmcli looked for them again if its list was more
   than half a minute old: seconds, and a bar waiting. It takes the list as
   it is now (`--rescan no`).
+
+*Version 1.85.1, for cabbar's launcher.* After Escape closed the
+launcher, it and the session's choices stayed only while Super was held.
+
+* **A key repeated that wasn't pressed here.** On Wayland, SDL repeats a
+  held key itself, and stops when it's let go. Escape closed the launcher
+  as it went down, so its release went to the window behind, and SDL never
+  heard of it: it went on repeating Escape into the next panel shown, and
+  the panel closed as soon as Super (held from Super+d, making it
+  Super+Escape) was let go. A window now passes over a repeated key it
+  didn't see pressed.
 
 ## Along the way (dates not recorded)
 

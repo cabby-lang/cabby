@@ -180,6 +180,8 @@ typedef struct Item {
 	int was_hidden;       /* shown, then hidden: its timers start again when it's shown */
 	int see_through;      /* its background can be seen through (set_background "transparent") */
 	int has_keys;         /* windows: it has the keyboard (the one in front) */
+	SDL_Keycode held[8];  /* windows: keys pressed in it and not yet let go (a key repeated must be one) */
+	int nheld;
 	Handler focus_h;      /* windows: on_focus */
 	char *screen;
 	Layer ls;
@@ -4331,8 +4333,14 @@ static void handle(SDL_Event *e)
 			canvas_event(was, 1, -1, -1);
 		break;
 	}
+	case SDL_EVENT_KEY_UP:
+		for (int i = 0; i < w->nheld; i++)
+			if (w->held[i] == e->key.key)
+				w->held[i--] = w->held[--w->nheld];
+		break;
 	case SDL_EVENT_WINDOW_FOCUS_GAINED: case SDL_EVENT_WINDOW_FOCUS_LOST:
 		w->has_keys = e->type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+		w->nheld = 0;
 		w->dirty = 1;
 		if (w->focus_h.fn)
 			call(w->focus_h, win);
@@ -4340,6 +4348,22 @@ static void handle(SDL_Event *e)
 	case SDL_EVENT_KEY_DOWN:
 		if (composing && composing[0] && composing_win == win)
 			break;   /* (the keys are the input method's while it's composing) */
+		if (e->key.repeat) {
+			/* A key repeated that wasn't pressed here is passed over. On
+			 * Wayland, SDL repeats keys itself, and a key pressed in a panel
+			 * that then closed (Escape, in a launcher) is never let go of
+			 * as far as SDL knows: the panel's gone when it's released, so
+			 * the release goes elsewhere. It went on repeating into the next
+			 * panel shown, which closed as soon as nothing changed the key
+			 * (Super, held, made it Super+Escape). */
+			int known = 0;
+			for (int i = 0; i < w->nheld; i++)
+				known |= w->held[i] == e->key.key;
+			if (!known)
+				break;
+		} else if (w->nheld < 8) {
+			w->held[w->nheld++] = e->key.key;
+		}
 		key_down(win, e->key.key, mac_keys(e->key.mod));
 		break;
 	case SDL_EVENT_TEXT_INPUT:
