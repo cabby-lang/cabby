@@ -105,6 +105,8 @@ extern int cby_tui_canvas_width long canvas
 extern int cby_tui_canvas_height long canvas
 extern void cby_tui_canvas_on_draw long canvas, handler h
 extern void cby_tui_canvas_redraw long canvas
+extern void cby_tui_canvas_clip long canvas, double x, double y, double w, double h
+extern void cby_tui_canvas_unclip long canvas
 extern void cby_tui_canvas_set_color long canvas, str color
 extern void cby_tui_canvas_fill_with long canvas, str color
 extern void cby_tui_canvas_set_line_width long canvas, double width
@@ -434,6 +436,15 @@ object tui.canvas : tui.widget {
 	}
 
 	// text, its top left corner at X, Y
+	// as gui's (in a terminal, not yet: everything's drawn)
+	void clip double X, double Y, double Width, double Height {
+		cby_tui_canvas_clip Id, X, Y, Width, Height
+	}
+
+	void unclip {
+		cby_tui_canvas_unclip Id
+	}
+
 	void write double X, double Y, const str &Text {
 		cby_tui_canvas_text Id, X, Y, Text
 	}

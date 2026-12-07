@@ -134,6 +134,8 @@ extern int cby_gui_canvas_width long canvas
 extern int cby_gui_canvas_height long canvas
 extern void cby_gui_canvas_on_draw long canvas, handler h
 extern void cby_gui_canvas_redraw long canvas
+extern void cby_gui_canvas_clip long canvas, double x, double y, double w, double h
+extern void cby_gui_canvas_unclip long canvas
 extern void cby_gui_canvas_set_color long canvas, str color
 extern void cby_gui_canvas_fill_with long canvas, str color
 extern void cby_gui_canvas_set_line_width long canvas, double width
@@ -495,6 +497,17 @@ object gui.canvas : gui.widget {
 	}
 
 	// text, its top left corner at X, Y
+	// what's drawn from now on, only inside this rectangle (and inside the
+	// one before, if there is one): a list scrolled past a card's edge
+	void clip double X, double Y, double Width, double Height {
+		cby_gui_canvas_clip Id, X, Y, Width, Height
+	}
+
+	// the clipping before the last `clip`'s again
+	void unclip {
+		cby_gui_canvas_unclip Id
+	}
+
 	void write double X, double Y, const str &Text {
 		cby_gui_canvas_text Id, X, Y, Text
 	}

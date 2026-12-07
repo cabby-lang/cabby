@@ -1589,6 +1589,34 @@ static Item *pen_for(int64_t id)
 	return it;
 }
 
+/* a canvas's clipping: drawn only inside a rectangle (inside the one
+ * before, if there is one), until unclip */
+static SDL_Rect canvas_clips[16];
+static int ncanvas_clips;
+
+void cby_gui_canvas_clip(int64_t id, double x, double y, double w, double h)
+{
+	pen_for(id);
+	SDL_Rect r = { (int)floor(x), (int)floor(y), w < 0 ? 0 : (int)ceil(w), h < 0 ? 0 : (int)ceil(h) };
+	if (ncanvas_clips > 0) {
+		SDL_Rect in;
+		if (!SDL_GetRectIntersection(&r, &canvas_clips[ncanvas_clips - 1], &in))
+			in = (SDL_Rect){ r.x, r.y, 0, 0 };
+		r = in;
+	}
+	if (ncanvas_clips < 16)
+		canvas_clips[ncanvas_clips++] = r;
+	SDL_SetRenderClipRect(renderer, &r);
+}
+
+void cby_gui_canvas_unclip(int64_t id)
+{
+	pen_for(id);
+	if (ncanvas_clips > 0)
+		ncanvas_clips--;
+	SDL_SetRenderClipRect(renderer, ncanvas_clips ? &canvas_clips[ncanvas_clips - 1] : NULL);
+}
+
 /* Draws the canvas on its own texture, `scale` pixels for each of its
  * own, kept with it to put in the window (and to save). */
 static SDL_Texture *paint_canvas(int64_t id, float scale)
@@ -1611,9 +1639,19 @@ static SDL_Texture *paint_canvas(int64_t id, float scale)
 	pen_font = font_for("Sans", 0, 0);
 	int64_t was = drawing;
 	drawing = id;
+	/* (the canvas's own clipping, from nothing: what the window clips is in
+	 * the window's places, not the canvas's) */
+	SDL_Rect outer;
+	bool clipped = SDL_RenderClipEnabled(renderer);
+	if (clipped)
+		SDL_GetRenderClipRect(renderer, &outer);
+	SDL_SetRenderClipRect(renderer, NULL);
+	ncanvas_clips = 0;
 	Handler h = it->draw;
 	if (h.fn)
 		invoke(h);
+	ncanvas_clips = 0;
+	SDL_SetRenderClipRect(renderer, clipped ? &outer : NULL);
 	drawing = was;
 	SDL_SetRenderTarget(renderer, was_t);
 	density = was_d;

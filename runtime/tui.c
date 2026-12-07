@@ -4455,3 +4455,6 @@ char cby_tui_window_text_char(int64_t win, int64_t i) { (void)win; (void)i; retu
 int64_t cby_tui_clipboard_length(void) { return 0; }
 char cby_tui_clipboard_char(int64_t i) { (void)i; return 0; }
 void cby_tui_set_clipboard(const char *text) { (void)text; }
+/* (a canvas's clipping: not here yet, everything's drawn) */
+void cby_tui_canvas_clip(int64_t id, double x, double y, double w, double h) { (void)id; (void)x; (void)y; (void)w; (void)h; }
+void cby_tui_canvas_unclip(int64_t id) { (void)id; }
