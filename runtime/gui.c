@@ -4147,7 +4147,11 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		if (w->texted.fn && types)
 			return;
 		if (kn[0]) {
-			snprintf(full, sizeof full, "%s%s%s", (mods & SDL_KMOD_CTRL) ? "ctrl+" : "", (mods & SDL_KMOD_ALT) ? "alt+" : "", kn);
+			/* (Shift with a key by name, as Shift+Enter or Shift+Page Up: said;
+			 * with a character it's in the character, "Q") */
+			int shifted = (mods & SDL_KMOD_SHIFT) && kn[1];
+			snprintf(full, sizeof full, "%s%s%s%s", (mods & SDL_KMOD_CTRL) ? "ctrl+" : "", (mods & SDL_KMOD_ALT) ? "alt+" : "",
+				 shifted ? "shift+" : "", kn);
 			snprintf(w->key, sizeof w->key, "%s", full);
 			call(w->keyed, win);
 			return;
