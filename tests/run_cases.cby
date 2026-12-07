@@ -2611,6 +2611,12 @@ int main {
 //> a shell left running is stopped as it's dropped
 use processes
 
+// (a type of the program's own called output, as Cabpatch has for a
+// screen: the library's names mustn't take it)
+struct output {
+	int Screen
+}
+
 object term {
 	process P
 	str Got
@@ -2650,7 +2656,7 @@ object term {
 	}
 
 	void got {
-		Got = Got + P.output
+		Got = Got + P.printed
 	}
 }
 

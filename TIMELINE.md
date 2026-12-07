@@ -3189,7 +3189,7 @@ a shell, and draws what it prints.
   before `start`, runs it in a pseudo-terminal, as a terminal emulator
   runs a shell: it shows its prompt, `ls` its colors, `vim` takes the
   screen. What it prints comes as it is, escape codes and all
-  (`on_output` and `output`, or `read_output`), never a character cut in
+  (`on_output` and `printed`, or `read_output`), never a character cut in
   two; `write` types into it; `resize` tells it the window's new size.
   Dropped, its terminal is closed, and the shell hung up on.
 * **What's typed, as text.** A window's `on_text` is given what the

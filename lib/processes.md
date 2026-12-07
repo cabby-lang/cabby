@@ -233,7 +233,7 @@ Shell.resize 100, 30                  the window was made bigger
 
 What it prints comes back as it is, escape codes and all (`"\x1b[31m"`
 for red), not cut into lines: the output handler is called with each
-piece (`output`), or `read_output` waits for the next. A character is
+piece (`printed`), or `read_output` waits for the next. A character is
 never cut in two between pieces. `TERM` is `xterm-256color`, and
 `COLORTERM` is `truecolor`.
 
@@ -241,8 +241,8 @@ never cut in two between pieces. `TERM` is `xterm-256color`, and
 |---|---|
 | `void in_terminal int Columns, int Rows` | Before `start`: it runs in a terminal of its own, so big. |
 | `void resize int Columns, int Rows` | The terminal made another size: the program's told (it gets `SIGWINCH`), and asks. |
-| `void on_output handler h` | Calls `h` as it prints, with what's come since (`output`). |
-| `str output const` | What the output handler was called for. |
+| `void on_output handler h` | Calls `h` as it prints, with what's come since (`printed`). |
+| `str printed const` | What the output handler was called for. |
 | `str read_output` | What it's printed since last asked (without an output handler); waits for some. At the end it gives `""`. |
 
 A shell in a terminal ends when its terminal does, not when its input

@@ -28,7 +28,7 @@
 //
 // P.in_terminal 80, 24 before P.start runs it in a terminal of its own,
 // as a terminal emulator runs a shell: what it prints comes as it is
-// (P.on_output, P.output), escape codes and all.
+// (P.on_output, P.printed), escape codes and all.
 //
 // The full reference is processes.md, next to this file.
 
@@ -211,7 +211,7 @@ object process {
 	// Columns wide and Rows high, as a shell in a terminal emulator does:
 	// it shows its prompt, ls its colors, vim takes the screen. What it
 	// prints comes back as it is, escape codes and all (on_output and
-	// `output`, not lines), and `write` types into it ("\r" is Enter,
+	// `printed`, not lines), and `write` types into it ("\r" is Enter,
 	// "\x03" Ctrl+C). TERM is xterm-256color.
 	void in_terminal int Columns, int Rows {
 		open
@@ -225,7 +225,7 @@ object process {
 		cby_process_resize Id, Columns, Rows
 	}
 
-	// calls h as it prints, with what's come (read it with `output`): a
+	// calls h as it prints, with what's come (read it with `printed`): a
 	// terminal's, in_terminal first
 	void on_output handler h {
 		OutputHandler = h
@@ -241,12 +241,12 @@ object process {
 			str None
 			return None
 		}
-		return output
+		return printed
 	}
 
 	// What it printed, as handed to the output handler: escape codes and
 	// all, never a character cut in two.
-	str output const {
+	str printed const {
 		str s
 		if Id == 0 {
 			return s
