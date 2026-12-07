@@ -480,10 +480,15 @@ static void start_in_terminal(int64_t id, const char *command)
 		panic("can't start '%s' in a terminal: %s", command, strerror(errno));
 	char slave_name[256];
 	snprintf(slave_name, sizeof slave_name, "%s", name);
-	/* (its size set here, before it starts: a resize straight after start
-	 * isn't then undone by the child setting the first size) */
 	struct winsize ws = { (unsigned short)p->rows, (unsigned short)p->cols, 0, 0 };
 	ioctl(master, TIOCSWINSZ, &ws);
+	/* (a pipe that ends as the child runs the command, so the parent waits
+	 * until the terminal's set up: a resize straight after start then comes
+	 * after the first size, not before it, where a Mac would lose it) */
+	int ready[2];
+	if (pipe(ready) != 0)
+		panic("can't start '%s': %s", command, strerror(errno));
+	fcntl(ready[1], F_SETFD, FD_CLOEXEC);
 	pid_t c = fork();
 	if (c < 0)
 		panic("can't start '%s': %s", command, strerror(errno));
@@ -494,6 +499,8 @@ static void start_in_terminal(int64_t id, const char *command)
 		if (slave < 0)
 			_exit(127);
 		ioctl(slave, TIOCSCTTY, 0);
+		ioctl(slave, TIOCSWINSZ, &ws);
+		close(ready[0]);
 		dup2(slave, 0);
 		dup2(slave, 1);
 		dup2(slave, 2);
@@ -505,6 +512,11 @@ static void start_in_terminal(int64_t id, const char *command)
 		execl("/bin/sh", "sh", "-c", command, (char *)NULL);
 		_exit(127);
 	}
+	close(ready[1]);
+	char gone;
+	while (read(ready[0], &gone, 1) < 0 && errno == EINTR)
+		;
+	close(ready[0]);
 	fcntl(master, F_SETFD, FD_CLOEXEC);
 	p = proc(id);
 	p->pid = c;
