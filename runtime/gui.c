@@ -1063,6 +1063,10 @@ static void hide_window(int64_t win)
 	w->open = 0;
 	w->closing = 0;
 	w->was_hidden = 1;
+	/* (the keys held in it forgotten: shown again, a key still repeating
+	 * from before, as Enter that started a program from a launcher, is
+	 * passed over, not taken as pressed again) */
+	w->nheld = 0;
 }
 
 static void end_window(int64_t win)
@@ -4667,6 +4671,7 @@ static void open_window(int64_t win)
 	w->open = 1;
 	w->closing = 0;
 	w->dirty = 1;
+	w->nheld = 0;
 	/* (a window shown again: its timers start again from now, as they've waited) */
 	if (w->was_hidden) {
 		Uint64 now = SDL_GetTicks();
