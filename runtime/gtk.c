@@ -2696,3 +2696,14 @@ int64_t cby_gtk_add_video(int64_t box, int64_t source)
 
 void cby_gtk_video_controls(int64_t id, int show) { (void)id; (void)show; }
 void cby_gtk_video_on_end(int64_t id, void *obj, void *fn) { (void)id; (void)obj; (void)fn; }
+
+/* ------------------------------------------------------------- text typed, and the clipboard
+ *
+ * Not here yet (the SDL gui has them): a window's on_text is never called,
+ * so what's typed comes to on_key as before; the clipboard is empty. */
+void cby_gtk_window_on_text(int64_t win, void *obj, void *fn) { (void)win; (void)obj; (void)fn; }
+int64_t cby_gtk_window_text_length(int64_t win) { (void)win; return 0; }
+char cby_gtk_window_text_char(int64_t win, int64_t i) { (void)win; (void)i; return 0; }
+int64_t cby_gtk_clipboard_length(void) { return 0; }
+char cby_gtk_clipboard_char(int64_t i) { (void)i; return 0; }
+void cby_gtk_set_clipboard(const char *text) { (void)text; }

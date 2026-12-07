@@ -2600,6 +2600,110 @@ int main {
 	return 0
 }
 
+### processes_in_a_terminal
+//> in a terminal: yes
+//> its size: 12 40
+//> colors, as they came: ESC[31mredESC[0m
+//> a character cut in two waits: é
+//> made bigger: 30 100
+//> typed into: echo typed
+//> ended: 0
+//> a shell left running is stopped as it's dropped
+use processes
+
+object term {
+	process P
+	str Got
+
+	void go {
+		P.in_terminal 40, 12
+		P.on_output got
+		P.start "if [ -t 0 ]; then echo 'in a terminal: yes'; fi; stty size; printf '\\033[31mred\\033[0m\\n'; printf '\\303'; sleep 0.2; printf '\\251\\n'"
+		int S = P.wait
+		for Line in Got.replace("\r", "").split "\n" {
+			if Line.starts_with "in a" {
+				println Line
+			} else if Line.contains(" ") && Line[0] != '\x1b' {
+				println "its size:", Line
+			} else if Line.starts_with "\x1b" {
+				println "colors, as they came:", Line.replace("\x1b", "ESC")
+			} else if Line.length > 0 {
+				println "a character cut in two waits:", Line
+			}
+		}
+		Got = ""
+		process Q
+		Q.in_terminal 40, 12
+		Q.start "sleep 0.2; stty size; read L; echo $L"
+		Q.resize 100, 30
+		Q.write "echo typed\r"
+		str All
+		str Part = Q.read_output
+		while Part.length > 0 {
+			All += Part
+			Part = Q.read_output
+		}
+		list str Lines = All.replace("\r", "").split "\n"
+		println "made bigger:", Lines.contains("30 100") ? "30 100" : All
+		println "typed into:", Lines[Lines.length - 2]
+		println "ended:", S
+	}
+
+	void got {
+		Got = Got + P.output
+	}
+}
+
+void left_running {
+	process Shell
+	Shell.in_terminal 80, 24
+	Shell.start "sh"
+}
+
+int main {
+	term T
+	T.go
+	left_running
+	println "a shell left running is stopped as it's dropped"
+	return 0
+}
+
+### gui_window_takes_text
+//> text: Hé{
+//> key: ctrl+c
+//> key: enter
+//> key: up
+//> the clipboard: copied
+use gui
+use shell
+
+object term : gui.window {
+	void build {
+		set_title "takes text"
+		on_text typed
+		on_key keyed
+	}
+
+	void typed {
+		println "text:", typed_text
+	}
+
+	void keyed {
+		println "key:", key
+	}
+}
+
+int main {
+	// (a test script: typed text, Ctrl+C, and keys that type a character
+	// and so come as text only)
+	shell.set "CABBY_GUI_SCRIPT", "text Hé{; press-key a; press-key Ctrl+c; press-key Return; press-key Up; close"
+	term T
+	T.run
+	gui.set_clipboard "copied"
+	println "the clipboard:", gui.clipboard
+	return 0
+}
+
 ### processes_errors_apart
 // (stderr as lines of its own, read or handed to a handler, while its
 // stdout fills too; text sent without a line end)

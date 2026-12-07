@@ -157,6 +157,9 @@ typedef struct Item {
 	double steps;         /* canvases: how far the wheel turned (up: more than 0) */
 	int mouse_x, mouse_y;
 	char key[32];
+	/* windows: what's typed, for a window that takes text itself (a terminal) */
+	Handler texted;
+	char *typed;
 	/* windows */
 	SDL_Window *sw;
 	SDL_Renderer *r;
@@ -1944,6 +1947,50 @@ void cby_gui_canvas_on_click(int64_t id, void *obj, void *fn) { item(id, K_CANVA
 void cby_gui_canvas_on_mouse_move(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->moved = (Handler){ obj, fn }; }
 void cby_gui_canvas_on_key(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->keyed = (Handler){ obj, fn }; }
 
+/* The window takes what's typed itself, as text (with Shift, the
+ * keyboard's layout and an input method's say: "A", "é", "{"), when
+ * nothing in it that takes text has the keys: a terminal. Keys that type
+ * a character then come as text, not keys. */
+void cby_gui_window_on_text(int64_t win, void *obj, void *fn)
+{
+	Item *w = item(win, K_WINDOW);
+	w->texted = (Handler){ obj, fn };
+	if (w->sw)
+		SDL_StartTextInput(w->sw);
+}
+
+int64_t cby_gui_window_text_length(int64_t win)
+{
+	Item *w = item(win, K_WINDOW);
+	return w->typed ? (int64_t)strlen(w->typed) : 0;
+}
+
+char cby_gui_window_text_char(int64_t win, int64_t i)
+{
+	Item *w = item(win, K_WINDOW);
+	return w->typed && i >= 0 && i < (int64_t)strlen(w->typed) ? w->typed[i] : 0;
+}
+
+/* the clipboard's text ("" if none), and text put there */
+static char *clip_text;
+int64_t cby_gui_clipboard_length(void)
+{
+	start_sdl();
+	free(clip_text);
+	char *t = SDL_HasClipboardText() ? SDL_GetClipboardText() : NULL;
+	clip_text = strdup(t ? t : "");
+	SDL_free(t);
+	return (int64_t)strlen(clip_text);
+}
+
+char cby_gui_clipboard_char(int64_t i) { return clip_text && i >= 0 && i < (int64_t)strlen(clip_text) ? clip_text[i] : 0; }
+
+void cby_gui_set_clipboard(const char *text)
+{
+	start_sdl();
+	SDL_SetClipboardText(text);
+}
+
 static void canvas_event(int64_t id, int which, double x, double y)
 {
 	Item *it = &items[id - 1];
@@ -2527,6 +2574,7 @@ static void set_focus(int64_t win, int64_t id)
 			b->scroll = top + it->h - inner;
 	}
 	int editing = id && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA || items[id - 1].kind == K_NUMBER);
+	editing |= w->texted.fn != NULL;   /* (a window that takes what's typed itself) */
 	if (w->sw) {
 		if (editing)
 			SDL_StartTextInput(w->sw);
@@ -4054,6 +4102,11 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		/* a key nothing used: the window's own */
 		char kn[16], full[32];
 		gui_key_name(k, mods, kn, sizeof kn);
+		/* (a window taking text: a key that types a character comes as
+		 * text, with Shift and the layout's say, not as a key too) */
+		int types = kn[0] && !kn[1] && kn[0] >= ' ' && kn[0] < 127 && !(mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT));
+		if (w->texted.fn && types)
+			return;
 		if (kn[0]) {
 			snprintf(full, sizeof full, "%s%s%s", (mods & SDL_KMOD_CTRL) ? "ctrl+" : "", (mods & SDL_KMOD_ALT) ? "alt+" : "", kn);
 			snprintf(w->key, sizeof w->key, "%s", full);
@@ -4168,6 +4221,13 @@ static void text_typed(int64_t win, const char *text)
 		return;
 	}
 	composing_done(win);
+	Item *w = &items[win - 1];
+	if (w->texted.fn && !(id && usable(id) && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA))) {
+		free(w->typed);
+		w->typed = strdup(text);
+		call(w->texted, win);
+		return;
+	}
 	if (id && usable(id) && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA)) {
 		insert_text_as(id, text, 1);
 		if (id <= nitems)
@@ -4573,6 +4633,8 @@ static void open_window(int64_t win)
 		w->was_hidden = 0;
 	}
 	SDL_ShowWindow(w->sw);
+	if (w->texted.fn)
+		SDL_StartTextInput(w->sw);
 	if (!w->focus)
 		move_focus(win, 1);
 	show(win);

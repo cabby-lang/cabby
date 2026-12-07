@@ -109,6 +109,8 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `gui.menu add_menu const str &Title` | A menu on the window's menu bar. See [Menus and shortcuts](#menus-and-shortcuts). |
 | `void add_shortcut const str &Keys, handler h` | Calls `h` when these keys are pressed: `"Ctrl+S"`, `"F5"`. |
 | `void on_key handler h` | Calls `h` for a key nothing in the window uses: not typed into a text box, not a shortcut, not Tab. The arrow keys come here too, once there's an `on_key` (Tab still moves between things). See [Keys of the window's own](#keys-of-the-windows-own). |
+| `void on_text handler h` | Calls `h` with what's typed, as text, when nothing that takes text (a text box) has the keys: a window that takes typing itself, as a terminal does. It's what the person meant to type: `"A"` with Shift, `"é"` or `"{"` as their keyboard's layout makes it, a word from an input method. Keys that type a character then come here only, not to `on_key`; the rest (Enter, the arrows, Ctrl+C) still go to `on_key`. |
+| `str typed_text const` | What `on_text` was called for. |
 | `str key const` | The key `on_key` was called for, named as `read_key` names keys: `"q"`, `"Q"`, `" "`, `"up"`, `"enter"`, `"escape"`, `"f5"`, and `"ctrl+r"` or `"alt+x"` with those held. |
 
 A `gui.window` can also be used directly, without an object of your own,
@@ -459,6 +461,14 @@ A click on the picture plays or pauses it. With it chosen, space does
 too, left and right go back and on five seconds, and Home and End go to
 its start and end. Under a test script it plays by the script's clock,
 without sound, so `wait 1500` is a second and a half of it.
+
+
+### The clipboard
+
+| Function | |
+|---|---|
+| `str gui.clipboard` | The clipboard's text: what was last copied, here or in any program (`""` if it has none, or has something that isn't text). |
+| `void gui.set_clipboard const str &Text` | Puts text on the clipboard, to paste anywhere. |
 
 ## gui.canvas: drawing
 
