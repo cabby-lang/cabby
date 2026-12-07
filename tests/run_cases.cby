@@ -2673,6 +2673,7 @@ int main {
 //> key: ctrl+c
 //> key: enter
 //> key: up
+//> key: tab
 //> the clipboard: copied
 use gui
 use shell
@@ -2696,7 +2697,7 @@ object term : gui.window {
 int main {
 	// (a test script: typed text, Ctrl+C, and keys that type a character
 	// and so come as text only)
-	shell.set "CABBY_GUI_SCRIPT", "text Hé{; press-key a; press-key Ctrl+c; press-key Return; press-key Up; close"
+	shell.set "CABBY_GUI_SCRIPT", "text Hé{; press-key a; press-key Ctrl+c; press-key Return; press-key Up; press-key Tab; close"
 	term T
 	T.run
 	gui.set_clipboard "copied"

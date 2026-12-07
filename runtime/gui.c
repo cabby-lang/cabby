@@ -4092,7 +4092,8 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		if (run_shortcut(win, norm))
 			return;
 	}
-	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL)) {
+	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL) && !(w->texted.fn && !takes_text(w->focus))) {
+		/* (a window taking text itself has Tab too: a terminal's completion) */
 		focus_visible = 1;
 		move_focus(win, (mods & SDL_KMOD_SHIFT) ? -1 : 1);
 		return;
