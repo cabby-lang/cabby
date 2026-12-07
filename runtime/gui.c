@@ -157,6 +157,9 @@ typedef struct Item {
 	double steps;         /* canvases: how far the wheel turned (up: more than 0) */
 	int mouse_x, mouse_y;
 	char key[32];
+	/* windows: what's typed, for a window that takes text itself (a terminal) */
+	Handler texted;
+	char *typed;
 	/* windows */
 	SDL_Window *sw;
 	SDL_Renderer *r;
@@ -1586,6 +1589,34 @@ static Item *pen_for(int64_t id)
 	return it;
 }
 
+/* a canvas's clipping: drawn only inside a rectangle (inside the one
+ * before, if there is one), until unclip */
+static SDL_Rect canvas_clips[16];
+static int ncanvas_clips;
+
+void cby_gui_canvas_clip(int64_t id, double x, double y, double w, double h)
+{
+	pen_for(id);
+	SDL_Rect r = { (int)floor(x), (int)floor(y), w < 0 ? 0 : (int)ceil(w), h < 0 ? 0 : (int)ceil(h) };
+	if (ncanvas_clips > 0) {
+		SDL_Rect in;
+		if (!SDL_GetRectIntersection(&r, &canvas_clips[ncanvas_clips - 1], &in))
+			in = (SDL_Rect){ r.x, r.y, 0, 0 };
+		r = in;
+	}
+	if (ncanvas_clips < 16)
+		canvas_clips[ncanvas_clips++] = r;
+	SDL_SetRenderClipRect(renderer, &r);
+}
+
+void cby_gui_canvas_unclip(int64_t id)
+{
+	pen_for(id);
+	if (ncanvas_clips > 0)
+		ncanvas_clips--;
+	SDL_SetRenderClipRect(renderer, ncanvas_clips ? &canvas_clips[ncanvas_clips - 1] : NULL);
+}
+
 /* Draws the canvas on its own texture, `scale` pixels for each of its
  * own, kept with it to put in the window (and to save). */
 static SDL_Texture *paint_canvas(int64_t id, float scale)
@@ -1608,9 +1639,19 @@ static SDL_Texture *paint_canvas(int64_t id, float scale)
 	pen_font = font_for("Sans", 0, 0);
 	int64_t was = drawing;
 	drawing = id;
+	/* (the canvas's own clipping, from nothing: what the window clips is in
+	 * the window's places, not the canvas's) */
+	SDL_Rect outer;
+	bool clipped = SDL_RenderClipEnabled(renderer);
+	if (clipped)
+		SDL_GetRenderClipRect(renderer, &outer);
+	SDL_SetRenderClipRect(renderer, NULL);
+	ncanvas_clips = 0;
 	Handler h = it->draw;
 	if (h.fn)
 		invoke(h);
+	ncanvas_clips = 0;
+	SDL_SetRenderClipRect(renderer, clipped ? &outer : NULL);
 	drawing = was;
 	SDL_SetRenderTarget(renderer, was_t);
 	density = was_d;
@@ -1943,6 +1984,50 @@ int64_t cby_gui_canvas_key_length(int64_t id)
 void cby_gui_canvas_on_click(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->clicked = (Handler){ obj, fn }; }
 void cby_gui_canvas_on_mouse_move(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->moved = (Handler){ obj, fn }; }
 void cby_gui_canvas_on_key(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->keyed = (Handler){ obj, fn }; }
+
+/* The window takes what's typed itself, as text (with Shift, the
+ * keyboard's layout and an input method's say: "A", "é", "{"), when
+ * nothing in it that takes text has the keys: a terminal. Keys that type
+ * a character then come as text, not keys. */
+void cby_gui_window_on_text(int64_t win, void *obj, void *fn)
+{
+	Item *w = item(win, K_WINDOW);
+	w->texted = (Handler){ obj, fn };
+	if (w->sw)
+		SDL_StartTextInput(w->sw);
+}
+
+int64_t cby_gui_window_text_length(int64_t win)
+{
+	Item *w = item(win, K_WINDOW);
+	return w->typed ? (int64_t)strlen(w->typed) : 0;
+}
+
+char cby_gui_window_text_char(int64_t win, int64_t i)
+{
+	Item *w = item(win, K_WINDOW);
+	return w->typed && i >= 0 && i < (int64_t)strlen(w->typed) ? w->typed[i] : 0;
+}
+
+/* the clipboard's text ("" if none), and text put there */
+static char *clip_text;
+int64_t cby_gui_clipboard_length(void)
+{
+	start_sdl();
+	free(clip_text);
+	char *t = SDL_HasClipboardText() ? SDL_GetClipboardText() : NULL;
+	clip_text = strdup(t ? t : "");
+	SDL_free(t);
+	return (int64_t)strlen(clip_text);
+}
+
+char cby_gui_clipboard_char(int64_t i) { return clip_text && i >= 0 && i < (int64_t)strlen(clip_text) ? clip_text[i] : 0; }
+
+void cby_gui_set_clipboard(const char *text)
+{
+	start_sdl();
+	SDL_SetClipboardText(text);
+}
 
 static void canvas_event(int64_t id, int which, double x, double y)
 {
@@ -2527,6 +2612,7 @@ static void set_focus(int64_t win, int64_t id)
 			b->scroll = top + it->h - inner;
 	}
 	int editing = id && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA || items[id - 1].kind == K_NUMBER);
+	editing |= w->texted.fn != NULL;   /* (a window that takes what's typed itself) */
 	if (w->sw) {
 		if (editing)
 			SDL_StartTextInput(w->sw);
@@ -4044,7 +4130,8 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		if (run_shortcut(win, norm))
 			return;
 	}
-	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL)) {
+	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL) && !(w->texted.fn && !takes_text(w->focus))) {
+		/* (a window taking text itself has Tab too: a terminal's completion) */
 		focus_visible = 1;
 		move_focus(win, (mods & SDL_KMOD_SHIFT) ? -1 : 1);
 		return;
@@ -4054,8 +4141,17 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		/* a key nothing used: the window's own */
 		char kn[16], full[32];
 		gui_key_name(k, mods, kn, sizeof kn);
+		/* (a window taking text: a key that types a character comes as
+		 * text, with Shift and the layout's say, not as a key too) */
+		int types = kn[0] && !kn[1] && kn[0] >= ' ' && kn[0] < 127 && !(mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT));
+		if (w->texted.fn && types)
+			return;
 		if (kn[0]) {
-			snprintf(full, sizeof full, "%s%s%s", (mods & SDL_KMOD_CTRL) ? "ctrl+" : "", (mods & SDL_KMOD_ALT) ? "alt+" : "", kn);
+			/* (Shift with a key by name, as Shift+Enter or Shift+Page Up: said;
+			 * with a character it's in the character, "Q") */
+			int shifted = (mods & SDL_KMOD_SHIFT) && kn[1];
+			snprintf(full, sizeof full, "%s%s%s%s", (mods & SDL_KMOD_CTRL) ? "ctrl+" : "", (mods & SDL_KMOD_ALT) ? "alt+" : "",
+				 shifted ? "shift+" : "", kn);
 			snprintf(w->key, sizeof w->key, "%s", full);
 			call(w->keyed, win);
 			return;
@@ -4168,6 +4264,13 @@ static void text_typed(int64_t win, const char *text)
 		return;
 	}
 	composing_done(win);
+	Item *w = &items[win - 1];
+	if (w->texted.fn && !(id && usable(id) && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA))) {
+		free(w->typed);
+		w->typed = strdup(text);
+		call(w->texted, win);
+		return;
+	}
 	if (id && usable(id) && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA)) {
 		insert_text_as(id, text, 1);
 		if (id <= nitems)
@@ -4573,6 +4676,8 @@ static void open_window(int64_t win)
 		w->was_hidden = 0;
 	}
 	SDL_ShowWindow(w->sw);
+	if (w->texted.fn)
+		SDL_StartTextInput(w->sw);
 	if (!w->focus)
 		move_focus(win, 1);
 	show(win);

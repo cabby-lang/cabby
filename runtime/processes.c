@@ -19,6 +19,9 @@
  * function that interprets it. The process object's destructor calls
  * cby_process_free, so nothing here ever calls an object that's gone.
  */
+#if !defined(_XOPEN_SOURCE) && !defined(__APPLE__)
+#define _XOPEN_SOURCE 700   /* (posix_openpt, grantpt and the rest: pseudo-terminals) */
+#endif
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -29,8 +32,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -71,6 +76,7 @@ typedef struct Stream {
 	char *current;
 	size_t current_len;
 	int watch;            /* the event loop's watch on it, or 0 */
+	bool raw;             /* a terminal's: what it prints kept as it came, not cut into lines */
 } Stream;
 
 typedef struct Proc {
@@ -88,6 +94,8 @@ typedef struct Proc {
 	Handler deliver_err;  /* ... error lines to its error line handler */
 	Handler ended;        /* ... and the one that says it has ended */
 	bool delivering;      /* inside deliver: don't start it again */
+	bool terminal;        /* run in a terminal of its own (a pseudo-terminal), as a shell in a terminal emulator */
+	int cols, rows;       /* the terminal's size */
 } Proc;
 
 static Proc *procs;
@@ -172,9 +180,10 @@ static void read_stream(Stream *s)
 	while (got < 0 && errno == EINTR);
 	if (got <= 0) {
 		/* the end: a last line without its line end still counts */
-		if (s->part_len)
+		if (s->part_len && !s->raw) {
 			push_line(s, s->part, s->part_len);
-		s->part_len = 0;
+			s->part_len = 0;
+		}
 		if (s->watch) {   /* nothing more to watch for */
 			cby_events_unwatch(s->watch);
 			s->watch = 0;
@@ -182,6 +191,17 @@ static void read_stream(Stream *s)
 		close(s->fd);
 		s->fd = -1;
 		s->ended = true;
+		return;
+	}
+	if (s->raw) {
+		/* (as it came: escape codes and all, for a terminal emulator to read) */
+		if (s->part_len + (size_t)got > s->part_cap) {
+			s->part_cap = (s->part_len + (size_t)got) * 2;
+			s->part = grow(s->part, s->part_cap);
+		}
+		for (ssize_t i = 0; i < got; i++)
+			if (buf[i])   /* (a NUL can't be in a str) */
+				s->part[s->part_len++] = buf[i];
 		return;
 	}
 	size_t start = 0;
@@ -280,9 +300,11 @@ static void call(Handler h)
 }
 
 /* lines still to hand to a handler */
+static bool out_waiting(const Proc *p) { return p->out.raw ? p->out.part_len > 0 : p->out.nlines > 0; }
+
 static bool lines_to_hand(const Proc *p)
 {
-	return (p->out.nlines && p->deliver.fn) || (p->err.nlines && p->deliver_err.fn);
+	return (out_waiting(p) && p->deliver.fn) || (p->err.nlines && p->deliver_err.fn);
 }
 
 /* Hands waiting lines to the object (which passes them to its handlers),
@@ -298,7 +320,7 @@ static void deliver(int64_t id)
 		p = &procs[id - 1];   /* the table may have grown */
 		p->delivering = false;
 	}
-	if (p->used && p->out.nlines && p->deliver.fn) {
+	if (p->used && out_waiting(p) && p->deliver.fn) {
 		p->delivering = true;
 		call(p->deliver);
 		p = &procs[id - 1];
@@ -428,6 +450,155 @@ static void stream_reset(Stream *s, int fd)
 	s->part_len = 0;
 }
 
+/* ------------------------------------------------------------- terminals
+ *
+ * A process run in a pseudo-terminal: it thinks it's in a terminal (a
+ * shell shows its prompt, ls its colors, vim takes the screen), and what
+ * it prints comes back as it is, escape codes and all, for a terminal
+ * emulator to draw. Its input and output are the terminal's one end. */
+
+void cby_process_in_terminal(int64_t id, int64_t cols, int64_t rows)
+{
+	Proc *p = proc(id);
+	if (p->pid && !p->reaped)
+		panic("can't run '%s' in a terminal now: ask before starting it", p->command);
+	if (p->detached)
+		panic("%s", "a detached process can't run in a terminal");
+	p->terminal = true;
+	p->cols = cols < 1 ? 80 : (int)cols;
+	p->rows = rows < 1 ? 24 : (int)rows;
+}
+
+static void start_in_terminal(int64_t id, const char *command)
+{
+	Proc *p = proc(id);
+	int master = posix_openpt(O_RDWR | O_NOCTTY);
+	if (master < 0 || grantpt(master) != 0 || unlockpt(master) != 0)
+		panic("can't start '%s' in a terminal: %s", command, strerror(errno));
+	const char *name = ptsname(master);
+	if (!name)
+		panic("can't start '%s' in a terminal: %s", command, strerror(errno));
+	char slave_name[256];
+	snprintf(slave_name, sizeof slave_name, "%s", name);
+	struct winsize ws = { (unsigned short)p->rows, (unsigned short)p->cols, 0, 0 };
+	ioctl(master, TIOCSWINSZ, &ws);
+	/* (a pipe that ends as the child runs the command, so the parent waits
+	 * until the terminal's set up: a resize straight after start then comes
+	 * after the first size, not before it, where a Mac would lose it) */
+	int ready[2];
+	if (pipe(ready) != 0)
+		panic("can't start '%s': %s", command, strerror(errno));
+	fcntl(ready[1], F_SETFD, FD_CLOEXEC);
+	pid_t c = fork();
+	if (c < 0)
+		panic("can't start '%s': %s", command, strerror(errno));
+	if (c == 0) {
+		child_setup(NULL);
+		setsid();
+		int slave = open(slave_name, O_RDWR);
+		if (slave < 0)
+			_exit(127);
+		ioctl(slave, TIOCSCTTY, 0);
+		ioctl(slave, TIOCSWINSZ, &ws);
+		close(ready[0]);
+		dup2(slave, 0);
+		dup2(slave, 1);
+		dup2(slave, 2);
+		if (slave > 2)
+			close(slave);
+		close(master);
+		setenv("TERM", "xterm-256color", 1);
+		setenv("COLORTERM", "truecolor", 1);
+		execl("/bin/sh", "sh", "-c", command, (char *)NULL);
+		_exit(127);
+	}
+	close(ready[1]);
+	char gone;
+	while (read(ready[0], &gone, 1) < 0 && errno == EINTR)
+		;
+	close(ready[0]);
+	fcntl(master, F_SETFD, FD_CLOEXEC);
+	p = proc(id);
+	p->pid = c;
+	p->in_fd = dup(master);
+	fcntl(p->in_fd, F_SETFD, FD_CLOEXEC);
+	stream_reset(&p->out, master);
+	p->out.raw = true;
+	p->reaped = p->end_told = false;
+	p->status = 0;
+	update_watch(id);
+}
+
+/* the terminal made another size (the window it's drawn in was): the
+ * program's told (SIGWINCH), and asks again */
+void cby_process_resize(int64_t id, int64_t cols, int64_t rows)
+{
+	Proc *p = proc(id);
+	if (!p->terminal)
+		panic("'%s' isn't in a terminal: only a terminal has a size (in_terminal, before start)", p->command ? p->command : "");
+	p->cols = cols < 1 ? 1 : (int)cols;
+	p->rows = rows < 1 ? 1 : (int)rows;
+	if (p->out.fd >= 0) {
+		struct winsize ws = { (unsigned short)p->rows, (unsigned short)p->cols, 0, 0 };
+		ioctl(p->out.fd, TIOCSWINSZ, &ws);
+	}
+}
+
+/* What it's printed, as it came (a terminal's): true if there's some (it
+ * becomes the current output). A character cut in two by a read waits
+ * for the rest, unless it's ended. */
+int cby_process_take_output(int64_t id)
+{
+	Proc *p = proc(id);
+	Stream *s = &p->out;
+	if (!s->raw)
+		panic("'%s' isn't in a terminal: its output comes as lines (read_line, on_line)", p->command ? p->command : "");
+	size_t n = s->part_len;
+	if (!s->ended && n > 0) {
+		/* a UTF-8 character not all here yet: kept for next time */
+		size_t i = n, back = 0;
+		while (i > 0 && back < 4 && ((unsigned char)s->part[i - 1] & 0xC0) == 0x80) {
+			i--;
+			back++;
+		}
+		if (i > 0) {
+			unsigned char lead = (unsigned char)s->part[i - 1];
+			size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+			if (lead >= 0xC0 && back + 1 < need)
+				n = i - 1;
+		}
+	}
+	if (n == 0)
+		return 0;
+	free(s->current);
+	s->current = dupn(s->part, n);
+	s->current_len = n;
+	memmove(s->part, s->part + n, s->part_len - n);
+	s->part_len -= n;
+	return 1;
+}
+
+/* Waits for something it's printed, or its end: true if there's some to take */
+int cby_process_output_ready(int64_t id)
+{
+	Proc *p = proc(id);
+	if (!p->pid)
+		panic("can't read from a process that hasn't been started");
+	while (p->out.part_len == 0 && read_some(p, &p->out, true))
+		p = proc(id);
+	return p->out.part_len > 0;
+}
+
+long cby_process_output_length(int64_t id) { return (long)proc(id)->out.current_len; }
+
+/* the current output copied into Dst (as long as output_length) */
+void cby_process_copy_output(int64_t id, char *dst)
+{
+	Stream *s = &proc(id)->out;
+	if (s->current)
+		memcpy(dst, s->current, s->current_len);
+}
+
 void cby_process_start(int64_t id, const char *command)
 {
 	Proc *p = proc(id);
@@ -457,6 +628,10 @@ void cby_process_start(int64_t id, const char *command)
 		p->reaped = true;
 		p->out.ended = p->err.ended = true;
 		p->end_told = true;
+		return;
+	}
+	if (p->terminal) {
+		start_in_terminal(id, command);
 		return;
 	}
 	int in[2], out[2], err[2] = { -1, -1 };
@@ -501,7 +676,7 @@ void cby_process_start(int64_t id, const char *command)
 
 /* ------------------------------------------------------------- talking */
 
-static void send(int64_t id, const char *text, bool line_end)
+static void send_text(int64_t id, const char *text, bool line_end)
 {
 	Proc *p = proc(id);
 	if (!p->pid || p->detached)
@@ -527,10 +702,10 @@ static void send(int64_t id, const char *text, bool line_end)
 	free(line);
 }
 
-void cby_process_send(int64_t id, const char *text) { send(id, text, true); }
+void cby_process_send(int64_t id, const char *text) { send_text(id, text, true); }
 
 /* the text as it is, with no line end after it */
-void cby_process_write(int64_t id, const char *text) { send(id, text, false); }
+void cby_process_write(int64_t id, const char *text) { send_text(id, text, false); }
 
 void cby_process_end_input(int64_t id)
 {
@@ -642,6 +817,18 @@ void cby_process_stop(int64_t id)
 	if (!p->pid || p->detached || p->reaped)
 		return;
 	cby_process_end_input(id);
+	if (p->terminal) {
+		kill(-p->pid, SIGHUP);   /* (its session, as a terminal closed: the shell and what it runs) */
+		if (p->out.fd >= 0) {
+			if (p->out.watch) {
+				cby_events_unwatch(p->out.watch);
+				p->out.watch = 0;
+			}
+			close(p->out.fd);
+			p->out.fd = -1;
+			p->out.ended = true;
+		}
+	}
 	kill(p->pid, SIGTERM);
 	/* a moment to tidy up, then no more */
 	for (int i = 0; i < 200; i++) {
@@ -678,7 +865,10 @@ void cby_process_free(int64_t id)
 	p->deliver = p->deliver_err = p->ended = (Handler){ 0 };
 	update_watch(id);
 	p = &procs[id - 1];
-	if (p->pid > 0 && !p->detached) {
+	if (p->pid > 0 && !p->detached && p->terminal && !p->reaped) {
+		cby_process_stop(id);   /* (a shell in a terminal ends when its terminal does, not when its input does) */
+		p = &procs[id - 1];
+	} else if (p->pid > 0 && !p->detached) {
 		cby_process_end_input(id);
 		while (read_some(p, NULL, true))
 			;

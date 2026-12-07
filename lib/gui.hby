@@ -90,6 +90,12 @@ extern void cby_gui_set_visible long widget, int on
 extern void cby_gui_set_text_color long widget, str color
 extern void cby_gui_set_background long widget, str color
 extern void cby_gui_window_on_key long win, handler h
+extern void cby_gui_window_on_text long win, handler h
+extern long cby_gui_window_text_length long win
+extern char cby_gui_window_text_char long win, long i
+extern long cby_gui_clipboard_length void
+extern char cby_gui_clipboard_char long i
+extern void cby_gui_set_clipboard str text
 extern long cby_gui_window_key_length long win
 extern char cby_gui_window_key_char long win, long i
 extern void cby_gui_set_min_size long widget, int width, int height
@@ -128,6 +134,8 @@ extern int cby_gui_canvas_width long canvas
 extern int cby_gui_canvas_height long canvas
 extern void cby_gui_canvas_on_draw long canvas, handler h
 extern void cby_gui_canvas_redraw long canvas
+extern void cby_gui_canvas_clip long canvas, double x, double y, double w, double h
+extern void cby_gui_canvas_unclip long canvas
 extern void cby_gui_canvas_set_color long canvas, str color
 extern void cby_gui_canvas_fill_with long canvas, str color
 extern void cby_gui_canvas_set_line_width long canvas, double width
@@ -489,6 +497,17 @@ object gui.canvas : gui.widget {
 	}
 
 	// text, its top left corner at X, Y
+	// what's drawn from now on, only inside this rectangle (and inside the
+	// one before, if there is one): a list scrolled past a card's edge
+	void clip double X, double Y, double Width, double Height {
+		cby_gui_canvas_clip Id, X, Y, Width, Height
+	}
+
+	// the clipping before the last `clip`'s again
+	void unclip {
+		cby_gui_canvas_unclip Id
+	}
+
 	void write double X, double Y, const str &Text {
 		cby_gui_canvas_text Id, X, Y, Text
 	}
@@ -1068,6 +1087,26 @@ object gui.window : gui.container {
 		cby_gui_window_on_key Win, h
 	}
 
+	// calls h with what's typed, as text (`typed_text`: "a", "A", "é",
+	// "{", as Shift, the keyboard's layout and an input method make it),
+	// when nothing that takes text (a text box) has the keys: a window
+	// that takes typing itself, as a terminal does. Keys that type a
+	// character then come here, not to on_key; the rest (Enter, the
+	// arrows, Ctrl+C) still go to on_key.
+	void on_text handler h {
+		open
+		cby_gui_window_on_text Win, h
+	}
+
+	// what on_text was called for
+	str typed_text const {
+		str s
+		for i in cby_gui_window_text_length Win {
+			s += cby_gui_window_text_char Win, i
+		}
+		return s
+	}
+
 	// the key on_key was called for, named as read_key names keys: a
 	// character as itself ("q", "Q", " "), the others by name ("up",
 	// "enter", "escape", "f5", "ctrl+s")
@@ -1174,4 +1213,18 @@ bool gui.ctrl_held {
 // whether Shift is held now: in a click's handler, for a run of things
 bool gui.shift_held {
 	return cby_gui_shift_held
+}
+
+// the clipboard's text ("" when it has none, or something that isn't text)
+str gui.clipboard {
+	str s
+	for i in cby_gui_clipboard_length {
+		s += cby_gui_clipboard_char i
+	}
+	return s
+}
+
+// text put on the clipboard, for pasting anywhere
+void gui.set_clipboard const str &Text {
+	cby_gui_set_clipboard Text
 }

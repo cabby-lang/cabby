@@ -197,6 +197,7 @@ a section of their own.
 | 1.84.0 | 7 December | A panel's size changed while it shows (and a bar's room with it), dragging (`gui.mouse_held`, and `drag` in test scripts), and thin slanted lines that show |
 | 1.85.0 | 7 December | SVG pictures (nanosvg): an icon theme's icons on a canvas and in `images`, drawn sharp at the size wanted (`images.load_fitted`); a photo scaled twice as fast; the Wi-Fi's name read without a scan for networks; a crash in panels mended (a layer surface's news written into freed memory) |
 | 1.85.1 | 7 December | A key repeated into a window that never saw it pressed is passed over: Escape, pressed in a panel that closed, went on repeating into the next one shown, which closed at once (#124) |
+| 1.86.0 | 7 December | Processes in a terminal of their own (`in_terminal`, `resize`, `on_output`, `read_output`: a pseudo-terminal, for a terminal emulator), a window that takes what's typed as text (`on_text`), the clipboard (`gui.clipboard`, `gui.set_clipboard`), and a canvas's clipping (`clip`, `unclip`) |
 
 ---
 
@@ -3180,6 +3181,25 @@ launcher, it and the session's choices stayed only while Super was held.
   the panel closed as soon as Super (held from Super+d, making it
   Super+Escape) was let go. A window now passes over a repeated key it
   didn't see pressed.
+
+*Version 1.86.0, for Cabemu.* Cabemu, a terminal emulator in Cabby, runs
+a shell, and draws what it prints.
+
+* **A process in a terminal of its own.** `in_terminal Columns, Rows`,
+  before `start`, runs it in a pseudo-terminal, as a terminal emulator
+  runs a shell: it shows its prompt, `ls` its colors, `vim` takes the
+  screen. What it prints comes as it is, escape codes and all
+  (`on_output` and `printed`, or `read_output`), never a character cut in
+  two; `write` types into it; `resize` tells it the window's new size.
+  Dropped, its terminal is closed, and the shell hung up on.
+* **What's typed, as text.** A window's `on_text` is given what the
+  person meant to type (`"A"` with Shift, `"é"` and `"{"` as their
+  layout makes them, an input method's words), when nothing that takes
+  text has the keys; keys that type a character then come there only, and
+  the rest (Enter, Ctrl+C, the arrows) to `on_key`.
+* **The clipboard.** `gui.clipboard` and `gui.set_clipboard`.
+* **Clipping.** A canvas's `clip X, Y, Width, Height` draws only inside
+  that rectangle until `unclip`: rows scrolled past a card's edge.
 
 ## Along the way (dates not recorded)
 

@@ -64,6 +64,12 @@ extern void cby_tui_set_visible long widget, int on
 extern void cby_tui_set_text_color long widget, str color
 extern void cby_tui_set_background long widget, str color
 extern void cby_tui_window_on_key long win, handler h
+extern void cby_tui_window_on_text long win, handler h
+extern long cby_tui_window_text_length long win
+extern char cby_tui_window_text_char long win, long i
+extern long cby_tui_clipboard_length void
+extern char cby_tui_clipboard_char long i
+extern void cby_tui_set_clipboard str text
 extern long cby_tui_window_key_length long win
 extern char cby_tui_window_key_char long win, long i
 extern void cby_tui_set_min_size long widget, int width, int height
@@ -99,6 +105,8 @@ extern int cby_tui_canvas_width long canvas
 extern int cby_tui_canvas_height long canvas
 extern void cby_tui_canvas_on_draw long canvas, handler h
 extern void cby_tui_canvas_redraw long canvas
+extern void cby_tui_canvas_clip long canvas, double x, double y, double w, double h
+extern void cby_tui_canvas_unclip long canvas
 extern void cby_tui_canvas_set_color long canvas, str color
 extern void cby_tui_canvas_fill_with long canvas, str color
 extern void cby_tui_canvas_set_line_width long canvas, double width
@@ -428,6 +436,15 @@ object tui.canvas : tui.widget {
 	}
 
 	// text, its top left corner at X, Y
+	// as gui's (in a terminal, not yet: everything's drawn)
+	void clip double X, double Y, double Width, double Height {
+		cby_tui_canvas_clip Id, X, Y, Width, Height
+	}
+
+	void unclip {
+		cby_tui_canvas_unclip Id
+	}
+
 	void write double X, double Y, const str &Text {
 		cby_tui_canvas_text Id, X, Y, Text
 	}
@@ -878,6 +895,21 @@ object tui.window : tui.container {
 		cby_tui_window_on_key Win, h
 	}
 
+	// as gui's on_text (in a terminal, not yet: what's typed comes to
+	// on_key, as before)
+	void on_text handler h {
+		open
+		cby_tui_window_on_text Win, h
+	}
+
+	str typed_text const {
+		str s
+		for i in cby_tui_window_text_length Win {
+			s += cby_tui_window_text_char Win, i
+		}
+		return s
+	}
+
 	// the key on_key was called for, named as read_key names keys: a
 	// character as itself ("q", "Q", " "), the others by name ("up",
 	// "enter", "escape", "f5", "ctrl+s")
@@ -947,4 +979,17 @@ object tui.window : tui.container {
 			cby_tui_window_destroy Win
 		}
 	}
+}
+
+// the clipboard (in a terminal, not yet: empty, and nothing put there)
+str tui.clipboard {
+	str s
+	for i in cby_tui_clipboard_length {
+		s += cby_tui_clipboard_char i
+	}
+	return s
+}
+
+void tui.set_clipboard const str &Text {
+	cby_tui_set_clipboard Text
 }

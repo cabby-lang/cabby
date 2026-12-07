@@ -247,6 +247,9 @@ newest Cabby and runs its tests).
   pseudo-terminal), with the colors, cursor movement and screen-clearing
   a terminal program expects; in a gui window, and with `use tui` inside
   another terminal too, as `tmux` runs.
+  - [ ] *Cabemu (cabby-lang/cabemu), in cabbar's look: each command a
+    card, the input line apart. Pseudo-terminals (`in_terminal`), text
+    typed as text (`on_text`) and the clipboard: 1.86.0.*
 
 ## Bigger programs in Cabby
 

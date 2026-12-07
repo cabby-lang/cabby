@@ -26,7 +26,13 @@
 // `P.start` makes it a daemon: it runs on its own, and keeps running after
 // your program ends.
 //
+// P.in_terminal 80, 24 before P.start runs it in a terminal of its own,
+// as a terminal emulator runs a shell: what it prints comes as it is
+// (P.on_output, P.printed), escape codes and all.
+//
 // The full reference is processes.md, next to this file.
+
+use addresses
 
 // ---- the C side (runtime/processes.c); use the object below instead
 
@@ -54,6 +60,12 @@ extern int cby_process_line_ready_of long id, int errors
 extern long cby_process_line_length_of long id, int errors
 extern char cby_process_line_char_of long id, int errors, long i
 extern void cby_process_no_line_of long id, int errors
+extern void cby_process_in_terminal long id, long cols, long rows
+extern void cby_process_resize long id, long cols, long rows
+extern int cby_process_take_output long id
+extern long cby_process_output_length long id
+extern int cby_process_output_ready long id
+extern void cby_process_copy_output long id, address char dst
 
 // ---- a process
 
@@ -62,6 +74,8 @@ object process {
 	handler LineHandler
 	handler EndHandler
 	handler ErrorLineHandler
+	handler OutputHandler
+	bool Terminal
 
 	// Starts `Command`, run by /bin/sh (so pipes and the rest work).
 	void start const str &Command {
@@ -191,6 +205,60 @@ object process {
 		return s
 	}
 
+	// ---- in a terminal of its own (a terminal emulator's shell)
+
+	// Before `start`: it runs in a terminal of its own (a pseudo-terminal)
+	// Columns wide and Rows high, as a shell in a terminal emulator does:
+	// it shows its prompt, ls its colors, vim takes the screen. What it
+	// prints comes back as it is, escape codes and all (on_output and
+	// `printed`, not lines), and `write` types into it ("\r" is Enter,
+	// "\x03" Ctrl+C). TERM is xterm-256color.
+	void in_terminal int Columns, int Rows {
+		open
+		cby_process_in_terminal Id, Columns, Rows
+		Terminal = true
+	}
+
+	// The terminal made another size (its window was): the program's told.
+	void resize int Columns, int Rows {
+		open
+		cby_process_resize Id, Columns, Rows
+	}
+
+	// calls h as it prints, with what's come (read it with `printed`): a
+	// terminal's, in_terminal first
+	void on_output handler h {
+		OutputHandler = h
+		tell_handlers
+	}
+
+	// What it's printed since last asked, escape codes and all (a
+	// terminal's, without an output handler); waits for some if nothing's
+	// come. At the end it gives "".
+	str read_output {
+		open
+		if cby_process_output_ready(Id) == 0 || cby_process_take_output(Id) == 0 {
+			str None
+			return None
+		}
+		return printed
+	}
+
+	// What it printed, as handed to the output handler: escape codes and
+	// all, never a character cut in two.
+	str printed const {
+		str s
+		if Id == 0 {
+			return s
+		}
+		long Length = cby_process_output_length Id
+		s = " ".repeat Length
+		if Length > 0 {
+			cby_process_copy_output Id, addresses.of_text(s)
+		}
+		return s
+	}
+
 	// ---- handlers
 
 	// calls h for each line it prints to stderr (read it with
@@ -222,10 +290,16 @@ object process {
 	// (which of these methods the C side should call)
 	void tell_handlers {
 		open
-		cby_process_watch Id, LineHandler.is_set, pass_lines, EndHandler.is_set, say_ended
+		cby_process_watch Id, LineHandler.is_set || OutputHandler.is_set, pass_lines, EndHandler.is_set, say_ended
 	}
 
 	void pass_lines {
+		if Terminal {
+			while cby_process_take_output(Id) == 1 {
+				OutputHandler.call
+			}
+			return
+		}
 		while cby_process_take_line(Id) == 1 {
 			LineHandler.call
 		}

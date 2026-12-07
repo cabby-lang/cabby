@@ -4444,3 +4444,17 @@ void cby_tui_ask_save_file(int64_t win, const char *suggested, void *obj, void *
 
 int64_t cby_tui_chosen_length(int64_t win) { return cby_tui_text_length(win); }
 char cby_tui_chosen_char(int64_t win, int64_t i) { return cby_tui_text_char(win, i); }
+
+/* ------------------------------------------------------------- text typed, and the clipboard
+ *
+ * Not here yet (the SDL gui has them): a window's on_text is never called,
+ * so what's typed comes to on_key as before; the clipboard is empty. */
+void cby_tui_window_on_text(int64_t win, void *obj, void *fn) { (void)win; (void)obj; (void)fn; }
+int64_t cby_tui_window_text_length(int64_t win) { (void)win; return 0; }
+char cby_tui_window_text_char(int64_t win, int64_t i) { (void)win; (void)i; return 0; }
+int64_t cby_tui_clipboard_length(void) { return 0; }
+char cby_tui_clipboard_char(int64_t i) { (void)i; return 0; }
+void cby_tui_set_clipboard(const char *text) { (void)text; }
+/* (a canvas's clipping: not here yet, everything's drawn) */
+void cby_tui_canvas_clip(int64_t id, double x, double y, double w, double h) { (void)id; (void)x; (void)y; (void)w; (void)h; }
+void cby_tui_canvas_unclip(int64_t id) { (void)id; }

@@ -109,7 +109,9 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `gui.menu add_menu const str &Title` | A menu on the window's menu bar. See [Menus and shortcuts](#menus-and-shortcuts). |
 | `void add_shortcut const str &Keys, handler h` | Calls `h` when these keys are pressed: `"Ctrl+S"`, `"F5"`. |
 | `void on_key handler h` | Calls `h` for a key nothing in the window uses: not typed into a text box, not a shortcut, not Tab. The arrow keys come here too, once there's an `on_key` (Tab still moves between things). See [Keys of the window's own](#keys-of-the-windows-own). |
-| `str key const` | The key `on_key` was called for, named as `read_key` names keys: `"q"`, `"Q"`, `" "`, `"up"`, `"enter"`, `"escape"`, `"f5"`, and `"ctrl+r"` or `"alt+x"` with those held. |
+| `void on_text handler h` | Calls `h` with what's typed, as text, when nothing that takes text (a text box) has the keys: a window that takes typing itself, as a terminal does. It's what the person meant to type: `"A"` with Shift, `"é"` or `"{"` as their keyboard's layout makes it, a word from an input method. Keys that type a character then come here only, not to `on_key`; the rest (Enter, the arrows, Ctrl+C, and Tab, which then doesn't move between things) still go to `on_key`. |
+| `str typed_text const` | What `on_text` was called for. |
+| `str key const` | The key `on_key` was called for, named as `read_key` names keys: `"q"`, `"Q"`, `" "`, `"up"`, `"enter"`, `"escape"`, `"f5"`, and `"ctrl+r"` or `"alt+x"` with those held; Shift with a key named so is said too (`"shift+enter"`, `"shift+page_up"`), and with a character is in it (`"Q"`). |
 
 A `gui.window` can also be used directly, without an object of your own,
 when nothing needs a handler:
@@ -460,6 +462,14 @@ too, left and right go back and on five seconds, and Home and End go to
 its start and end. Under a test script it plays by the script's clock,
 without sound, so `wait 1500` is a second and a half of it.
 
+
+### The clipboard
+
+| Function | |
+|---|---|
+| `str gui.clipboard` | The clipboard's text: what was last copied, here or in any program (`""` if it has none, or has something that isn't text). |
+| `void gui.set_clipboard const str &Text` | Puts text on the clipboard, to paste anywhere. |
+
 ## gui.canvas: drawing
 
 A canvas is a part of a window to draw on: lines, shapes, text and
@@ -560,6 +570,8 @@ that isn't one is a panic that says so.
 | `double text_width const str &Text` | How wide `Text` would be, written now (in `on_draw`, in its font and size): to center it, or put it at the right. |
 | `void path double X, double Y, double Scale, const str &Data` | SVG path data (`"M4 9h4l5-4v14l-5-4H4z"`: an icon as a designer drew it, or as an SVG file has it), its `0, 0` at `X, Y` and `Scale` times as big, outlined in the line width, round at its ends and corners. Every command SVG has is read (`M L H V C S Q T A Z`, and the small ones); data that isn't path data is a panic that says why. |
 | `void fill_path ...` | The same, filled in (each part of it on its own, so a hole in it is filled too). |
+| `void clip double X, double Y, double Width, double Height` | What's drawn from now on shows only inside this rectangle (and inside the one before, if there is one), until `unclip`: rows scrolled past a card's edge. |
+| `void unclip` | The clipping before the last `clip`'s again. |
 | `void image double X, double Y, const str &Path` | A picture from a file (PNG, JPEG, BMP, GIF or SVG, an SVG at the size it says it is), its top left corner at `X, Y`. It's read once, and kept. For an icon from an icon theme, `images.load_fitted` draws an SVG sharp at the size wanted, for `picture`. |
 | `void image_fitted double X, double Y, double Width, double Height, const str &Path` | The same, as big as fits in `Width` by `Height`, in their middle, its shape kept: a preview. `gui.is_picture Path` says first whether a file is one (its first bytes are looked at, not the whole of it). |
 | `void picture double X, double Y, const images.picture &Picture` | A picture in memory ([images](images.md)), its top left corner at `X, Y`: one a worker drew, say. Its pixels go to the screen again only when they've changed, so it can be shown on every redraw. |

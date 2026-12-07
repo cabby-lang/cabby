@@ -215,6 +215,41 @@ When a script drives a window (`CABBY_GUI_SCRIPT` or `CABBY_TUI_SCRIPT`),
 the command `processes` waits for the processes it's watching to finish,
 handing on what they print.
 
+## In a terminal of its own
+
+A terminal emulator runs a shell in a *pseudo-terminal*: the shell thinks
+it's in a terminal, so it shows its prompt and reads a key at a time, `ls`
+uses its colors, and `vim` or `htop` take the whole screen. `in_terminal`,
+before `start`, does the same:
+
+```
+process Shell
+Shell.in_terminal 80, 24              columns, rows
+Shell.on_output got_output            what it prints, as it comes
+Shell.start "bash -i"
+Shell.write "ls\r"                    typed: "\r" is Enter, "\x03" Ctrl+C
+Shell.resize 100, 30                  the window was made bigger
+```
+
+What it prints comes back as it is, escape codes and all (`"\x1b[31m"`
+for red), not cut into lines: the output handler is called with each
+piece (`printed`), or `read_output` waits for the next. A character is
+never cut in two between pieces. `TERM` is `xterm-256color`, and
+`COLORTERM` is `truecolor`.
+
+| Member | |
+|---|---|
+| `void in_terminal int Columns, int Rows` | Before `start`: it runs in a terminal of its own, so big. |
+| `void resize int Columns, int Rows` | The terminal made another size: the program's told (it gets `SIGWINCH`), and asks. |
+| `void on_output handler h` | Calls `h` as it prints, with what's come since (`printed`). |
+| `str printed const` | What the output handler was called for. |
+| `str read_output` | What it's printed since last asked (without an output handler); waits for some. At the end it gives `""`. |
+
+A shell in a terminal ends when its terminal does, not when its input
+ends, so when it's dropped (or `stop`ped), its terminal is closed: the
+shell, and whatever it's running, are hung up on (`SIGHUP`), as when a
+terminal window is closed.
+
 ## When a process is dropped
 
 A process belongs to its variable. When that is dropped, its input is
