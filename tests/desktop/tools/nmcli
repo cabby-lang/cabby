@@ -2,4 +2,6 @@
 # a stand-in (run_desktop_tests.sh): there only when CABBY_HAVE names it
 case ",$CABBY_HAVE," in *",$(basename "$0"),"*) ;; *) exit 127 ;; esac
 S=$CABBY_TEST_STATE
+# (the networks as last seen: a scan for them takes seconds, and a bar waits)
+case "$*" in *"list --rescan no"*) ;; *) echo "nmcli: asked to look for networks again: $*" >&2; exit 1 ;; esac
 printf 'no:Next Door\nyes:Home\\:5G\nno:\n'

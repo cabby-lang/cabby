@@ -279,7 +279,8 @@ grows to meet it.
   - [ ] *cabbar, a bar for it in Cabby, in one look (cabby-lang/cabbar):
     gui windows as panels (1.82.0), then the bar, launcher, calendar,
     control centre, notifications and keybinding help (popups that grow
-    and shrink, sliders dragged: 1.84.0).*
+    and shrink, sliders dragged: 1.84.0; SVG icons for its launcher, and
+    the Wi-Fi's name without a scan: 1.85.0).*
 - [x] CabRider, a file browser in Cabby for Cabpatch (cabby-lang/cabrider),
   in cabbar's look: cards with the wallpaper between them, a path bar with
   back and forward, folders first, a search through every folder below,

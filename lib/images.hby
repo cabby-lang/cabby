@@ -26,6 +26,7 @@
 
 extern long cby_image_new long width, long height
 extern long cby_image_load str path
+extern long cby_image_load_fitted str path, long w, long h
 extern void cby_image_save long id, str path
 extern long cby_image_copy long id
 extern void cby_image_free long id
@@ -239,9 +240,18 @@ images.picture images.new int Width, int Height {
 	return images.picture{.Id = cby_image_new(Width, Height)}
 }
 
-// a picture from a file: PNG, JPEG, BMP or GIF (its first frame)
+// a picture from a file: PNG, JPEG, BMP, GIF (its first frame) or SVG (at
+// the size it says it is)
 images.picture images.load const str &Path {
 	return images.picture{.Id = cby_image_load(Path)}
+}
+
+// a picture from a file, as big as fits in Width by Height, its shape kept:
+// an SVG drawn at that size, sharp (an icon, as an icon theme has them),
+// anything else scaled to it. Empty (is_empty) if the file can't be read:
+// no panic, as a theme can have a broken file
+images.picture images.load_fitted const str &Path, int Width, int Height {
+	return images.picture{.Id = cby_image_load_fitted(Path, Width, Height)}
 }
 
 // The font text is written in, from then on: a font of the computer's by

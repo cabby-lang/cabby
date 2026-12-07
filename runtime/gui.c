@@ -12,6 +12,7 @@
  * is drawn at the screen's own size, so it stays sharp. */
 
 #define SDL_LIB_NAME "gui"
+#define SVG_OWNER gui
 #include "sdl_common.h"
 #include "sdl_browser.h"
 #include "video_source.h"
@@ -1038,11 +1039,21 @@ static void hide_window(int64_t win)
 		 * Wayland) it only goes when events are next looked at, and the
 		 * program may not look again (the interactive session waits for
 		 * typing instead), leaving a frozen window on the screen. */
+		int looked_at = 0;   /* (a window running: its loop will look at what's come) */
+		for (int64_t i = 1; i <= nitems; i++)
+			if (items[i - 1].kind == K_WINDOW && items[i - 1].running && i != win)
+				looked_at = 1;
 		for (int i = 0; i < 10; i++) {
 			SDL_PumpEvents();
-			SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+			/* Only when nothing will: otherwise what's come for the other
+			 * windows is kept (keys typed, a panel shown that's to be
+			 * drawn), and what's for this one is passed over, as its
+			 * window is gone */
+			if (!looked_at)
+				SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
 			SDL_Delay(5);
 		}
+		w = &items[win - 1];
 	}
 	w->open = 0;
 	w->closing = 0;
@@ -1811,7 +1822,7 @@ void cby_gui_canvas_image_fitted(int64_t id, double x, double y, double w, doubl
 bool cby_gui_is_picture(const char *path)
 {
 	int w, h, n;
-	return stbi_info(path, &w, &h, &n) != 0;
+	return stbi_info(path, &w, &h, &n) != 0 || svg_file(path);
 }
 
 int cby_gui_canvas_clicks(int64_t id) { return item(id, K_CANVAS)->clicks; }
@@ -4553,6 +4564,8 @@ static void tend_windows(void)
 		Item *w = &items[i - 1];
 		if (w->kind != K_WINDOW || !w->open)
 			continue;
+		if (w->is_layer)
+			layer_heard(&w->ls);
 		if (w->is_layer && w->ls.closed)
 			w->closing = 1;
 		if (w->is_layer && w->ls.resized && !w->closing) {

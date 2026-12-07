@@ -197,26 +197,52 @@ static int layer_shell(void)
 	return way.shell != NULL;
 }
 
+/* what the compositor has said of a layer surface: kept apart from the
+ * Layer (on the heap, where it stays put), as the compositor can say it
+ * whenever events are read, and the Layer is in a window's item, which
+ * moves when the list of items grows (realloc): a listener given the Layer
+ * itself wrote into freed memory, and the program crashed later, anywhere
+ * (cabbar's bar, as its launcher and control centre were first shown) */
+typedef struct {
+	uint32_t width, height;
+	int configured, closed, resized;
+} LayerNews;
+
 /* one panel's layer surface */
 typedef struct {
 	struct wl_proxy *surface;
 	struct wl_proxy *wl_surface;   /* the window's own, which commits what's asked */
+	LayerNews *news;               /* what the listener's heard (layer_heard copies it here) */
 	uint32_t width, height;   /* as the compositor last said (0: as asked) */
 	int configured, closed, resized;
 } Layer;
 
 static void layer_configure(void *d, struct wl_proxy *s, uint32_t serial, uint32_t w, uint32_t h)
 {
-	Layer *l = d;
+	LayerNews *n = d;
 	wl.marshal_flags(s, LS_ACK_CONFIGURE, NULL, wl.version(s), 0, serial);
-	if (w != l->width || h != l->height)
-		l->resized = 1;
-	l->width = w;
-	l->height = h;
-	l->configured = 1;
+	if (w != n->width || h != n->height)
+		n->resized = 1;
+	n->width = w;
+	n->height = h;
+	n->configured = 1;
 }
 
-static void layer_closed(void *d, struct wl_proxy *s) { ((Layer *)d)->closed = 1; }
+static void layer_closed(void *d, struct wl_proxy *s) { ((LayerNews *)d)->closed = 1; }
+
+/* what's been heard, into the Layer (before its fields are looked at) */
+static void layer_heard(Layer *l)
+{
+	LayerNews *n = l->news;
+	if (!n)
+		return;
+	l->width = n->width;
+	l->height = n->height;
+	l->configured = n->configured;
+	l->closed |= n->closed;
+	l->resized |= n->resized;
+	n->resized = 0;
+}
 static void (*layer_listener[])(void) = { (void (*)(void))layer_configure, (void (*)(void))layer_closed };
 
 /* the screen named so (NULL: none of that name) */
@@ -239,12 +265,18 @@ static int layer_start(Layer *l, SDL_Window *window, const char *title, const ch
 	if (!surface || !way.shell)
 		return 0;
 	memset(l, 0, sizeof *l);
+	l->news = calloc(1, sizeof *l->news);
+	if (!l->news)
+		return 0;
 	l->surface = wl.marshal_flags(way.shell, 0, &layer_surface_i, wl.version(way.shell), 0, NULL, surface,
 				      screen_named(screen), (uint32_t)layer, title && *title ? title : "cabby");
-	if (!l->surface)
+	if (!l->surface) {
+		free(l->news);
+		l->news = NULL;
 		return 0;
+	}
 	l->wl_surface = surface;
-	wl.add_listener(l->surface, layer_listener, l);
+	wl.add_listener(l->surface, layer_listener, l->news);
 	uint32_t v = wl.version(l->surface);
 	/* stretched between two opposite edges, its size that way is the screen's (0) */
 	int wide = (edges & EDGE_LEFT) && (edges & EDGE_RIGHT), tall = (edges & EDGE_TOP) && (edges & EDGE_BOTTOM);
@@ -255,11 +287,14 @@ static int layer_start(Layer *l, SDL_Window *window, const char *title, const ch
 	uint32_t k = keys == KEYS_ALWAYS ? 1 : keys == KEYS_ON_CLICK ? (v >= 4 ? 2 : 0) : 0;
 	wl.marshal_flags(l->surface, LS_SET_KEYBOARD, NULL, v, 0, k);
 	wl.marshal_flags(surface, 6, NULL, wl.version(surface), 0);   /* wl_surface.commit: asking for its first configure */
-	for (int i = 0; i < 5 && !l->configured && !l->closed; i++)
+	for (int i = 0; i < 5 && !l->news->configured && !l->news->closed; i++)
 		wl.roundtrip(way.display);
+	layer_heard(l);
 	if (!l->configured) {
 		wl.marshal_flags(l->surface, LS_DESTROY, NULL, v, WL_MARSHAL_FLAG_DESTROY);
 		l->surface = NULL;
+		free(l->news);
+		l->news = NULL;
 		return 0;
 	}
 	return 1;
@@ -289,6 +324,8 @@ static void layer_end(Layer *l)
 		l->surface = NULL;
 		wl.flush(way.display);
 	}
+	free(l->news);   /* (its listener gone with it: nothing writes there now) */
+	l->news = NULL;
 }
 
 static int layer_screen_count(void) { return layer_shell() ? way.nscreens : -1; }
@@ -303,6 +340,7 @@ static int layer_shell(void) { return 0; }
 static int layer_start(Layer *l, SDL_Window *window, const char *title, const char *screen, int layer, int edges,
 		       int width, int height, const int margin[4], int room, int keys) { return 0; }
 static void layer_end(Layer *l) { }
+static void layer_heard(Layer *l) { }
 static void layer_resize(Layer *l, int edges, int width, int height, int room) { }
 static int layer_screen_count(void) { return -1; }
 static const char *layer_screen_name(int i) { return ""; }

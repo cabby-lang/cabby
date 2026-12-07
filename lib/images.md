@@ -41,7 +41,8 @@ another and lets what's see-through in it show through.
 | Function | What it does |
 |---|---|
 | `images.picture images.new int Width, int Height` | A new picture, every pixel transparent. From 1 to 32768 pixels each way. |
-| `images.picture images.load const str &Path` | A picture from a file: PNG, JPEG, BMP or GIF (its first frame). One that isn't there, or isn't a picture, is a panic. |
+| `images.picture images.load const str &Path` | A picture from a file: PNG, JPEG, BMP, GIF (its first frame) or SVG (drawn at the size it says it is). One that isn't there, or isn't a picture, is a panic. |
+| `images.picture images.load_fitted const str &Path, int Width, int Height` | A picture from a file, as big as fits in `Width` by `Height`, its shape kept: an SVG drawn at that size, so it's sharp (an icon from an icon theme, as Papirus draws them), anything else scaled to it, up or down. One that can't be read gives an empty picture (`is_empty`), not a panic, as an icon theme can have a broken file. |
 
 ## images.picture
 
@@ -168,8 +169,8 @@ locks either.
 
 `runtime/images.c` keeps each picture's pixels, four bytes each (red,
 green, blue, and how opaque), a row after another from the top, and
-reads and writes files with stb_image and stb_image_write, which are built
-in. Colors are read by the same code as the windows' (`runtime/colors.h`),
+reads and writes files with stb_image and stb_image_write, and draws SVG
+files with nanosvg, which are built in. Colors are read by the same code as the windows' (`runtime/colors.h`),
 so a color means the same everywhere.
 
 ## Not in images yet

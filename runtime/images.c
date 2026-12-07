@@ -48,6 +48,8 @@ static _Noreturn void fail(const char *fmt, const char *a) { rt_panic(NULL, 0, 0
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "third_party/stb_image_write.h"
+#define SVG_OWNER images
+#include "svg_pictures.h"
 #define STBTT_STATIC
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "third_party/stb_truetype.h"
@@ -116,20 +118,56 @@ static Picture *make(int64_t w, int64_t h)
 /* a new one, every pixel transparent */
 int64_t cby_image_new(int64_t w, int64_t h) { return add(make(w, h)); }
 
-int64_t cby_image_load(const char *path)
+/* its pixels, read (an SVG drawn as big as fits in Want_w by Want_h, or at
+ * its own size for 0, 0): NULL if it can't be read */
+static Picture *read_picture(const char *path, int want_w, int want_h)
 {
 	int w, h, n;
 	unsigned char *rgba = stbi_load(path, &w, &h, &n, 4);
-	if (!rgba)
-		rt_panic(NULL, 0, 0, "can't read the picture '%s': it isn't there, or isn't a picture (PNG, JPEG, BMP or GIF)", path);
+	unsigned char *svg = rgba ? NULL : svg_pixels(path, want_w, want_h, &w, &h);
+	if (!rgba && !svg)
+		return NULL;
 	Picture *p = calloc(1, sizeof *p);
 	p->w = w;
 	p->h = h;
 	p->px = malloc((size_t)w * (size_t)h * 4);
-	memcpy(p->px, rgba, (size_t)w * (size_t)h * 4);
-	stbi_image_free(rgba);
+	memcpy(p->px, rgba ? rgba : svg, (size_t)w * (size_t)h * 4);
+	if (rgba)
+		stbi_image_free(rgba);
+	free(svg);
 	p->pen[3] = 255;
+	return p;
+}
+
+int64_t cby_image_load(const char *path)
+{
+	Picture *p = read_picture(path, 0, 0);
+	if (!p)
+		rt_panic(NULL, 0, 0, "can't read the picture '%s': it isn't there, or isn't a picture (PNG, JPEG, BMP, GIF or SVG)", path);
 	return add(p);
+}
+
+int64_t cby_image_scaled(int64_t id, int64_t w, int64_t h);
+void cby_image_free(int64_t id);
+
+/* as big as fits in W by H, its shape kept: an SVG drawn at that size (sharp,
+ * as an icon should be), anything else read and scaled to it, up or down.
+ * 0 if it can't be read (no panic: an icon theme has broken files) */
+int64_t cby_image_load_fitted(const char *path, int64_t w, int64_t h)
+{
+	if (w < 1 || h < 1 || w > 32768 || h > 32768)
+		return 0;
+	Picture *p = read_picture(path, (int)w, (int)h);
+	if (!p)
+		return 0;
+	if (p->w <= w && p->h <= h && (p->w == w || p->h == h))
+		return add(p);   /* (drawn that size already) */
+	double k = fmin((double)w / p->w, (double)h / p->h);
+	int64_t fw = (int64_t)lround(p->w * k), fh = (int64_t)lround(p->h * k);
+	int64_t original = add(p);
+	int64_t fitted = cby_image_scaled(original, fw < 1 ? 1 : fw, fh < 1 ? 1 : fh);
+	cby_image_free(original);
+	return fitted;
 }
 
 /* a picture from RGBA pixels (w * h * 4), copied: for other libraries'
@@ -441,20 +479,61 @@ static void unpremultiply(const float *f, Picture *p)
 	}
 }
 
-/* at a new size */
+/* at a new size: across first, a row at a time (each made premultiplied as
+ * it's needed, so a photo's pixels aren't all copied as floats at once),
+ * then down, a whole row of the answer at a time, so the rows are read in
+ * order (a 6000 by 4000 photo made a screen's size in a fraction of a
+ * second, not seconds) */
 int64_t cby_image_scaled(int64_t id, int64_t w, int64_t h)
 {
 	Picture *p = pic(id);
 	Picture *q = make(w, h);
-	float *src = premultiplied(p);
+	float *row = malloc(sizeof *row * (size_t)p->w * 4);
 	float *mid = malloc(sizeof *mid * (size_t)w * (size_t)p->h * 4);
-	for (int y = 0; y < p->h; y++)
-		resample(src + (size_t)y * p->w * 4, p->w, 4, mid + (size_t)y * w * 4, (int)w, 4, 4);
-	float *out = malloc(sizeof *out * (size_t)w * (size_t)h * 4);
-	for (int x = 0; x < w; x++)
-		resample(mid + (size_t)x * 4, p->h, (int)w * 4, out + (size_t)x * 4, (int)h, (int)w * 4, 4);
+	for (int y = 0; y < p->h; y++) {
+		const uint8_t *in = p->px + (size_t)y * p->w * 4;
+		for (int x = 0; x < p->w; x++) {
+			float a = in[x * 4 + 3] / 255.0f;
+			for (int c = 0; c < 3; c++)
+				row[x * 4 + c] = in[x * 4 + c] * a;
+			row[x * 4 + 3] = in[x * 4 + 3];
+		}
+		resample(row, p->w, 4, mid + (size_t)y * w * 4, (int)w, 4, 4);
+	}
+	size_t across = (size_t)w * 4;
+	float *out = calloc(across * (size_t)h, sizeof *out);
+	double scale = (double)h / p->h;
+	for (int j = 0; j < h; j++) {
+		float *o = out + (size_t)j * across;
+		if (scale < 1) {
+			double from = j / scale, to = (j + 1) / scale, total = 0;
+			for (int i = (int)floor(from); i < (int)ceil(to) && i < p->h; i++) {
+				double wt = fmin(to, i + 1.0) - fmax(from, (double)i);
+				if (wt <= 0)
+					continue;
+				const float *r = mid + (size_t)i * across;
+				float f = (float)wt;
+				for (size_t k = 0; k < across; k++)
+					o[k] += f * r[k];
+				total += wt;
+			}
+			if (total > 0) {
+				float inv = (float)(1 / total);
+				for (size_t k = 0; k < across; k++)
+					o[k] *= inv;
+			}
+		} else {
+			double at = (j + 0.5) / scale - 0.5;
+			int i0 = (int)floor(at);
+			float f = (float)(at - i0);
+			int a = i0 < 0 ? 0 : i0 >= p->h ? p->h - 1 : i0, b = i0 + 1 >= p->h ? p->h - 1 : i0 + 1 < 0 ? 0 : i0 + 1;
+			const float *ra = mid + (size_t)a * across, *rb = mid + (size_t)b * across;
+			for (size_t k = 0; k < across; k++)
+				o[k] = (1 - f) * ra[k] + f * rb[k];
+		}
+	}
 	unpremultiply(out, q);
-	free(src);
+	free(row);
 	free(mid);
 	free(out);
 	return made(q);

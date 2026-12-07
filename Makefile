@@ -119,7 +119,7 @@ ifeq ($(strip $(GAME_LIBS)),)
 	@echo "note: SDL 3 was not found, so the gui and game libraries were not built (install sdl3 on Arch, libsdl3-dev on Debian, or 'brew install sdl3' on a Mac)"
 endif
 
-GUI_SRC := runtime/gui.c runtime/video_source.h runtime/accessibility.h version.h runtime/sdl_common.h runtime/text_layout.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
+GUI_SRC := runtime/gui.c runtime/video_source.h runtime/accessibility.h version.h runtime/sdl_common.h runtime/svg_pictures.h runtime/third_party/nanosvg.h runtime/third_party/nanosvgrast.h runtime/text_layout.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
 lib/libcabbygui.so: $(GUI_SRC)
 	$(CC) -std=c11 -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(GAME_CFLAGS) runtime/gui.c -o $@ $(GAME_LIBS) -lm -ldl
 
@@ -163,7 +163,7 @@ game: $(GAME_TARGETS) lib/tgame.hby $(TGAME_TARGETS)
 
 # the game library: a window with a stage, sprites and frames, on SDL 3
 # (stb_image, stb_image_write and stb_truetype are built into it)
-GAME_SRC := runtime/game.c runtime/sdl_common.h runtime/text_layout.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
+GAME_SRC := runtime/game.c runtime/sdl_common.h runtime/svg_pictures.h runtime/third_party/nanosvg.h runtime/third_party/nanosvgrast.h runtime/text_layout.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
 lib/libcabbygame.so: $(GAME_SRC)
 	$(CC) -std=c11 -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(GAME_CFLAGS) runtime/game.c -o $@ $(GAME_LIBS) -lm
 
@@ -200,7 +200,7 @@ lib/tgame.hby: lib/game.hby
 # so Cabby's own drawing (for tests) is the same on every computer.
 world: $(WORLD_TARGETS)
 
-WORLD_SRC := runtime/world.c runtime/world_soft.h runtime/world_gl.h runtime/world_text.h runtime/world_models.h runtime/world_exact.h runtime/world_tumble.h runtime/world_fluid.h runtime/world_cloth.h runtime/world_break.h runtime/third_party/cgltf.h runtime/sdl_common.h runtime/text_layout.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
+WORLD_SRC := runtime/world.c runtime/world_soft.h runtime/world_gl.h runtime/world_text.h runtime/world_models.h runtime/world_exact.h runtime/world_tumble.h runtime/world_fluid.h runtime/world_cloth.h runtime/world_break.h runtime/third_party/cgltf.h runtime/sdl_common.h runtime/svg_pictures.h runtime/third_party/nanosvg.h runtime/third_party/nanosvgrast.h runtime/text_layout.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
 lib/libcabbyworld.so: $(WORLD_SRC)
 	$(CC) -std=c11 -O2 -fPIC -shared -ffp-contract=off $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(GAME_CFLAGS) runtime/world.c -o $@ $(GAME_LIBS) -lm -ldl
 
@@ -272,7 +272,7 @@ lib/processes.link: Makefile
 	echo "" > $@
 
 # the runtime linked into compiled programs
-lib/libcabbyrt.a: runtime/rt.c runtime/dates.c runtime/json.c runtime/csv.c runtime/networks.c runtime/markup.c runtime/bytes.c runtime/patterns.c runtime/hashes.c runtime/archives.c runtime/databases.c runtime/threads.c runtime/dbus.c runtime/bluetooth.c runtime/bluetooth_mac.h runtime/emails.c runtime/secrets.c runtime/desktop.c runtime/zones.c runtime/connections.c runtime/web.h runtime/websockets.h runtime/tls.h runtime/imap.h runtime/postgres.h runtime/images.c runtime/os.c runtime/linux.c runtime/colors.h runtime/rt.h
+lib/libcabbyrt.a: runtime/rt.c runtime/dates.c runtime/json.c runtime/csv.c runtime/networks.c runtime/markup.c runtime/bytes.c runtime/patterns.c runtime/hashes.c runtime/archives.c runtime/databases.c runtime/threads.c runtime/dbus.c runtime/bluetooth.c runtime/bluetooth_mac.h runtime/emails.c runtime/secrets.c runtime/desktop.c runtime/zones.c runtime/connections.c runtime/web.h runtime/websockets.h runtime/tls.h runtime/imap.h runtime/postgres.h runtime/images.c runtime/svg_pictures.h runtime/third_party/nanosvg.h runtime/third_party/nanosvgrast.h runtime/os.c runtime/linux.c runtime/colors.h runtime/rt.h
 	$(CC) -std=c11 -O2 -fPIC -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) -c runtime/rt.c -o $(BUILD)/rt_lib.o
 	$(CC) -std=c11 -O2 -fPIC -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) -c runtime/dates.c -o $(BUILD)/dates_lib.o
 	$(CC) -std=c11 -O2 -fPIC -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) -c runtime/json.c -o $(BUILD)/json_lib.o
