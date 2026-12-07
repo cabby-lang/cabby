@@ -664,7 +664,7 @@ void cby_process_start(int64_t id, const char *command)
 
 /* ------------------------------------------------------------- talking */
 
-static void send(int64_t id, const char *text, bool line_end)
+static void send_text(int64_t id, const char *text, bool line_end)
 {
 	Proc *p = proc(id);
 	if (!p->pid || p->detached)
@@ -690,10 +690,10 @@ static void send(int64_t id, const char *text, bool line_end)
 	free(line);
 }
 
-void cby_process_send(int64_t id, const char *text) { send(id, text, true); }
+void cby_process_send(int64_t id, const char *text) { send_text(id, text, true); }
 
 /* the text as it is, with no line end after it */
-void cby_process_write(int64_t id, const char *text) { send(id, text, false); }
+void cby_process_write(int64_t id, const char *text) { send_text(id, text, false); }
 
 void cby_process_end_input(int64_t id)
 {
