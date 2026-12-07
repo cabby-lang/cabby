@@ -4377,8 +4377,28 @@ static SDL_Keymod mac_keys(SDL_Keymod m)
 #endif
 }
 
+/* Asked to end: by the system (SIGTERM, Ctrl+C in the terminal it was
+ * started from, both made a quit event by SDL), or the window system gone
+ * (the compositor ended, as at logging out). Every window closes, so the
+ * window running returns and the program ends as it would: before, it was
+ * passed over, and a bar went on running with nothing to show, after its
+ * session had ended, and couldn't be stopped with kill. */
+static int quit_asked;
+
+static void quit_all(void)
+{
+	quit_asked = 1;
+	for (int64_t i = 1; i <= nitems; i++)
+		if (items[i - 1].kind == K_WINDOW && items[i - 1].open)
+			items[i - 1].closing = 1;
+}
+
 static void handle(SDL_Event *e)
 {
+	if (e->type == SDL_EVENT_QUIT) {
+		quit_all();
+		return;
+	}
 	if (answer_event && e->type == answer_event) {
 		file_answered();
 		return;
@@ -4739,7 +4759,7 @@ void cby_gui_window_hide(int64_t win)
 void cby_gui_window_run(int64_t win)
 {
 	Item *w = item(win, K_WINDOW);
-	if (w->destroyed || w->running)
+	if (w->destroyed || w->running || quit_asked)
 		return;
 	if (!w->open)
 		open_window(win);

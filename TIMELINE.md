@@ -198,7 +198,7 @@ a section of their own.
 | 1.85.0 | 7 December | SVG pictures (nanosvg): an icon theme's icons on a canvas and in `images`, drawn sharp at the size wanted (`images.load_fitted`); a photo scaled twice as fast; the Wi-Fi's name read without a scan for networks; a crash in panels mended (a layer surface's news written into freed memory) |
 | 1.85.1 | 7 December | A key repeated into a window that never saw it pressed is passed over: Escape, pressed in a panel that closed, went on repeating into the next one shown, which closed at once (#124) |
 | 1.86.0 | 7 December | Processes in a terminal of their own (`in_terminal`, `resize`, `on_output`, `read_output`: a pseudo-terminal, for a terminal emulator), a window that takes what's typed as text (`on_text`), the clipboard (`gui.clipboard`, `gui.set_clipboard`), and a canvas's clipping (`clip`, `unclip`) |
-| 1.86.1 | 7 December | A panel shown again forgets the keys held in it before: Enter, still repeating after it started a program from cabbar's launcher, started it again the next time the launcher showed (#126) |
+| 1.86.1 | 7 December | A panel shown again forgets the keys held in it before: Enter, still repeating after it started a program from cabbar's launcher, started it again the next time the launcher showed; a gui program asked to end (kill, or its session over) ends: before, cabbar's bars went on running, unseen, after Cabpatch had (#126) |
 
 ---
 
@@ -3212,6 +3212,14 @@ and went.
   and SDL went on repeating it, the release having gone to CabRider. Shown
   again, the launcher took the repeats as Enter, and started it again. A
   window hidden or shown again now forgets the keys held in it.
+* **Asked to end, it ends.** SDL makes SIGTERM (`kill`), Ctrl+C in the
+  terminal a program was started from, and the window system going away
+  (the compositor ending, at logging out) into a quit event, which gui
+  passed over: a program went on running with no windows to show, and
+  `kill` couldn't stop it. Each time Cabpatch ended, its bars, wallpaper
+  and their status readers (nmcli and wpctl, every few seconds) were left
+  running, and the computer slowed. Now every window closes, the running
+  one returns, and the program ends as it would.
 
 ## Along the way (dates not recorded)
 
