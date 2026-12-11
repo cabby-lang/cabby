@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.86.3 (2026-12-11).*
+*For Cabby 1.86.4 (2026-12-12).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -20842,7 +20842,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.86.3 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.86.4 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b

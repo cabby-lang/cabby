@@ -1027,6 +1027,23 @@ void cby_gui_window_close(int64_t win)
 		w->closing = 1;
 }
 
+/* CABBY_DEBUG=pictures: what's done with pictures, said on stderr (windows
+ * opened and hidden, with their renderers; each picture's texture made,
+ * and any that couldn't be made or drawn) */
+static int debug_pictures(void)
+{
+	static int known = -1;
+	if (known < 0) {
+		const char *d = getenv("CABBY_DEBUG");
+		known = d && (strstr(d, "pictures") || strstr(d, "all"));
+	}
+	return known;
+}
+
+#define PICTURES_SAY(...) do { if (debug_pictures()) { \
+	fprintf(stderr, "[%.3f] cabby pictures: ", SDL_GetTicks() / 1000.0); \
+	fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
+
 static void forget_pictures_shown(SDL_Renderer *r);
 
 /* its SDL window gone; it can be shown again (show, run) */
@@ -1035,6 +1052,7 @@ static void hide_window(int64_t win)
 	Item *w = &items[win - 1];
 	videos_end(win);
 	if (w->sw) {
+		PICTURES_SAY("'%s' hidden: renderer %p", w->title ? w->title : "(untitled)", (void *)w->r);
 		forget_textures(w->r);
 		forget_pictures_shown(w->r);
 		layer_end(&w->ls);
@@ -1908,19 +1926,27 @@ typedef struct {
 static PictureShown pictures_shown[64];
 static uint64_t pictures_clock;
 
+
 /* a window's renderer is going (hidden): its pictures' textures go with it.
  * Kept, they'd be found again by a renderer made later at the same address
  * (a window shown again), and drawn from textures that were gone: nothing */
 static void forget_pictures_shown(SDL_Renderer *r)
 {
+	int n = 0;
 	for (int i = 0; i < 64; i++)
-		if (pictures_shown[i].owner == r)
+		if (pictures_shown[i].owner == r) {
 			pictures_shown[i] = (PictureShown){ 0 };
+			n++;
+		}
+	PICTURES_SAY("renderer %p gone: %d picture%s forgotten", (void *)r, n, n == 1 ? "" : "s");
 }
 
 void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
 {
 	pen_for(id);
+	static int failures_said;
+	const char *where = debug_pictures() ? items[items[id - 1].win - 1].title : NULL;
+	where = where ? where : "(untitled)";
 	int w = 0, h = 0;
 	uint64_t serial = 0, version = 0;
 	const uint8_t *px = cby_image_pixels ? cby_image_pixels(pic, &w, &h, &serial, &version) : NULL;
@@ -1947,8 +1973,13 @@ void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
 		}
 		*s = (PictureShown){ serial, version - 1, 0, renderer, NULL, w, h };
 		s->texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, w, h);
-		if (!s->texture)
+		if (!s->texture) {
+			PICTURES_SAY("picture %llu (%dx%d) in '%s': no texture made, on renderer %p: %s",
+				(unsigned long long)serial, w, h, where, (void *)renderer, SDL_GetError());
 			return;
+		}
+		PICTURES_SAY("picture %llu (%dx%d) in '%s': texture %p made, on renderer %p (slot %d)",
+			(unsigned long long)serial, w, h, where, (void *)s->texture, (void *)renderer, (int)(s - pictures_shown));
 		SDL_SetTextureBlendMode(s->texture, SDL_BLENDMODE_BLEND);
 	}
 	if (s->version != version) {
@@ -1957,7 +1988,11 @@ void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
 	}
 	s->used = ++pictures_clock;
 	SDL_FRect r = { (float)x, (float)y, (float)w, (float)h };
-	SDL_RenderTexture(renderer, s->texture, NULL, &r);
+	if (!SDL_RenderTexture(renderer, s->texture, NULL, &r) && debug_pictures() && failures_said < 200) {
+		failures_said++;
+		PICTURES_SAY("picture %llu (%dx%d) in '%s' at %.0f,%.0f: NOT DRAWN (texture %p, renderer %p): %s",
+			(unsigned long long)serial, w, h, where, x, y, (void *)s->texture, (void *)renderer, SDL_GetError());
+	}
 }
 
 /* what on_draw draws, saved as a PNG file */
@@ -4620,6 +4655,7 @@ static void open_layer(int64_t win)
 	w->sw = sw;
 	w->r = r;
 	w->is_layer = 1;
+	PICTURES_SAY("'%s' opened as a panel: renderer %p (%s)", w->title ? w->title : "(untitled)", (void *)r, SDL_GetRendererName(r));
 	SDL_SetWindowSize(sw, w->ls.width ? (int)w->ls.width : pw, w->ls.height ? (int)w->ls.height : ph);
 	w->ls.resized = 0;
 }
@@ -4675,6 +4711,7 @@ static void open_window(int64_t win)
 			exit(1);
 		}
 		w = &items[win - 1];
+		PICTURES_SAY("'%s' opened: renderer %p (%s)", w->title ? w->title : "(untitled)", (void *)w->r, SDL_GetRendererName(w->r));
 		w->density = SDL_GetWindowPixelDensity(w->sw);
 		if (w->density <= 0)
 			w->density = 1;
