@@ -42,7 +42,8 @@ object bar : gui.window {
 			println "a layer surface as wide as the screen:", width, "x", height
 			println "the workspace starts below it:", workspace_top
 			set_size 0, 48
-		} else if Step == 4 {
+		} else if Step >= 4 && (height == 48 || Step >= 14) {
+			// (waited for: a slower computer's Sway takes a while to say so)
 			println "made taller while it shows:", width, "x", height
 			println "and the workspace moves down:", workspace_top
 			close
