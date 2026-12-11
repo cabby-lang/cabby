@@ -199,6 +199,7 @@ a section of their own.
 | 1.85.1 | 7 December | A key repeated into a window that never saw it pressed is passed over: Escape, pressed in a panel that closed, went on repeating into the next one shown, which closed at once (#124) |
 | 1.86.0 | 7 December | Processes in a terminal of their own (`in_terminal`, `resize`, `on_output`, `read_output`: a pseudo-terminal, for a terminal emulator), a window that takes what's typed as text (`on_text`), the clipboard (`gui.clipboard`, `gui.set_clipboard`), and a canvas's clipping (`clip`, `unclip`) |
 | 1.86.1 | 7 December | A panel shown again forgets the keys held in it before: Enter, still repeating after it started a program from cabbar's launcher, started it again the next time the launcher showed; a gui program asked to end (kill, or its session over) ends: before, cabbar's bars went on running, unseen, after Cabpatch had (#126) |
+| 1.86.2 | 11 December | Building a program whose library's native code isn't there is an error that says so (it linked without it, and the linker listed every function missing); the panel test waits for Sway to say a bar's taller |
 
 ---
 
@@ -3220,6 +3221,19 @@ and went.
   and their status readers (nmcli and wpctl, every few seconds) were left
   running, and the computer slowed. Now every window closes, the running
   one returns, and the program ends as it would.
+
+*Version 1.86.2.* On an Arch computer, Cabpatch's programs wouldn't build:
+the linker said every gui and processes function was missing.
+
+* **A library's native code missing, said.** Building a program (`-c`),
+  a library with C of its own (gui, processes, world...) whose
+  `libcabby<name>.a` wasn't beside its header was passed over, and the
+  linker listed each of its functions as missing. Now it's an error that
+  names the file, and says to build and install Cabby again; if more than
+  one cabby is installed, `which -a cabby` says which runs first.
+* **The panel test waits.** A bar made taller is checked once Sway says
+  so (up to three seconds), not at a set time: a slower computer's Sway
+  hadn't yet.
 
 ## Along the way (dates not recorded)
 

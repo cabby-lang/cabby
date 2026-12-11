@@ -18,7 +18,7 @@ cabby --style     prog.cby              list names and calls that don't follow S
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
 cabby bind header.h... [-o lib.hby]     a C library's headers, as Cabby declarations
-cabby --version                         which Cabby this is: "Cabby 1.86.1 (2026-12-07)"
+cabby --version                         which Cabby this is: "Cabby 1.86.2 (2026-12-11)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -1361,7 +1361,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.86.1 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.86.2 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b

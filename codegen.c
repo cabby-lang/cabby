@@ -1,6 +1,7 @@
 /* codegen.c — see codegen.h. */
 #define _GNU_SOURCE
 #include "codegen.h"
+#include "version.h"
 
 #include <inttypes.h>
 #include <stdarg.h>
@@ -4789,8 +4790,23 @@ int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 			argv[argc++] = (char *)nl->source;   /* (use local: one's own C, compiled in) */
 		} else {
 			snprintf(path, sizeof path, "%s/libcabby%s.a", nl->dir, nl->name);
-			if (access(path, R_OK) != 0)
+			if (access(path, R_OK) != 0) {
+				/* (most libraries' C is in the runtime; these have their own,
+				 * and without it every one of their functions is missing, as
+				 * the linker says at length) */
+				static const char *own[] = { "gui", "gtk", "tui", "game", "tgame", "world", "videos", "sound", "processes", NULL };
+				for (const char *const *o = own; *o; o++)
+					if (strcmp(*o, nl->name) == 0) {
+						fprintf(stderr, "cabby: the %s library's native code for building programs isn't here: no %s.\n"
+							"cabby: build Cabby (make) and install it again (sudo make install), so the "
+							"libraries are this cabby's own. If more than one cabby is installed, "
+							"`which -a cabby` says which runs first: this one is %s.\n",
+							nl->name, path, CABBY_VERSION);
+						unlink(ll);
+						return 1;
+					}
 				continue;
+			}
 			argv[argc++] = strdup(path);
 		}
 		snprintf(path, sizeof path, "%s/%s.link", nl->dir, nl->name);
