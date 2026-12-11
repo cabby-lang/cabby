@@ -201,6 +201,7 @@ a section of their own.
 | 1.86.1 | 7 December | A panel shown again forgets the keys held in it before: Enter, still repeating after it started a program from cabbar's launcher, started it again the next time the launcher showed; a gui program asked to end (kill, or its session over) ends: before, cabbar's bars went on running, unseen, after Cabpatch had (#126) |
 | 1.86.2 | 11 December | Building a program whose library's native code isn't there is an error that says so (it linked without it, and the linker listed every function missing); the panel test waits for Sway to say a bar's taller |
 | 1.86.3 | 11 December | A window hidden and shown again draws its pictures again (they'd gone: their textures were found for a renderer that had gone, at the same address) |
+| 1.86.4 | 12 December | `CABBY_DEBUG=pictures`: what a program does with its pictures, said on stderr |
 
 ---
 
@@ -3246,6 +3247,17 @@ time, and not after.
   same address, so they were found, and drawn from textures that had
   gone: nothing. Now a window hidden forgets its pictures' textures, and
   they're made again when it's shown.
+
+*Version 1.86.4.* For finding out why cabbar's launcher still showed its
+icons only the first time on one computer:
+
+* **`CABBY_DEBUG=pictures`.** A program run with it says on stderr what's
+  done with its pictures: each window opened, with its renderer (and
+  which: opengl, opengles2...), and hidden, with how many of its
+  pictures' textures were forgotten; each picture's texture made, with
+  its size, its window and its renderer; and any picture that couldn't
+  be made into a texture, or drawn, with SDL's reason. (`CABBY_DEBUG=all`
+  too.)
 
 ## Along the way (dates not recorded)
 
