@@ -284,6 +284,22 @@ grows to meet it.
     control centre, notifications and keybinding help (popups that grow
     and shrink, sliders dragged: 1.84.0; SVG icons for its launcher, and
     the Wi-Fi's name without a scan: 1.85.0).*
+  - [ ] Accessibility: a desktop a screen reader's user can use, from
+    one setting in config.cby (12 December 2026).
+    - [x] *`cabpatch.accessibility true`: Orca started, programs asked to
+      be readable (the accessibility bus, GNOME's toolkit-accessibility,
+      QT_ACCESSIBILITY, ACCESSIBILITY_ENABLED), a sound when the desktop's
+      ready, no animations.*
+    - [ ] *Orca's own keys: Cabpatch passing keys to it through the
+      `org.freedesktop.a11y.KeyboardMonitor` D-Bus interface (as GNOME 48
+      and niri do), and the mouse's place through `PointerLocator`.*
+    - [ ] *A canvas read part by part (Cabby's gui): a way to say what
+      each part of a canvas is (a button, a list's item, a switch, with
+      its name and state), and which has the keys, given to AT-SPI as
+      the widgets are. Then cabbar's bar, launcher, control centre and
+      notifications are read as they're used; Kiln and Music Bus too.*
+    - [ ] *High contrast, larger text and cursor, sticky and slow keys,
+      and a magnifier.*
 - [x] CabRider, a file browser in Cabby for Cabpatch (cabby-lang/cabrider),
   in cabbar's look: cards with the wallpaper between them, a path bar with
   back and forward, folders first, a search through every folder below,
