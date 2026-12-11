@@ -1027,6 +1027,8 @@ void cby_gui_window_close(int64_t win)
 		w->closing = 1;
 }
 
+static void forget_pictures_shown(SDL_Renderer *r);
+
 /* its SDL window gone; it can be shown again (show, run) */
 static void hide_window(int64_t win)
 {
@@ -1034,6 +1036,7 @@ static void hide_window(int64_t win)
 	videos_end(win);
 	if (w->sw) {
 		forget_textures(w->r);
+		forget_pictures_shown(w->r);
 		layer_end(&w->ls);
 		w->is_layer = 0;
 		SDL_DestroyRenderer(w->r);
@@ -1904,6 +1907,16 @@ typedef struct {
 
 static PictureShown pictures_shown[64];
 static uint64_t pictures_clock;
+
+/* a window's renderer is going (hidden): its pictures' textures go with it.
+ * Kept, they'd be found again by a renderer made later at the same address
+ * (a window shown again), and drawn from textures that were gone: nothing */
+static void forget_pictures_shown(SDL_Renderer *r)
+{
+	for (int i = 0; i < 64; i++)
+		if (pictures_shown[i].owner == r)
+			pictures_shown[i] = (PictureShown){ 0 };
+}
 
 void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
 {

@@ -200,6 +200,7 @@ a section of their own.
 | 1.86.0 | 7 December | Processes in a terminal of their own (`in_terminal`, `resize`, `on_output`, `read_output`: a pseudo-terminal, for a terminal emulator), a window that takes what's typed as text (`on_text`), the clipboard (`gui.clipboard`, `gui.set_clipboard`), and a canvas's clipping (`clip`, `unclip`) |
 | 1.86.1 | 7 December | A panel shown again forgets the keys held in it before: Enter, still repeating after it started a program from cabbar's launcher, started it again the next time the launcher showed; a gui program asked to end (kill, or its session over) ends: before, cabbar's bars went on running, unseen, after Cabpatch had (#126) |
 | 1.86.2 | 11 December | Building a program whose library's native code isn't there is an error that says so (it linked without it, and the linker listed every function missing); the panel test waits for Sway to say a bar's taller |
+| 1.86.3 | 11 December | A window hidden and shown again draws its pictures again (they'd gone: their textures were found for a renderer that had gone, at the same address) |
 
 ---
 
@@ -3234,6 +3235,17 @@ the linker said every gui and processes function was missing.
 * **The panel test waits.** A bar made taller is checked once Sway says
   so (up to three seconds), not at a set time: a slower computer's Sway
   hadn't yet.
+
+*Version 1.86.3.* cabbar's launcher showed its programs' icons the first
+time, and not after.
+
+* **Pictures, in a window shown again.** A canvas's pictures are made
+  into textures for its window's renderer, once, and kept. A window
+  hidden loses its renderer, and its textures with it, but they were
+  still kept as its; shown again, its new renderer was often made at the
+  same address, so they were found, and drawn from textures that had
+  gone: nothing. Now a window hidden forgets its pictures' textures, and
+  they're made again when it's shown.
 
 ## Along the way (dates not recorded)
 
