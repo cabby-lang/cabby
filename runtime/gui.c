@@ -1105,6 +1105,30 @@ static void hide_window(int64_t win)
 	w->nheld = 0;
 }
 
+/* when each key was last heard of (pressed, repeated, let go), in any
+ * window or none; returns whether this one, a key down, comes long after
+ * (more than a second: longer than keys wait before they repeat), so is a
+ * key pressed, not repeating, whatever SDL says */
+static struct { SDL_Keycode key; Uint64 at; } key_heard[32];
+static int key_seen(const SDL_Event *e)
+{
+	int slot = -1, oldest = 0;
+	for (int i = 0; i < 32; i++) {
+		if (key_heard[i].at && key_heard[i].key == e->key.key) {
+			slot = i;
+			break;
+		}
+		if (key_heard[i].at < key_heard[oldest].at)
+			oldest = i;
+	}
+	int fresh = slot < 0 || e->key.timestamp - key_heard[slot].at > 1000000000ull;
+	if (slot < 0)
+		slot = oldest;
+	key_heard[slot].key = e->key.key;
+	key_heard[slot].at = e->key.timestamp ? e->key.timestamp : 1;
+	return e->type == SDL_EVENT_KEY_DOWN && fresh;
+}
+
 static void end_window(int64_t win)
 {
 	hide_window(win);
@@ -4554,6 +4578,10 @@ static void handle(SDL_Event *e)
 				items[i - 1].dirty = 1;
 		return;
 	}
+	/* (gone before key_was_pressed_again: whether it's a key's own repeating) */
+	int fresh_press = 0;
+	if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP)
+		fresh_press = key_seen(e);
 	int64_t win = 0;
 	switch (e->type) {
 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED: case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
@@ -4627,11 +4655,20 @@ static void handle(SDL_Event *e)
 			 * the release goes elsewhere. It went on repeating into the next
 			 * panel shown, which closed as soon as nothing changed the key
 			 * (Super, held, made it Super+Escape). */
+			/* But SDL calls a key "repeated" whenever it thinks it's still
+			 * down, and a key that closed a panel stays down as far as SDL
+			 * knows: pressed again, after a while, in the panel shown again
+			 * (Escape, to close the launcher a second time), it was passed
+			 * over, and only the press after worked. A key's own repeating
+			 * comes in a stream, quickly; a "repeat" long after the key was
+			 * last heard of is a key pressed again. */
 			int known = 0;
 			for (int i = 0; i < w->nheld; i++)
 				known |= w->held[i] == e->key.key;
-			if (!known)
+			if (!known && !fresh_press)
 				break;
+			if (!known && w->nheld < 8)
+				w->held[w->nheld++] = e->key.key;
 		} else if (w->nheld < 8) {
 			w->held[w->nheld++] = e->key.key;
 		}

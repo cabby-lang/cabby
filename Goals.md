@@ -250,6 +250,11 @@ newest Cabby and runs its tests).
   - [ ] *Cabemu (cabby-lang/cabemu), in cabbar's look: each command a
     card, the input line apart. Pseudo-terminals (`in_terminal`), text
     typed as text (`on_text`) and the clipboard: 1.86.0.*
+- [ ] A chord chart generator, written entirely in Cabby: a chord's name
+  (G, Am7, D/F#, Cadd9...) to its diagram (the strings and frets, the
+  fingers, open and muted strings, a barre, the fret it starts at),
+  several shapes for each, other tunings and capo; a song's chords as a
+  sheet of charts, printed or saved (PDF, PNG, SVG). For music students.
 
 ## Bigger programs in Cabby
 
