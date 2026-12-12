@@ -290,14 +290,14 @@ grows to meet it.
       be readable (the accessibility bus, GNOME's toolkit-accessibility,
       QT_ACCESSIBILITY, ACCESSIBILITY_ENABLED), a sound when the desktop's
       ready, no animations.*
-    - [ ] *Orca's own keys: Cabpatch passing keys to it through the
-      `org.freedesktop.a11y.KeyboardMonitor` D-Bus interface (as GNOME 48
-      and niri do), and the mouse's place through `PointerLocator`.*
-    - [ ] *A canvas read part by part (Cabby's gui): a way to say what
-      each part of a canvas is (a button, a list's item, a switch, with
-      its name and state), and which has the keys, given to AT-SPI as
-      the widgets are. Then cabbar's bar, launcher, control centre and
-      notifications are read as they're used; Kiln and Music Bus too.*
+    - [x] *Orca's own keys: Cabpatch as org.freedesktop.a11y.Manager
+      (KeyboardMonitor), passing keys to it and keeping those it grabs.*
+    - [ ] *The mouse's place, for the reader (PointerLocator).*
+    - [x] *A canvas read part by part (Cabby's gui, 1.88.0): `C.part`,
+      with its role, name, state and place, and `focus_part` for which
+      has the keys, given to AT-SPI as the widgets are.*
+    - [ ] *cabbar's bar, launcher, control centre and notifications said
+      part by part; then Kiln and Music Bus.*
     - [ ] *High contrast, larger text and cursor, sticky and slow keys,
       and a magnifier.*
 - [x] CabRider, a file browser in Cabby for Cabpatch (cabby-lang/cabrider),

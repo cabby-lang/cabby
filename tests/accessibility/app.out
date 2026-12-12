@@ -1,3 +1,4 @@
-// What app.cby prints, read by run_accessibility_tests.sh (the Salve and
-// the button are the reader's doing).
+// What app.cby prints, read by run_accessibility_tests.sh (the Salve, the
+// button and the Wi-Fi switch are the reader's doing).
 //> app: said SALVE, LIVIA!
+//> app: Wi-Fi on

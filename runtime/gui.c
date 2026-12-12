@@ -120,6 +120,18 @@ typedef struct Snap {
 	int cursor, anchor;
 } Snap;
 
+/* a part of a canvas, as a screen reader's told of it (canvas.part): a
+ * button, a switch, a list's item... drawn on the canvas, with where it is
+ * on it; made again each time the canvas is drawn */
+typedef struct CanvasPart {
+	int role;             /* AT-SPI's (accessibility.h's R_...) */
+	char *name, *detail;
+	int x, y, w, h;
+	int checkable, checked, selected;
+	int has_value;
+	double value;         /* a slider's, 0 to 100 */
+} CanvasPart;
+
 typedef struct Item {
 	int kind;
 	int64_t win;          /* the window it's in */
@@ -157,6 +169,9 @@ typedef struct Item {
 	double steps;         /* canvases: how far the wheel turned (up: more than 0) */
 	int mouse_x, mouse_y;
 	char key[32];
+	CanvasPart *parts;    /* canvases: what's drawn on them, for a screen reader */
+	int nparts, partsroom;
+	int part_focus;       /* the part with the keys, + 1 (0: none) */
 	/* windows: what's typed, for a window that takes text itself (a terminal) */
 	Handler texted;
 	char *typed;
@@ -1672,9 +1687,17 @@ static SDL_Texture *paint_canvas(int64_t id, float scale)
 		SDL_GetRenderClipRect(renderer, &outer);
 	SDL_SetRenderClipRect(renderer, NULL);
 	ncanvas_clips = 0;
+	/* (its parts, made again as it's drawn) */
+	for (int i = 0; i < it->nparts; i++) {
+		free(it->parts[i].name);
+		free(it->parts[i].detail);
+	}
+	it->nparts = 0;
 	Handler h = it->draw;
 	if (h.fn)
 		invoke(h);
+	if (it->part_focus > it->nparts)
+		it->part_focus = 0;
 	ncanvas_clips = 0;
 	SDL_SetRenderClipRect(renderer, clipped ? &outer : NULL);
 	drawing = was;
@@ -1682,6 +1705,79 @@ static SDL_Texture *paint_canvas(int64_t id, float scale)
 	density = was_d;
 	return t;
 }
+
+/* ---- a canvas's parts, for a screen reader */
+
+static int part_role(const char *r);
+
+/* a part, while the canvas is drawn: its index (from 0) */
+int64_t cby_gui_canvas_part(int64_t id, const char *role, const char *name, double x, double y, double w, double h)
+{
+	Item *it = item(id, K_CANVAS);
+	if (it->nparts == it->partsroom) {
+		it->partsroom = it->partsroom ? it->partsroom * 2 : 16;
+		it->parts = realloc(it->parts, sizeof *it->parts * (size_t)it->partsroom);
+	}
+	CanvasPart *p = &it->parts[it->nparts];
+	memset(p, 0, sizeof *p);
+	p->role = part_role(role);
+	p->name = strdup(name);
+	p->detail = strdup("");
+	p->x = (int)floor(x);
+	p->y = (int)floor(y);
+	p->w = (int)ceil(w);
+	p->h = (int)ceil(h);
+	return it->nparts++;
+}
+
+static CanvasPart *part_of(int64_t id, int64_t i)
+{
+	Item *it = item(id, K_CANVAS);
+	return i >= 0 && i < it->nparts ? &it->parts[i] : NULL;
+}
+
+void cby_gui_canvas_part_detail(int64_t id, int64_t i, const char *detail)
+{
+	CanvasPart *p = part_of(id, i);
+	if (p) {
+		free(p->detail);
+		p->detail = strdup(detail);
+	}
+}
+
+void cby_gui_canvas_part_checked(int64_t id, int64_t i, int on)
+{
+	CanvasPart *p = part_of(id, i);
+	if (p) {
+		p->checkable = 1;
+		p->checked = on != 0;
+	}
+}
+
+void cby_gui_canvas_part_selected(int64_t id, int64_t i, int on)
+{
+	CanvasPart *p = part_of(id, i);
+	if (p)
+		p->selected = on != 0;
+}
+
+void cby_gui_canvas_part_value(int64_t id, int64_t i, double v)
+{
+	CanvasPart *p = part_of(id, i);
+	if (p) {
+		p->has_value = 1;
+		p->value = v < 0 ? 0 : v > 100 ? 100 : v;
+	}
+}
+
+/* the part with the keys (-1: none) */
+void cby_gui_canvas_focus_part(int64_t id, int64_t i)
+{
+	Item *it = item(id, K_CANVAS);
+	it->part_focus = i >= 0 ? (int)i + 1 : 0;
+}
+
+int64_t cby_gui_canvas_parts(int64_t id) { return item(id, K_CANVAS)->nparts; }
 
 int cby_gui_canvas_width(int64_t id) { return item(id, K_CANVAS)->cw; }
 int cby_gui_canvas_height(int64_t id) { return item(id, K_CANVAS)->ch; }

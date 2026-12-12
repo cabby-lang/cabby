@@ -10,6 +10,7 @@ object reader {
 	str App                           // the program's name on the bus
 	str Button                        // the path of its "Say hello" button
 	str Salve                         // and of the drop-down's "Salve"
+	str Wifi                          // and of the Wi-Fi switch drawn on its canvas
 	timer Later
 	int Step
 
@@ -99,6 +100,15 @@ object reader {
 		if Role == "list item" && name_of(Path) == "Salve" {
 			Salve = Path.copy
 		}
+		if Role == "switch" || Role == "slider" {
+			str Who = App.copy
+			if Role == "switch" {
+				Line += " - " + Bus.property(Who, Path, "org.a11y.atspi.Accessible", "Description").str
+				Wifi = Path.copy
+			} else {
+				Line += " at " + Bus.property(Who, Path, "org.a11y.atspi.Value", "CurrentValue").double.text
+			}
+		}
 		println Line
 		json Kids = ask(Path, "org.a11y.atspi.Accessible", "GetChildren")[0]
 		for I in Kids.length {
@@ -132,6 +142,8 @@ object reader {
 				str Press = Button.copy
 				println "reader: chose Salve:", act(Option)
 				println "reader: pressed the button:", act(Press)
+				str Switch = Wifi.copy
+				println "reader: pressed Wi-Fi:", act(Switch)
 				Later.after time.milliseconds(300)
 			}
 		} else if What == "TextChanged" {

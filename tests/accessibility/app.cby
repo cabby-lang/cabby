@@ -7,6 +7,8 @@ object greeter : gui.window {
 	gui.check Loud
 	gui.choice Greeting
 	gui.label Said
+	gui.canvas Panel                  // drawn controls, said part by part
+	bool WifiOn
 
 	void build {
 		set_title "Greeter"
@@ -26,6 +28,26 @@ object greeter : gui.window {
 		gui.button Play = add_button ""
 		Play.set_description "Play"
 		Said = add_label ""
+		Panel = add_canvas 240, 96
+		Panel.on_draw draw
+		Panel.on_click clicked
+	}
+
+	void draw {
+		Panel.fill_with WifiOn ? "#89b4fa" : "#313244"
+		int Wifi = Panel.part "switch", "Wi-Fi", 0, 0, 240, 48
+		Panel.part_checked Wifi, WifiOn
+		Panel.part_detail Wifi, WifiOn ? "Home network" : "Off"
+		int Volume = Panel.part "slider", "Volume", 0, 48, 240, 48
+		Panel.part_value Volume, 64
+	}
+
+	void clicked {
+		if Panel.mouse_y < 48 {
+			WifiOn = !WifiOn
+			println "app: Wi-Fi", WifiOn ? "on" : "off"
+			Panel.redraw
+		}
 	}
 
 	void hello {

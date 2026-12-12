@@ -1026,6 +1026,40 @@ gui.canvas Board = add_canvas 400, 400
 Board.set_description "The board"
 ```
 
+A canvas drawn as a program's own controls (a bar, a launcher, a control
+centre) can say what's on it, part by part, as it's drawn: each part's
+role, name and place, and which has the keys. The reader then reads them
+as it would a window's buttons, and can press one (it's clicked in its
+middle, as the mouse would).
+
+```cabby
+void draw {
+	C.fill_with "#1e1e2e"
+	look.button C, 16, 16, 120, "Lock"
+	C.part "button", "Lock", 16, 16, 120, 40
+	int Wifi = C.part "switch", "Wi-Fi", 16, 64, 200, 48
+	C.part_checked Wifi, WifiOn
+	C.part_detail Wifi, "Home network"
+	for i in Found.length {
+		int Row = C.part "item", Found[i].Name, 16, 120 + i * 48, 360, 48
+		C.part_selected Row, i == Chosen
+	}
+	C.focus_part Chosen >= 0 ? 2 + Chosen : -1   // (moved by Up and Down)
+}
+```
+
+| `int C.part Role, Name, X, Y, W, H` | a part (its number, from 0): its role is "button", "toggle", "switch", "check", "item", "tab", "slider", "label", "text", "heading", "link", "image", "menu item", "entry", "progress", "notification", "status", "list", "toolbar" or "panel" |
+|---|---|
+| `C.part_detail Part, Text` | what's said after its name |
+| `C.part_checked Part, On` | a toggle, switch or check, on or off |
+| `C.part_selected Part, On` | an item or tab that's chosen |
+| `C.part_value Part, Value` | a slider's or progress's value, 0 to 100 |
+| `C.focus_part Part` | the part with the keys (-1: none) |
+| `C.parts` | how many, as last drawn |
+
+A screen reader started after the program finds it when a window's next
+shown.
+
 The window's contents go to the reader over AT-SPI, the desktop's
 accessibility bus, as GTK's and Qt's do, and only while a screen reader
 is running: without one, nothing's sent and nothing's slower.
