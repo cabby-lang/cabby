@@ -92,6 +92,7 @@ enum {
 };
 
 typedef struct Item {
+	int nparts;          /* canvases: the parts said as last drawn (gui's canvas.part; GTK's own reader support isn't given them yet) */
 	GtkWidget *w;        /* the widget itself */
 	GtkWidget *outer;    /* what was put in the window (a scrolling frame), or w */
 	int kind;
@@ -861,6 +862,7 @@ static double font_size = 14;
 
 static void draw_canvas(int64_t id, cairo_t *cr, int width, int height)
 {
+	items[id - 1].nparts = 0;   /* (said again as it's drawn) */
 	cairo_t *was = drawing;
 	int64_t was_id = drawing_id;
 	double was_size = font_size;
@@ -944,6 +946,20 @@ void cby_gtk_canvas_on_draw(int64_t id, void *obj, void *fn)
 }
 
 void cby_gtk_canvas_redraw(int64_t id) { gtk_widget_queue_draw(item(id, K_CANVAS)->w); }
+
+/* a canvas's parts, for a screen reader (as gui's): counted, not yet given
+ * to GTK's accessibility */
+int64_t cby_gtk_canvas_part(int64_t id, const char *role, const char *name, double x, double y, double w, double h)
+{
+	(void)role; (void)name; (void)x; (void)y; (void)w; (void)h;
+	return item(id, K_CANVAS)->nparts++;
+}
+void cby_gtk_canvas_part_detail(int64_t id, int64_t i, const char *detail) { (void)i; (void)detail; item(id, K_CANVAS); }
+void cby_gtk_canvas_part_checked(int64_t id, int64_t i, int on) { (void)i; (void)on; item(id, K_CANVAS); }
+void cby_gtk_canvas_part_selected(int64_t id, int64_t i, int on) { (void)i; (void)on; item(id, K_CANVAS); }
+void cby_gtk_canvas_part_value(int64_t id, int64_t i, double v) { (void)i; (void)v; item(id, K_CANVAS); }
+void cby_gtk_canvas_focus_part(int64_t id, int64_t i) { (void)i; item(id, K_CANVAS); }
+int64_t cby_gtk_canvas_parts(int64_t id) { return item(id, K_CANVAS)->nparts; }
 
 static GdkRGBA color_of(const char *spec)
 {
