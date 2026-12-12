@@ -114,6 +114,7 @@ then a number. Each value is added with its own kind:
 | `M.add_bool B` | `b` | |
 | `M.add_byte N` | `y` | 0 to 255 |
 | `M.add_int N`, `M.add_uint N` | `i`, `u` | 32 bits: from about -2 billion to 2 billion; from 0 to about 4 billion |
+| `M.add_short N`, `M.add_ushort N` | `n`, `q` | 16 bits: from -32768 to 32767; from 0 to 65535 (a key's code) |
 | `M.add_long N`, `M.add_ulong N` | `x`, `t` | 64 bits |
 | `M.add_double D` | `d` | |
 | `M.add_strs L` | `as` | a `list str`, in one go |
@@ -276,7 +277,11 @@ XML, for tools (d-feet, `busctl introspect`) and libraries that look
 before they call.
 
 `dbus.signal_message Path, Interface, Name` makes a **signal**, given its
-values as a call is, and `Bus.send` sends it to everyone listening.
+values as a call is, and `Bus.send` sends it to everyone listening. `dbus.signal_to Destination, Path,
+Interface, Name` makes one for a single program, by its unique name (a
+caller's `Bus.call_sender`, `":1.17"`): `Bus.send` sends it to that
+program only, however many others listen. What no other program may see
+(the keys a screen reader is told of) goes this way.
 
 A notification server, the start of one: it shows each notification as a
 line, gives it a number, and says when one's closed.

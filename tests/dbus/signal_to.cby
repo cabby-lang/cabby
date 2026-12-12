@@ -1,0 +1,65 @@
+// Against a bus alone: a signal for one program only (dbus.signal_to),
+// heard by it and not by another listening for the same; and a loop of
+// the program's own (events.fds, events.step_now), as a compositor's is.
+//> Cabby's loop waits on files: true
+//> the one it's for heard: Secret 7 38
+//> done; the other heard nothing: true
+use dbus
+use events
+use time
+
+object teller {
+	dbus.bus Bus                      // sends
+	dbus.bus Mine                     // the one it's for
+	dbus.bus Other                    // another, listening for the same
+	int Heard
+	int OtherHeard
+
+	void begin {
+		Bus = dbus.session
+		Mine = dbus.session
+		Other = dbus.session
+		Mine.listen "org.cabby.Teller", "Told"
+		Mine.on_signal mine_heard
+		Other.listen "org.cabby.Teller", "Told"
+		Other.on_signal other_heard
+		dbus.message S = dbus.signal_to(Mine.name, "/org/cabby/Teller", "org.cabby.Teller", "Told")
+		S.add_str "Secret"
+		S.add_uint 7
+		S.add_ushort 38
+		Bus.send S
+		// (and one to everyone after it, so the other's heard something by the end)
+		dbus.message All = dbus.signal_message("/org/cabby/Teller", "org.cabby.Teller", "Everyone")
+		Bus.send All
+	}
+
+	void mine_heard {
+		json Values = Mine.signal
+		println "the one it's for heard:", Values[0].str, Values[1].long, Values[2].long
+		Heard++
+	}
+
+	void other_heard {
+		OtherHeard++
+	}
+}
+
+int main {
+	teller T
+	T.begin
+	println "Cabby's loop waits on files:", events.fds.length > 0
+	// (a loop of its own: what's ready, then a little wait)
+	int Rounds = 0
+	while T.Heard == 0 && Rounds < 200 {
+		events.step_now
+		time.sleep time.milliseconds(10)
+		Rounds++
+	}
+	// (a little longer, for anything the other might wrongly be sent)
+	for i in 20 {
+		events.step_now
+		time.sleep time.milliseconds(10)
+	}
+	println "done; the other heard nothing:", T.OtherHeard == 0
+	return 0
+}

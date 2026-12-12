@@ -21,6 +21,9 @@ nothing is left to wait for.
 | `events.stop` | in a handler: ends `events.run` now |
 | `events.step` | waits for the next thing to happen, and calls its handlers: for a loop of the program's own |
 | `events.waiting` | `true` while there's something to wait for |
+| `events.fds` | the files Cabby's loop waits on, for a loop of the program's own to wait on too |
+| `events.step_now` | calls the handlers of what's ready now, without waiting |
+| `events.next_ms` | milliseconds until the next timer's due (-1: none) |
 
 `D` is a duration from [time](time.md) (`use events` brings `time` in, so
 `time.seconds` and the rest are there). Starting a timer that's already

@@ -26,6 +26,7 @@
 // The full reference is events.md, next to this file.
 
 use time
+use addresses
 
 // ---- the C side (the event loop in Cabby's runtime); use timer instead
 
@@ -46,6 +47,36 @@ void events.step {
 // or a connection with handlers, a server listening
 bool events.waiting {
 	return cby_events_waiting() != 0
+}
+
+extern int cby_events_fds address int Fds, int Most
+extern int cby_events_next_ms void
+
+// For a program whose loop isn't Cabby's (a Wayland compositor's, with
+// its own files to wait on): the files Cabby's loop is waiting on (a
+// D-Bus connection, a process's output), for it to wait on as well, and
+// to call events.step_now when one's ready. Asked again after something
+// new is waited for (a bus listened to, a process started).
+list long events.fds {
+	int Found[64]
+	int N = cby_events_fds(addresses.of(Found[0]), 64)
+	list long Out
+	for i in N {
+		Out.add (long)Found[i]
+	}
+	return Out
+}
+
+// Calls the handlers of what's ready now (a file of events.fds, a timer
+// that's due), without waiting.
+void events.step_now {
+	cby_events_step 0
+}
+
+// milliseconds until the next timer's due (-1: none running), for a loop
+// of the program's own to wake by
+long events.next_ms {
+	return (long)cby_events_next_ms()
 }
 
 extern long cby_timer_new void

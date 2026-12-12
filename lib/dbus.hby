@@ -31,6 +31,8 @@ extern void cby_dbus_add_bool long msg, int b
 extern void cby_dbus_add_byte long msg, long v
 extern void cby_dbus_add_int long msg, long v
 extern void cby_dbus_add_uint long msg, long v
+extern void cby_dbus_add_short long msg, long v
+extern void cby_dbus_add_ushort long msg, long v
 extern void cby_dbus_add_long long msg, long v
 extern void cby_dbus_add_ulong long msg, long v
 extern void cby_dbus_add_double long msg, double v
@@ -53,6 +55,7 @@ extern long cby_dbus_signal_args long bus
 extern long cby_dbus_text long id, long what
 extern void cby_dbus_take_text address char dst
 extern long cby_dbus_signal_new str path, str iface, str member
+extern long cby_dbus_signal_to_new str dest, str path, str iface, str member
 extern long cby_dbus_answer_new void
 extern void cby_dbus_serve long bus, str path
 extern void cby_dbus_on_call long bus, handler h
@@ -123,6 +126,14 @@ object dbus.message {
 
 	void add_uint long N {                   // "u": 32 bits, not below 0
 		cby_dbus_add_uint Id, N
+	}
+
+	void add_short long N {                  // "n": 16 bits
+		cby_dbus_add_short Id, N
+	}
+
+	void add_ushort long N {                 // "q": 16 bits, not below 0 (a key's code)
+		cby_dbus_add_ushort Id, N
 	}
 
 	void add_long long N {                   // "x": 64 bits
@@ -211,6 +222,16 @@ dbus.message dbus.method_call const str &Service, const str &Path, const str &In
 dbus.message dbus.signal_message const str &Path, const str &Interface, const str &Name {
 	dbus.message M
 	M.adopt cby_dbus_signal_new(Path, Interface, Name)
+	return M
+}
+
+// A signal for one program only, by its unique name (":1.17", a caller's
+// Bus.call_sender): sent to it and no one else, however many listen. What
+// a program is told that no other may see (the keys a screen reader's
+// told of) is sent this way.
+dbus.message dbus.signal_to const str &Destination, const str &Path, const str &Interface, const str &Name {
+	dbus.message M
+	M.adopt cby_dbus_signal_to_new(Destination, Path, Interface, Name)
 	return M
 }
 
