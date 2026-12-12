@@ -167,6 +167,18 @@ int64_t cby_dbus_signal_new(const char *path, const char *iface, const char *mem
 	return id;
 }
 
+/* a signal for one program only (its unique name, ":1.17"): no one else
+ * listening is sent it, as a key a screen reader's told of mustn't be */
+int64_t cby_dbus_signal_to_new(const char *dest, const char *path, const char *iface, const char *member)
+{
+	if (!dest[0])
+		rt_panic(NULL, 0, 0, "a D-Bus signal for one program needs its name (\":1.17\")");
+	int64_t id = cby_dbus_signal_new(path, iface, member);
+	free(out_of(id)->dest);
+	out_of(id)->dest = dup_s(dest);
+	return id;
+}
+
 /* an answer, to the call being handled */
 int64_t cby_dbus_answer_new(void)
 {
@@ -317,6 +329,8 @@ void cby_dbus_add_bool(int64_t id, int b)             { Out *o = out_of(id); ite
 void cby_dbus_add_byte(int64_t id, int64_t v)         { Out *o = out_of(id); item(o, 'y'); unsigned char c = (unsigned char)v; buf_put(&o->body, &c, 1); }
 void cby_dbus_add_int(int64_t id, int64_t v)          { Out *o = out_of(id); item(o, 'i'); buf_u32(&o->body, (uint32_t)(int32_t)v); }
 void cby_dbus_add_uint(int64_t id, int64_t v)         { Out *o = out_of(id); item(o, 'u'); buf_u32(&o->body, (uint32_t)v); }
+void cby_dbus_add_short(int64_t id, int64_t v)        { Out *o = out_of(id); item(o, 'n'); int16_t w = (int16_t)v; buf_align(&o->body, 2); buf_put(&o->body, &w, 2); }
+void cby_dbus_add_ushort(int64_t id, int64_t v)       { Out *o = out_of(id); item(o, 'q'); uint16_t w = (uint16_t)v; buf_align(&o->body, 2); buf_put(&o->body, &w, 2); }
 void cby_dbus_add_long(int64_t id, int64_t v)         { Out *o = out_of(id); item(o, 'x'); buf_align(&o->body, 8); buf_put(&o->body, &v, 8); }
 void cby_dbus_add_ulong(int64_t id, int64_t v)        { Out *o = out_of(id); item(o, 't'); buf_align(&o->body, 8); buf_put(&o->body, &v, 8); }
 void cby_dbus_add_double(int64_t id, double v)        { Out *o = out_of(id); item(o, 'd'); buf_align(&o->body, 8); buf_put(&o->body, &v, 8); }
@@ -1897,7 +1911,7 @@ void cby_dbus_send(int64_t id, int64_t msg)
 	Buf out = { 0 };
 	out_fds = o->fds;
 	nout_fds = o->nfds;
-	build(&out, M_SIGNAL, ++bus->serial, NULL, o->path, o->iface, o->member, o->sig, &o->body, 0, NULL);
+	build(&out, M_SIGNAL, ++bus->serial, o->dest[0] ? o->dest : NULL, o->path, o->iface, o->member, o->sig, &o->body, 0, NULL);
 	bool sent = send_raw(bus, out.d, out.len);
 	free(out.d);
 	if (!sent)

@@ -4318,20 +4318,61 @@ static void add_json_for_structs(Loader *ld)
 	tput(&t, "// json.from and .fill for each struct: made by Cabby\n\n");
 	NameVec enums = { 0 };
 	int n = p->decls.len;
+	/* first, which can't be written, and why: a struct's own fields, then
+	 * (till nothing more is found) a struct with a field, or a list of,
+	 * one of those, as a C library's struct of structs (wl_signal's
+	 * wl_list, whose fields are addresses) */
+	const char **why_not = arena_alloc(ld->A, sizeof *why_not * (size_t)(n > 0 ? n : 1));
 	for (int i = 0; i < n; i++) {
+		why_not[i] = NULL;
 		Decl *d = p->decls.items[i];
 		if (d->kind != DECL_OBJECT || d->as.object->kind != OBJ_STRUCT)
 			continue;
 		if (d->as.object->generic || d->as.object->is_data_enum || d->as.object->case_of) {
-			vec_push(ld->A, p->json_skipped, d->as.object->name);
-			vec_push(ld->A, p->json_skipped, "it's a generic's instance (not yet)");
+			why_not[i] = "it's a generic's instance (not yet)";
 			continue;
 		}
-		const char *why = json_struct(p, ld->A, d->as.object, &t, &enums);
-		if (why) {
-			vec_push(ld->A, p->json_skipped, d->as.object->name);
-			vec_push(ld->A, p->json_skipped, why);
+		Text scratch = { 0 };
+		NameVec scratch_enums = { 0 };
+		why_not[i] = json_struct(p, ld->A, d->as.object, &scratch, &scratch_enums);
+		free(scratch.s);
+	}
+	for (bool more = true; more;) {
+		more = false;
+		for (int i = 0; i < n; i++) {
+			Decl *d = p->decls.items[i];
+			if (why_not[i] || d->kind != DECL_OBJECT || d->as.object->kind != OBJ_STRUCT)
+				continue;
+			ObjectDecl *od = d->as.object;
+			for (int f = 0; f < od->fields.len && !why_not[i]; f++) {
+				TypeExpr *te = od->fields.items[f]->type;
+				const TypeExpr *item = te && (te->kind == TYPEX_LIST || te->kind == TYPEX_ARRAY || te->kind == TYPEX_LOOKUP) ? te->inner : te;
+				const char *why = NULL;
+				JsonType jt = json_type_of(p, item, json_written(ld->A, item), &why);
+				if (jt.k != JK_STRUCT)
+					continue;
+				for (int k = 0; k < n; k++) {
+					Decl *other = p->decls.items[k];
+					if (why_not[k] && other->kind == DECL_OBJECT && strcmp(other->as.object->name, jt.target) == 0) {
+						why_not[i] = arena_sprintf(ld->A, "its field '%s' is %s'%s', which JSON can't hold",
+									   od->fields.items[f]->name, item == te ? "" : "made of ", jt.target);
+						more = true;
+						break;
+					}
+				}
+			}
 		}
+	}
+	for (int i = 0; i < n; i++) {
+		Decl *d = p->decls.items[i];
+		if (d->kind != DECL_OBJECT || d->as.object->kind != OBJ_STRUCT)
+			continue;
+		if (why_not[i]) {
+			vec_push(ld->A, p->json_skipped, d->as.object->name);
+			vec_push(ld->A, p->json_skipped, why_not[i]);
+			continue;
+		}
+		json_struct(p, ld->A, d->as.object, &t, &enums);
 	}
 	for (int i = 0; i < enums.len; i++)
 		json_enum(p, ld->A, enums.items[i], &t);
