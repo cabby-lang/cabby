@@ -31,6 +31,12 @@ optdepends=(
 	'whisper.cpp: hearing speech (use speech)'
 	'xorg-server-xvfb: the window tests (make test)'
 )
+# staticlibs: makepkg's default (!staticlibs) deletes every lib*.a that has
+# a lib*.so beside it, and `cabby -c` builds programs from those .a files
+# (libcabbyprocesses.a, libcabbygui.a, ...), so without it the package
+# couldn't compile programs that use them. !lto: makepkg's LTO would put
+# GCC's bytecode in them, which clang (which links programs) can't read.
+options=('staticlibs' '!lto')
 source=("cabby-$pkgver.tar.gz")
 sha256sums=('SKIP')
 
