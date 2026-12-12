@@ -202,7 +202,7 @@ a section of their own.
 | 1.86.2 | 11 December | Building a program whose library's native code isn't there is an error that says so (it linked without it, and the linker listed every function missing); the panel test waits for Sway to say a bar's taller |
 | 1.86.3 | 11 December | A window hidden and shown again draws its pictures again (they'd gone: their textures were found for a renderer that had gone, at the same address) |
 | 1.86.4 | 12 December | `CABBY_DEBUG=pictures`: what a program does with its pictures, said on stderr |
-| 1.87.0 | 12 December | A D-Bus signal for one program only (`dbus.signal_to`), 16-bit values (`add_short`, `add_ushort`), and Cabby's loop's files for a loop of a program's own (`events.fds`, `events.step_now`): for Cabpatch's screen-reader keys |
+| 1.87.0 | 12 December | A D-Bus signal for one program only (`dbus.signal_to`), 16-bit values (`add_short`, `add_ushort`), and Cabby's loop's files for a loop of a program's own (`events.fds`, `events.step_now`); `use json` with a C library's struct of structs: for Cabpatch's screen-reader keys |
 
 ---
 
@@ -3273,6 +3273,10 @@ and Cabpatch had no way to tell it.
   whose loop isn't Cabby's (a Wayland compositor's), the files Cabby's
   loop waits on (a D-Bus connection), to wait on in its own, and what's
   ready, handled without waiting.
+* **A struct of a struct JSON can't hold** isn't given json.from and
+  fill either (as wlroots' wl_signal, of a wl_list of addresses). Before,
+  `use json` (or `use dbus`, which brings it) in a program with such a
+  struct was an error: "unknown function 'json.from_struct_wl_list'".
 
 ## Along the way (dates not recorded)
 

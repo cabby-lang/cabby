@@ -4566,6 +4566,36 @@ int main {
 	return 0
 }
 
+### json_struct_of_a_struct_json_cant_hold
+//> {"x":3,"y":4}
+//> made, and not written: true
+// (a C library's struct of structs, as wlroots' wl_signal of a wl_list
+// of addresses: neither is written, and the program's own still are)
+use json
+use addresses
+
+struct chain {
+	address Prev
+	address Next
+}
+
+struct signal_like {
+	chain Listeners
+}
+
+struct point {
+	int x
+	int y
+}
+
+int main {
+	point P = {3, 4}
+	println json.from(P).text
+	signal_like S
+	println "made, and not written:", S.Listeners.Prev.is_none
+	return 0
+}
+
 ### json_struct_wrong_kind
 // panic: 'at.x' is text ("one"), not a number
 use json
