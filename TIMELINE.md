@@ -204,6 +204,7 @@ a section of their own.
 | 1.86.4 | 12 December | `CABBY_DEBUG=pictures`: what a program does with its pictures, said on stderr |
 | 1.87.0 | 12 December | A D-Bus signal for one program only (`dbus.signal_to`), 16-bit values (`add_short`, `add_ushort`), and Cabby's loop's files for a loop of a program's own (`events.fds`, `events.step_now`); `use json` with a C library's struct of structs: for Cabpatch's screen-reader keys |
 | 1.88.0 | 12 December | A canvas read part by part by a screen reader (`part`, `part_detail`, `part_checked`, `part_selected`, `part_value`, `focus_part`); a reader started after the program finds it |
+| 1.88.1 | 13 December | A key that closed a panel works the first time it's pressed in the panel shown again (it was taken as repeating) |
 
 ---
 
@@ -3296,6 +3297,15 @@ said nothing. Now a canvas can say what's on it as it's drawn.
   most every five seconds.
 * What's changed is drawn before a reader's question is answered, so a
   canvas's parts are as they are now.
+
+*Version 1.88.1.* A key that closed a panel (Escape or Enter in cabbar's
+launcher or session menu) went on being down as far as SDL knew: the panel
+was gone when it was let go. Shown again, the panel took the key, pressed
+again, as only that key repeating, and passed it over: it needed pressing
+twice. Now a key "repeated" long after it was last heard of (more than a
+second: longer than keys wait to repeat) is a key pressed. A key really
+repeating comes quickly, one after another, and is still passed over if
+it wasn't pressed in the panel.
 
 ## Along the way (dates not recorded)
 
