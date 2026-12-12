@@ -317,6 +317,20 @@ static void layer_resize(Layer *l, int edges, int width, int height, int room)
 	wl.flush(way.display);
 }
 
+/* who has the keys, changed on a panel already made (set_keyboard again,
+ * as a control centre that takes the keys once a screen reader's on): from
+ * its next commit, as it's shown again */
+static void layer_set_keys(Layer *l, int keys)
+{
+	if (!l->surface)
+		return;
+	uint32_t v = wl.version(l->surface);
+	uint32_t k = keys == KEYS_ALWAYS ? 1 : keys == KEYS_ON_CLICK ? (v >= 4 ? 2 : 0) : 0;
+	wl.marshal_flags(l->surface, LS_SET_KEYBOARD, NULL, v, 0, k);
+	wl.marshal_flags(l->wl_surface, 6, NULL, wl.version(l->wl_surface), 0);   /* wl_surface.commit */
+	wl.flush(way.display);
+}
+
 static void layer_end(Layer *l)
 {
 	if (l->surface) {
@@ -340,6 +354,7 @@ static int layer_shell(void) { return 0; }
 static int layer_start(Layer *l, SDL_Window *window, const char *title, const char *screen, int layer, int edges,
 		       int width, int height, const int margin[4], int room, int keys) { return 0; }
 static void layer_end(Layer *l) { }
+static void layer_set_keys(Layer *l, int keys) { }
 static void layer_heard(Layer *l) { }
 static void layer_resize(Layer *l, int edges, int width, int height, int room) { }
 static int layer_screen_count(void) { return -1; }

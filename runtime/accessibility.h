@@ -994,10 +994,17 @@ static void a11y_call(void *ctx, int64_t bus, const char *path, const char *ifac
 {
 	/* (what's changed drawn first: a canvas's parts are made as it's drawn,
 	 * and the reader's asking about them now) */
+	/* At most every tenth of a second: a reader asks hundreds of things as
+	 * a program starts, and drawing a window that's always changing (a
+	 * blinking cursor) before each answer, waiting for the screen each
+	 * time, made the program take seconds to come. */
 	static int freshening;
-	if (!freshening) {
+	static Uint64 freshened;
+	Uint64 now = SDL_GetTicks();
+	if (!freshening && (freshened == 0 || now - freshened >= 100)) {
 		freshening = 1;
 		show_changed();
+		freshened = SDL_GetTicks();
 		freshening = 0;
 	}
 	(void)ctx;
