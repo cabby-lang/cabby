@@ -134,6 +134,13 @@ extern int cby_gui_canvas_width long canvas
 extern int cby_gui_canvas_height long canvas
 extern void cby_gui_canvas_on_draw long canvas, handler h
 extern void cby_gui_canvas_redraw long canvas
+extern long cby_gui_canvas_part long canvas, str role, str name, double x, double y, double w, double h
+extern void cby_gui_canvas_part_detail long canvas, long part, str detail
+extern void cby_gui_canvas_part_checked long canvas, long part, int on
+extern void cby_gui_canvas_part_selected long canvas, long part, int on
+extern void cby_gui_canvas_part_value long canvas, long part, double value
+extern void cby_gui_canvas_focus_part long canvas, long part
+extern long cby_gui_canvas_parts long canvas
 extern void cby_gui_canvas_clip long canvas, double x, double y, double w, double h
 extern void cby_gui_canvas_unclip long canvas
 extern void cby_gui_canvas_set_color long canvas, str color
@@ -411,6 +418,53 @@ object gui.canvas : gui.widget {
 
 	int height const {
 		return cby_gui_canvas_height Id
+	}
+
+	// ---- its parts, for a screen reader (in on_draw's handler)
+	//
+	// What's drawn is only pictures to a screen reader: each part a person
+	// can read or press is said, as it's drawn, with its role ("button",
+	// "toggle", "switch", "check", "item", "tab", "slider", "label",
+	// "text", "heading", "link", "image", "menu item", "entry",
+	// "progress", "notification", "status", "list", "toolbar", "panel"),
+	// its name, and where it is on the canvas. The reader can press one:
+	// it's clicked in its middle, as the mouse would. They're said again
+	// each time it's drawn.
+
+	// a part: its number, for the rest (from 0, in the order they're said)
+	int part const str &Role, const str &Name, double X, double Y, double W, double H {
+		return (int)cby_gui_canvas_part(Id, Role, Name, X, Y, W, H)
+	}
+
+	// what's said after its name: "Connected, 82%"
+	void part_detail int Part, const str &Detail {
+		cby_gui_canvas_part_detail Id, (long)Part, Detail
+	}
+
+	// a toggle, switch or check that's on, or off
+	void part_checked int Part, bool On {
+		cby_gui_canvas_part_checked Id, (long)Part, On ? 1 : 0
+	}
+
+	// an item or tab that's chosen
+	void part_selected int Part, bool On {
+		cby_gui_canvas_part_selected Id, (long)Part, On ? 1 : 0
+	}
+
+	// a slider's or progress's value, from 0 to 100
+	void part_value int Part, double Value {
+		cby_gui_canvas_part_value Id, (long)Part, Value
+	}
+
+	// the part with the keys, as the program's own keys move them (Up and
+	// Down through a list): the reader says it (-1: none)
+	void focus_part int Part {
+		cby_gui_canvas_focus_part Id, (long)Part
+	}
+
+	// how many it has, as last drawn
+	int parts const {
+		return (int)cby_gui_canvas_parts(Id)
 	}
 
 	// ---- drawing (in on_draw's handler)

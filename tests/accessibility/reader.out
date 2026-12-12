@@ -1,6 +1,7 @@
 // What reader.cby prints, read by run_accessibility_tests.sh: the
 // window's tree as a screen reader sees it, before and after, and what
-// it heard said in between.
+// it heard said in between; and the parts drawn on a canvas, one
+// pressed by the reader.
 //> reader: waiting
 //> reader: embedded /org/a11y/atspi/accessible/root
 //> reader: heard focused 1 - entry 'Your name:'
@@ -22,6 +23,9 @@
 //>       push button 'Say hello' (click)
 //>       push button 'Play' (click)
 //>       label '' text ''
+//>       drawing area ''
+//>         switch 'Wi-Fi' - Off
+//>         slider 'Volume' at 64.0
 //> reader: heard text insert 0 5 'Livia'
 //> reader: heard the caret move to 5
 //> reader: heard focused 0 - entry 'Your name:'
@@ -29,6 +33,7 @@
 //> reader: heard checked 1 - check box 'Loud'
 //> reader: chose Salve: true
 //> reader: pressed the button: true
+//> reader: pressed Wi-Fi: true
 //> reader: heard focused 0 - check box 'Loud'
 //> reader: heard focused 1 - combo box 'Greeting:'
 //> reader: the tree
@@ -49,4 +54,7 @@
 //>       push button 'Say hello' (click)
 //>       push button 'Play' (click)
 //>       label 'SALVE, LIVIA!' text 'SALVE, LIVIA!'
+//>       drawing area ''
+//>         switch 'Wi-Fi' checked - Home network
+//>         slider 'Volume' at 64.0
 //> reader: done

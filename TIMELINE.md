@@ -203,6 +203,7 @@ a section of their own.
 | 1.86.3 | 11 December | A window hidden and shown again draws its pictures again (they'd gone: their textures were found for a renderer that had gone, at the same address) |
 | 1.86.4 | 12 December | `CABBY_DEBUG=pictures`: what a program does with its pictures, said on stderr |
 | 1.87.0 | 12 December | A D-Bus signal for one program only (`dbus.signal_to`), 16-bit values (`add_short`, `add_ushort`), and Cabby's loop's files for a loop of a program's own (`events.fds`, `events.step_now`); `use json` with a C library's struct of structs: for Cabpatch's screen-reader keys |
+| 1.88.0 | 12 December | A canvas read part by part by a screen reader (`part`, `part_detail`, `part_checked`, `part_selected`, `part_value`, `focus_part`); a reader started after the program finds it |
 
 ---
 
@@ -3277,6 +3278,24 @@ and Cabpatch had no way to tell it.
   fill either (as wlroots' wl_signal, of a wl_list of addresses). Before,
   `use json` (or `use dbus`, which brings it) in a program with such a
   struct was an error: "unknown function 'json.from_struct_wl_list'".
+
+*Version 1.88.0.* A canvas, to a screen reader, was a drawing and nothing
+more: cabbar's bar, launcher, control centre and notifications, all drawn,
+said nothing. Now a canvas can say what's on it as it's drawn.
+
+* **`C.part Role, Name, X, Y, W, H`**: a part of what's drawn, a
+  button, a toggle or switch, a list's item, a tab, a slider, a label, a
+  heading..., with where it is on the canvas. `part_detail` is what's
+  said after its name, `part_checked`, `part_selected` and `part_value`
+  what it is now, and `focus_part` which has the keys, as the program's
+  own keys move them (Up and Down through a launcher's list): the reader
+  says it as it moves, and what it says when it changes. The reader can
+  press one: it's clicked in its middle, as the mouse would.
+* **A screen reader started after the program** (Orca after a desktop's
+  bar) finds it when a window's next shown: it's looked for again, at
+  most every five seconds.
+* What's changed is drawn before a reader's question is answered, so a
+  canvas's parts are as they are now.
 
 ## Along the way (dates not recorded)
 

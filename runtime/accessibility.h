@@ -88,8 +88,28 @@ enum {
 	R_LIST = 31, R_LIST_ITEM = 32, R_MENU = 33, R_MENU_BAR = 34, R_MENU_ITEM = 35, R_PAGE_TAB = 37, R_PAGE_TAB_LIST = 38,
 	R_PANEL = 39, R_PROGRESS_BAR = 42, R_PUSH_BUTTON = 43, R_SEPARATOR = 50, R_SLIDER = 51, R_SPIN_BUTTON = 52,
 	R_TABLE = 55, R_TEXT = 61, R_APPLICATION = 75, R_ENTRY = 79, R_COLOR_CHOOSER = 9, R_FONT_CHOOSER = 22,
-	R_ALERT = 2, R_DIALOG = 16
+	R_ALERT = 2, R_DIALOG = 16, R_STATUS_BAR = 54, R_TOGGLE_BUTTON = 62, R_TOOL_BAR = 63, R_HEADING = 83, R_LINK = 88,
+	R_NOTIFICATION = 101, R_STATIC = 116, R_SWITCH = 130
 };
+
+/* a canvas's part's role, as the program says it (canvas.part) */
+static int part_role(const char *r)
+{
+	static const struct { const char *name; int role; } roles[] = {
+		{ "button", R_PUSH_BUTTON }, { "toggle", R_TOGGLE_BUTTON }, { "switch", R_SWITCH }, { "check", R_CHECK_BOX },
+		{ "item", R_LIST_ITEM }, { "tab", R_PAGE_TAB }, { "slider", R_SLIDER }, { "label", R_LABEL },
+		{ "text", R_STATIC }, { "heading", R_HEADING }, { "link", R_LINK }, { "image", R_IMAGE },
+		{ "menu item", R_MENU_ITEM }, { "entry", R_ENTRY }, { "progress", R_PROGRESS_BAR },
+		{ "notification", R_NOTIFICATION }, { "status", R_STATUS_BAR }, { "list", R_LIST }, { "toolbar", R_TOOL_BAR },
+		{ "panel", R_PANEL },
+	};
+	for (size_t i = 0; i < sizeof roles / sizeof roles[0]; i++)
+		if (strcmp(r, roles[i].name) == 0)
+			return roles[i].role;
+	rt_panic(NULL, 0, 0, "a canvas's part is a button, toggle, switch, check, item, tab, slider, label, text, heading, "
+		    "link, image, menu item, entry, progress, notification, status, list, toolbar or panel, not \"%s\"", r);
+	return R_PANEL;
+}
 
 /* and states, as bits */
 enum {
@@ -120,7 +140,34 @@ static int a11y_is_option(int64_t id) { return id < 0 && id > A11Y_GONE && -id >
 static int64_t a11y_option_id(int64_t item, int which) { return -(A11Y_OPTIONS + (item << 20) + which); }
 static int64_t a11y_option_owner(int64_t id) { return (-id - A11Y_OPTIONS) >> 20; }
 static int a11y_option_which(int64_t id) { return (int)((-id - A11Y_OPTIONS) & 0xFFFFF); }
-static int a11y_has_options(const Item *it) { return it->kind == K_CHOICE || it->kind == K_LIST || it->kind == K_TABS; }
+static int a11y_has_options(const Item *it)
+{
+	return it->kind == K_CHOICE || it->kind == K_LIST || it->kind == K_TABS || (it->kind == K_CANVAS && it->nparts > 0);
+}
+
+/* how many: a drop-down's, list's or tabs' options, or a canvas's parts */
+static int a11y_noptions(const Item *it) { return it->kind == K_CANVAS ? it->nparts : it->nopts; }
+
+/* a canvas's part, by its object (NULL: it isn't one) */
+static CanvasPart *a11y_part_of(int64_t id)
+{
+	if (!a11y_is_option(id))
+		return NULL;
+	int64_t o = a11y_option_owner(id);
+	if (o < 1 || o > nitems || items[o - 1].kind != K_CANVAS || a11y_option_which(id) >= items[o - 1].nparts)
+		return NULL;
+	return &items[o - 1].parts[a11y_option_which(id)];
+}
+
+/* a part that's pressed, as a button is (not a label, a heading...) */
+static int a11y_part_pressable(const CanvasPart *p)
+{
+	switch (p->role) {
+	case R_LABEL: case R_STATIC: case R_HEADING: case R_IMAGE: case R_PROGRESS_BAR: case R_NOTIFICATION:
+	case R_STATUS_BAR: case R_LIST: case R_TOOL_BAR: case R_PANEL: return 0;
+	}
+	return 1;
+}
 
 static void a11y_path(int64_t id, char *out, size_t size)
 {
@@ -173,7 +220,7 @@ static int a11y_alive(int64_t id)
 		return 1;
 	if (a11y_is_option(id)) {
 		int64_t o = a11y_option_owner(id);
-		return o >= 1 && o <= nitems && a11y_has_options(&items[o - 1]) && a11y_option_which(id) < items[o - 1].nopts &&
+		return o >= 1 && o <= nitems && a11y_has_options(&items[o - 1]) && a11y_option_which(id) < a11y_noptions(&items[o - 1]) &&
 		       a11y_alive(o);
 	}
 	if (id < 0) {
@@ -263,7 +310,7 @@ static int a11y_children(int64_t id, int64_t **out)
 		return n;
 	}
 	if (a11y_has_options(it)) {
-		for (int i = 0; i < it->nopts; i++)
+		for (int i = 0; i < a11y_noptions(it); i++)
 			a11y_push(out, &n, a11y_option_id(id, i));
 		return n;
 	}
@@ -306,6 +353,8 @@ static int a11y_role(int64_t id)
 {
 	if (id == 0)
 		return R_APPLICATION;
+	if (a11y_part_of(id))
+		return a11y_part_of(id)->role;
 	if (a11y_is_option(id))
 		return items[a11y_option_owner(id) - 1].kind == K_TABS ? R_PAGE_TAB : R_LIST_ITEM;
 	if (id < 0)
@@ -369,6 +418,14 @@ static const char *a11y_role_name(int role)
 	case R_LIST_ITEM: return "list item";
 	case R_PAGE_TAB: return "page tab";
 	case R_DIALOG: return "dialog";
+	case R_STATUS_BAR: return "status bar";
+	case R_TOGGLE_BUTTON: return "toggle button";
+	case R_TOOL_BAR: return "tool bar";
+	case R_HEADING: return "heading";
+	case R_LINK: return "link";
+	case R_NOTIFICATION: return "notification";
+	case R_STATIC: return "static";
+	case R_SWITCH: return "switch";
 	}
 	return "panel";
 }
@@ -394,6 +451,8 @@ static const char *a11y_name(int64_t id)
 {
 	if (id == 0)
 		return a11y_app_name;
+	if (a11y_part_of(id))
+		return a11y_part_of(id)->name;
 	if (a11y_is_option(id))
 		return items[a11y_option_owner(id) - 1].opts[a11y_option_which(id)];
 	if (id < 0) {
@@ -454,6 +513,15 @@ static int64_t a11y_focus_of(int64_t win)
 			return a11y_option_id(w->popup, popup_hover);
 		return w->popup;
 	}
+	/* a canvas's part with the keys: the canvas's, or (none with the
+	 * keys, as a panel's own keys are the window's) the first one's */
+	if (w->focus >= 1 && w->focus <= nitems && items[w->focus - 1].kind == K_CANVAS && items[w->focus - 1].part_focus)
+		return a11y_option_id(w->focus, items[w->focus - 1].part_focus - 1);
+	if (!w->focus || items[w->focus - 1].kind == K_CANVAS)
+		for (int64_t i = 1; i <= nitems; i++)
+			if (items[i - 1].kind == K_CANVAS && items[i - 1].win == win && items[i - 1].part_focus &&
+			    !items[i - 1].hidden)
+				return a11y_option_id(i, items[i - 1].part_focus - 1);
 	return w->focus;
 }
 
@@ -467,7 +535,22 @@ static void a11y_states(int64_t id, uint32_t st[2])
 			SET(S_SENSITIVE);
 			SET(S_VISIBLE);
 			SET(S_SHOWING);
-			if (a11y_is_option(id)) {
+			CanvasPart *part = a11y_part_of(id);
+			if (part) {
+				Item *o = &items[a11y_option_owner(id) - 1];
+				if (part->role == R_LIST_ITEM || part->role == R_PAGE_TAB)
+					SET(S_SELECTABLE);
+				if (part->selected)
+					SET(S_SELECTED);
+				if (part->checkable)
+					SET(S_CHECKABLE);
+				if (part->checked)
+					SET(S_CHECKED);
+				if (a11y_part_pressable(part))
+					SET(S_FOCUSABLE);
+				if (a11y_focus_of(o->win) == id)
+					SET(S_FOCUSED);
+			} else if (a11y_is_option(id)) {
 				Item *o = &items[a11y_option_owner(id) - 1];
 				SET(S_SELECTABLE);
 				if (o->selected == a11y_option_which(id))
@@ -521,6 +604,8 @@ static void a11y_states(int64_t id, uint32_t st[2])
 
 static int a11y_actionable(int64_t id)
 {
+	if (a11y_part_of(id))
+		return a11y_part_pressable(a11y_part_of(id));
 	if (a11y_is_option(id))
 		return 1;
 	if (id < 0)
@@ -532,8 +617,19 @@ static int a11y_actionable(int64_t id)
 }
 
 /* what a click does, as the script's "click" and "check" do it */
+static void canvas_event(int64_t id, int which, double x, double y);
+
 static void a11y_do(int64_t id)
 {
+	CanvasPart *part = a11y_part_of(id);
+	if (part) {   /* a canvas's part: clicked in its middle, as the mouse would */
+		int64_t c = a11y_option_owner(id);
+		if (usable(c) && items[c - 1].clicked.fn) {
+			items[c - 1].clicks = 1;
+			canvas_event(c, 0, part->x + part->w / 2.0, part->y + part->h / 2.0);
+		}
+		return;
+	}
 	if (a11y_is_option(id)) {   /* an option: chosen */
 		int64_t o = a11y_option_owner(id);
 		if (usable(o)) {
@@ -657,6 +753,16 @@ static void a11y_screen_box(int64_t id, int *x, int *y, int *w, int *h, int on_s
 	*x = *y = *w = *h = 0;
 	if (id == 0)
 		return;
+	CanvasPart *part = a11y_part_of(id);
+	if (part) {   /* (a canvas's part: where it is on it) */
+		int64_t c = a11y_option_owner(id);
+		a11y_screen_box(c, x, y, w, h, on_screen);
+		*x += part->x;
+		*y += part->y;
+		*w = part->w;
+		*h = part->h;
+		return;
+	}
 	if (a11y_is_option(id))
 		id = a11y_option_owner(id);   /* (where the drop-down, list or tabs are) */
 	int64_t win = id < 0 ? a11y_win_of(id) : items[id - 1].kind == K_WINDOW ? id : items[id - 1].win;
@@ -696,7 +802,10 @@ static void a11y_add_variant_property(int64_t msg, int64_t id, const char *iface
 			cby_dbus_add_str(msg, a11y_name(id));
 		} else if (strcmp(name, "Description") == 0) {
 			cby_dbus_begin_variant(msg, "s");
-			cby_dbus_add_str(msg, id > 0 && items[id - 1].described ? items[id - 1].described : "");
+			if (a11y_part_of(id))
+				cby_dbus_add_str(msg, a11y_part_of(id)->detail);
+			else
+				cby_dbus_add_str(msg, id > 0 && items[id - 1].described ? items[id - 1].described : "");
 		} else if (strcmp(name, "Parent") == 0) {
 			cby_dbus_begin_variant(msg, "(so)");
 			int64_t p = a11y_parent(id);
@@ -748,6 +857,18 @@ static void a11y_add_variant_property(int64_t msg, int64_t id, const char *iface
 			*found = 0;
 			return;
 		}
+	} else if (strcmp(iface, "org.a11y.atspi.Value") == 0 && a11y_part_of(id) && a11y_part_of(id)->has_value) {
+		cby_dbus_begin_variant(msg, strcmp(name, "Text") == 0 ? "s" : "d");
+		if (strcmp(name, "MaximumValue") == 0)
+			cby_dbus_add_double(msg, 100);
+		else if (strcmp(name, "MinimumIncrement") == 0)
+			cby_dbus_add_double(msg, 1);
+		else if (strcmp(name, "CurrentValue") == 0)
+			cby_dbus_add_double(msg, a11y_part_of(id)->value);
+		else if (strcmp(name, "Text") == 0)
+			cby_dbus_add_str(msg, "");
+		else
+			cby_dbus_add_double(msg, 0);   /* (MinimumValue) */
 	} else if (strcmp(iface, "org.a11y.atspi.Value") == 0 && id > 0) {
 		Item *it = &items[id - 1];
 		double lo = it->min, hi = it->max, v = it->value;
@@ -797,6 +918,8 @@ static void a11y_interfaces(int64_t id, const char **out, int *n)
 		out[(*n)++] = "org.a11y.atspi.Text";
 	}
 	if (id > 0 && (items[id - 1].kind == K_SLIDER || items[id - 1].kind == K_PROGRESS || items[id - 1].kind == K_NUMBER))
+		out[(*n)++] = "org.a11y.atspi.Value";
+	if (a11y_part_of(id) && a11y_part_of(id)->has_value)
 		out[(*n)++] = "org.a11y.atspi.Value";
 }
 
@@ -865,8 +988,18 @@ static void a11y_add_text_range(int64_t msg, const char *t, int a, int b)
 	free(part);
 }
 
+static void show_changed(void);
+
 static void a11y_call(void *ctx, int64_t bus, const char *path, const char *iface, const char *member, int64_t args)
 {
+	/* (what's changed drawn first: a canvas's parts are made as it's drawn,
+	 * and the reader's asking about them now) */
+	static int freshening;
+	if (!freshening) {
+		freshening = 1;
+		show_changed();
+		freshening = 0;
+	}
 	(void)ctx;
 	int64_t id = a11y_id_of(path);
 	if (id == A11Y_GONE) {
@@ -1149,6 +1282,15 @@ static void a11y_signal(int64_t id, const char *iface, const char *member, const
 	cby_dbus_message_free(m);
 }
 
+/* a part's name and detail, together (freed by the caller) */
+static char *a11y_part_said(const CanvasPart *p)
+{
+	size_t n = strlen(p->name) + strlen(p->detail) + 2;
+	char *s = malloc(n);
+	snprintf(s, n, "%s\n%s", p->name, p->detail);
+	return s;
+}
+
 /* what was last told, to tell the reader what changes */
 typedef struct {
 	int64_t focus;          /* each window's */
@@ -1203,6 +1345,11 @@ static void a11y_tick(void)
 				if (a11y_is_option(f)) {
 					a11y_signal(f, "org.a11y.atspi.Event.Object", "StateChanged", "focused", 1, 0, "i", 0, NULL);
 					a11y_signal(f, "org.a11y.atspi.Event.Focus", "Focus", "", 0, 0, "i", 0, NULL);
+					CanvasPart *part = a11y_part_of(f);
+					if (part) {   /* (what it says and is, to tell of changes) */
+						was->text = a11y_part_said(part);
+						was->checked = part->checked;
+					}
 					continue;
 				}
 				if (f < 0) {   /* (a dialog's button: the dialog's come up) */
@@ -1220,6 +1367,24 @@ static void a11y_tick(void)
 				was->checked = it->checked;
 				was->selected = it->selected;
 				was->value = it->value;
+			}
+			continue;
+		}
+		CanvasPart *part = a11y_part_of(f);
+		if (part) {   /* a canvas's part with the keys: what it says, and whether it's on */
+			char *said = a11y_part_said(part);
+			if (!was->text || strcmp(said, was->text) != 0) {
+				free(was->text);
+				was->text = said;
+				a11y_signal(f, "org.a11y.atspi.Event.Object", "PropertyChange", "accessible-name", 0, 0, "s", 0,
+					    part->name);
+				a11y_signal(f, "org.a11y.atspi.Event.Object", "PropertyChange", "accessible-description", 0, 0, "s", 0,
+					    part->detail);
+			} else
+				free(said);
+			if (part->checked != was->checked) {
+				was->checked = part->checked;
+				a11y_signal(f, "org.a11y.atspi.Event.Object", "StateChanged", "checked", part->checked, 0, "i", 0, NULL);
 			}
 			continue;
 		}
@@ -1307,9 +1472,14 @@ static int a11y_wanted(int64_t session)
 
 static void a11y_start(void)
 {
-	if (a11y_tried)
+	/* (tried again when a window's shown, now and then: a screen reader
+	 * started after the program, as Orca often is after a desktop's bar,
+	 * finds it then) */
+	static Uint64 last_try;
+	if (a11y_bus || (a11y_tried && SDL_GetTicks() - last_try < 5000))
 		return;
 	a11y_tried = 1;
+	last_try = SDL_GetTicks();
 #ifdef __APPLE__
 	return;   /* (a Mac's VoiceOver: still to come) */
 #endif
