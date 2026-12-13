@@ -1333,9 +1333,21 @@ static void a11y_tick(void)
 				    w, NULL);
 			a11y_signal(w, "org.a11y.atspi.Event.Window", open ? "Create" : "Destroy", "", 0, 0, "i", 0, NULL);
 		}
-		if (!open)
+		if (!open) {
+			if (a11y_active_win == w)
+				a11y_active_win = 0;   /* (hidden: activated again when it's shown) */
 			continue;
+		}
 		int active = wi->sw && (SDL_GetWindowFlags(wi->sw) & SDL_WINDOW_INPUT_FOCUS);
+		/* (gone from the keys, or hidden: told, so that the next time it
+		 * has them it's activated again. It wasn't: cabbar's control
+		 * centre, opened a second time, was never said to be active, and
+		 * Orca, still in the window beneath, took the arrows for it) */
+		if (!active && a11y_active_win == w) {
+			a11y_active_win = 0;
+			a11y_signal(w, "org.a11y.atspi.Event.Object", "StateChanged", "active", 0, 0, "i", 0, NULL);
+			a11y_signal(w, "org.a11y.atspi.Event.Window", "Deactivate", "", 0, 0, "i", 0, NULL);
+		}
 		if (active && a11y_active_win != w) {
 			a11y_active_win = w;
 			a11y_signal(w, "org.a11y.atspi.Event.Window", "Activate", "", 0, 0, "i", 0, NULL);
