@@ -207,6 +207,7 @@ a section of their own.
 | 1.88.1 | 13 December | A key that closed a panel works the first time it's pressed in the panel shown again (it was taken as repeating) |
 | 1.88.2 | 13 December | Programs come quickly with a screen reader on (they drew themselves before each of its questions); a panel's `set_keyboard` changed once it's made |
 | 1.88.3 | 13 December | Windows and panels are Wayland's where there's Wayland (SDL chose XWayland under Cabpatch, and cabbar's bar came as tiled X windows) |
+| 1.88.4 | 14 December | A window shown again is activated again, for a screen reader (Orca kept the arrows for the window beneath cabbar's control centre) |
 
 ---
 
@@ -3327,6 +3328,15 @@ the compositor hasn't wp_fifo_v1 (the timing games want), and as X
 windows they couldn't be panels. A program's windows are now Wayland's
 wherever there's Wayland (`SDL_VIDEO_DRIVER` still chooses, if it's set);
 games (`use game`) are left to SDL's choice.
+
+*Version 1.88.4.* With Orca on, the arrows in cabbar's control centre
+moved about the window beneath it. A window was said to be active (to a
+screen reader) only when it changed from the last one active: shown
+again, the control centre was the same one, and wasn't said to be again.
+Orca, still in the window beneath, took the arrows as its own (they're
+its keys for moving about a page) and Cabpatch gave them to it. Now a
+window that loses the keys, or is hidden, is said to be inactive, and
+active again when it has them.
 
 ## Along the way (dates not recorded)
 
