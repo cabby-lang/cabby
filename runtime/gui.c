@@ -1063,6 +1063,24 @@ static int debug_pictures(void)
 
 static void forget_pictures_shown(SDL_Renderer *r);
 
+/* CABBY_DEBUG=keys: each key as it comes (which window it's for, and
+ * where it goes), and each window's gaining and losing the keys: said on
+ * stderr, to see why keys go missing. Only while debugging: keys typed
+ * are said too. */
+static int debug_keys(void)
+{
+	static int known = -1;
+	if (known < 0) {
+		const char *d = getenv("CABBY_DEBUG");
+		known = d && (strstr(d, "keys") || strstr(d, "all"));
+	}
+	return known;
+}
+
+#define KEYS_SAY(...) do { if (debug_keys()) { \
+	fprintf(stderr, "[%.3f] cabby keys: ", SDL_GetTicks() / 1000.0); \
+	fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
+
 /* its SDL window gone; it can be shown again (show, run) */
 static void hide_window(int64_t win)
 {
@@ -4301,13 +4319,16 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		char norm[48];
 		snprintf(norm, sizeof norm, "%s%s%s%s", (mods & SDL_KMOD_CTRL) ? "ctrl+" : "", (mods & SDL_KMOD_SHIFT) ? "shift+" : "",
 			 (mods & SDL_KMOD_ALT) ? "alt+" : "", name);
-		if (run_shortcut(win, norm))
+		if (run_shortcut(win, norm)) {
+			KEYS_SAY("  a shortcut: %s", norm);
 			return;
+		}
 	}
 	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL) && !(w->texted.fn && !takes_text(w->focus))) {
 		/* (a window taking text itself has Tab too: a terminal's completion) */
 		focus_visible = 1;
 		move_focus(win, (mods & SDL_KMOD_SHIFT) ? -1 : 1);
+		KEYS_SAY("  Tab: to the next item");
 		return;
 	}
 	int64_t id = w->focus;
@@ -4327,10 +4348,13 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 			snprintf(full, sizeof full, "%s%s%s%s", (mods & SDL_KMOD_CTRL) ? "ctrl+" : "", (mods & SDL_KMOD_ALT) ? "alt+" : "",
 				 shifted ? "shift+" : "", kn);
 			snprintf(w->key, sizeof w->key, "%s", full);
+			KEYS_SAY("  the window's on_key: \"%s\"", full);
 			call(w->keyed, win);
 			return;
 		}
 	}
+	KEYS_SAY("  to the item with the keys: %lld%s%s", (long long)id, w->keyed.fn ? "" : " (the window has no on_key)",
+		 w->keyed.fn && uses_key(id, k) ? " (it uses the key)" : "");
 	if (!id || !usable(id))
 		return;
 	Item *it = &items[id - 1];
@@ -4617,6 +4641,14 @@ static void handle(SDL_Event *e)
 		win = window_of(e->wheel.windowID);
 		break;
 	}
+	if (debug_keys() && (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP))
+		KEYS_SAY("%s %s%s, for SDL window %u: ours %lld (%s)%s", SDL_GetKeyName(e->key.key),
+			 e->type == SDL_EVENT_KEY_DOWN ? "down" : "up", e->key.repeat ? " (repeat)" : "",
+			 (unsigned)e->key.windowID, (long long)win, win ? items[win - 1].title ? items[win - 1].title : "?" : "none",
+			 win && !items[win - 1].open ? ", not open: passed over" : "");
+	if (debug_keys() && (e->type == SDL_EVENT_WINDOW_FOCUS_GAINED || e->type == SDL_EVENT_WINDOW_FOCUS_LOST))
+		KEYS_SAY("window %lld (%s) %s the keys", (long long)win, win && items[win - 1].title ? items[win - 1].title : "?",
+			 e->type == SDL_EVENT_WINDOW_FOCUS_GAINED ? "has" : "lost");
 	if (!win || !items[win - 1].open)
 		return;
 	Item *w = &items[win - 1];
@@ -4654,8 +4686,10 @@ static void handle(SDL_Event *e)
 			call(w->focus_h, win);
 		break;
 	case SDL_EVENT_KEY_DOWN:
-		if (composing && composing[0] && composing_win == win)
+		if (composing && composing[0] && composing_win == win) {
+			KEYS_SAY("  the input method's (composing)");
 			break;   /* (the keys are the input method's while it's composing) */
+		}
 		if (e->key.repeat) {
 			/* A key repeated that wasn't pressed here is passed over. On
 			 * Wayland, SDL repeats keys itself, and a key pressed in a panel
@@ -4674,8 +4708,10 @@ static void handle(SDL_Event *e)
 			int known = 0;
 			for (int i = 0; i < w->nheld; i++)
 				known |= w->held[i] == e->key.key;
-			if (!known && !fresh_press)
+			if (!known && !fresh_press) {
+				KEYS_SAY("  a repeat of a key not pressed here: passed over");
 				break;
+			}
 			if (!known && w->nheld < 8)
 				w->held[w->nheld++] = e->key.key;
 		} else if (w->nheld < 8) {
