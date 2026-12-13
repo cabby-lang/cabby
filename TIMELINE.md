@@ -208,6 +208,7 @@ a section of their own.
 | 1.88.2 | 13 December | Programs come quickly with a screen reader on (they drew themselves before each of its questions); a panel's `set_keyboard` changed once it's made |
 | 1.88.3 | 13 December | Windows and panels are Wayland's where there's Wayland (SDL chose XWayland under Cabpatch, and cabbar's bar came as tiled X windows) |
 | 1.88.4 | 14 December | A window shown again is activated again, for a screen reader (Orca kept the arrows for the window beneath cabbar's control centre) |
+| 1.88.5 | 14 December | `CABBY_DEBUG=keys`: each key as it comes, which window it's for and where it goes |
 
 ---
 
@@ -3337,6 +3338,13 @@ Orca, still in the window beneath, took the arrows as its own (they're
 its keys for moving about a page) and Cabpatch gave them to it. Now a
 window that loses the keys, or is hidden, is said to be inactive, and
 active again when it has them.
+
+*Version 1.88.5.* `CABBY_DEBUG=keys` says on stderr each key as it comes
+(which window SDL says it's for, and which of the program's that is),
+where it goes (a shortcut, Tab to the next item, the window's `on_key`,
+the item with the keys, or passed over, and why), and each window's
+gaining and losing the keys: to find why keys go missing, as in cabbar's
+control centre with a screen reader on.
 
 ## Along the way (dates not recorded)
 
