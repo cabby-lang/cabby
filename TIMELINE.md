@@ -206,6 +206,7 @@ a section of their own.
 | 1.88.0 | 12 December | A canvas read part by part by a screen reader (`part`, `part_detail`, `part_checked`, `part_selected`, `part_value`, `focus_part`); a reader started after the program finds it |
 | 1.88.1 | 13 December | A key that closed a panel works the first time it's pressed in the panel shown again (it was taken as repeating) |
 | 1.88.2 | 13 December | Programs come quickly with a screen reader on (they drew themselves before each of its questions); a panel's `set_keyboard` changed once it's made |
+| 1.88.3 | 13 December | Windows and panels are Wayland's where there's Wayland (SDL chose XWayland under Cabpatch, and cabbar's bar came as tiled X windows) |
 
 ---
 
@@ -3319,6 +3320,13 @@ times. Now it's drawn before a question at most every tenth of a second.
   from when it's next shown: cabbar's control centre takes the keys when
   it opens once a screen reader's on, though accessibility was turned on
   after cabbar started.
+
+*Version 1.88.3.* Once Cabpatch had XWayland, cabbar's bar and background
+came as two windows, tiled. SDL 3 chooses X11 (XWayland) over Wayland when
+the compositor hasn't wp_fifo_v1 (the timing games want), and as X
+windows they couldn't be panels. A program's windows are now Wayland's
+wherever there's Wayland (`SDL_VIDEO_DRIVER` still chooses, if it's set);
+games (`use game`) are left to SDL's choice.
 
 ## Along the way (dates not recorded)
 

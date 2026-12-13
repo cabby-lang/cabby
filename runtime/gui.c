@@ -4513,6 +4513,13 @@ static void start_sdl(void)
 		 * same on every computer */
 		SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
 	}
+	else if (getenv("WAYLAND_DISPLAY") && !getenv("SDL_VIDEO_DRIVER"))
+		/* Wayland's, where there is one: SDL itself chooses X11 (XWayland)
+		 * when the compositor hasn't the protocols games want for their
+		 * timing (fifo-v1), and a panel (a bar, a launcher: a layer
+		 * surface) can only be a Wayland one. Under Cabpatch with XWayland,
+		 * cabbar's bar and background came as X windows, tiled. */
+		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
 	SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");   /* text being composed is drawn in the text box */
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		fprintf(stderr, "gui: can't open a window: %s\n", SDL_GetError());
