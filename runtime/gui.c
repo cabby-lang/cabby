@@ -960,6 +960,8 @@ void cby_gui_window_set_keyboard(int64_t win, const char *how)
 		w->pkeys = KEYS_ON_CLICK;
 	else
 		fail("set_keyboard: '%s' isn't one (none, always or on_click)", how);
+	if (w->is_layer)
+		layer_set_keys(&w->ls, w->pkeys);   /* (a panel already made: changed, from when it's next shown) */
 }
 
 /* the screen it's on, by name ("HDMI-A-1"; "": the compositor chooses) */

@@ -205,6 +205,7 @@ a section of their own.
 | 1.87.0 | 12 December | A D-Bus signal for one program only (`dbus.signal_to`), 16-bit values (`add_short`, `add_ushort`), and Cabby's loop's files for a loop of a program's own (`events.fds`, `events.step_now`); `use json` with a C library's struct of structs: for Cabpatch's screen-reader keys |
 | 1.88.0 | 12 December | A canvas read part by part by a screen reader (`part`, `part_detail`, `part_checked`, `part_selected`, `part_value`, `focus_part`); a reader started after the program finds it |
 | 1.88.1 | 13 December | A key that closed a panel works the first time it's pressed in the panel shown again (it was taken as repeating) |
+| 1.88.2 | 13 December | Programs come quickly with a screen reader on (they drew themselves before each of its questions); a panel's `set_keyboard` changed once it's made |
 
 ---
 
@@ -3306,6 +3307,18 @@ twice. Now a key "repeated" long after it was last heard of (more than a
 second: longer than keys wait to repeat) is a key pressed. A key really
 repeating comes quickly, one after another, and is still passed over if
 it wasn't pressed in the panel.
+
+*Version 1.88.2.* With a screen reader on, CabRider and Cabemu took
+seconds to come. A reader asks a program hundreds of things as it starts,
+and before each answer the program drew what had changed (so a canvas's
+parts are as they are now), waiting for the screen each time; a window
+always changing, as one with a blinking cursor, was drawn hundreds of
+times. Now it's drawn before a question at most every tenth of a second.
+
+* **`set_keyboard` on a panel already made** changes who has the keys,
+  from when it's next shown: cabbar's control centre takes the keys when
+  it opens once a screen reader's on, though accessibility was turned on
+  after cabbar started.
 
 ## Along the way (dates not recorded)
 

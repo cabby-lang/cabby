@@ -853,7 +853,7 @@ those edges as well as a window can be.
 | `void set_layer const str &Layer` | `"background"` (behind everything: a wallpaper), `"bottom"` (under windows), `"top"` (over them: where a panel starts), `"overlay"` (over fullscreen windows too). |
 | `void set_margins int Top, int Right, int Bottom, int Left` | The space between it and the edges it's against: a popup under a bar is `set_panel "top right"` with a top margin. |
 | `void set_room int Pixels` | The room it keeps at its edge, which windows stay out of. A panel along one edge keeps its own height (or width) unless told; `0` keeps none, and `-1` goes over the room other panels keep too (a launcher over the whole screen). |
-| `void set_keyboard const str &How` | `"none"` (a bar: the windows keep the keys), `"always"` while it's shown (a launcher you type into), or `"on_click"`. |
+| `void set_keyboard const str &How` | `"none"` (a bar: the windows keep the keys), `"always"` while it's shown (a launcher you type into), or `"on_click"`. Set again once the panel is made, it changes from when it's next shown. |
 | `void set_screen const str &Name` | The screen it's on, as `gui.screens` names them (`""`: the one the compositor chooses). Two screens, two bars: one window each. |
 
 An ordinary window can be seen through too: `set_background "transparent"`
