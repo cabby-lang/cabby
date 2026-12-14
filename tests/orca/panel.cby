@@ -1,0 +1,43 @@
+// A window for tests/orca/run.sh: its canvas's focus moves from part to
+// part every 1.5 s, for Orca to say.
+use gui
+use time
+
+object panel : gui.window {
+	gui.canvas C
+	int Lit = 0
+	int Ticks = 0
+
+	void build {
+		set_title "cabbar-control"
+		set_size 300, 200
+		C = add_canvas 0, 0
+		C.on_draw draw
+		every time.milliseconds(1500), tick
+	}
+
+	void draw {
+		C.fill_with "#222222"
+		C.part "toggle", "Wi-Fi", 10.0, 10.0, 100.0, 40.0
+		C.part "toggle", "Bluetooth", 10.0, 60.0, 100.0, 40.0
+		C.part "slider", "Volume", 10.0, 110.0, 200.0, 30.0
+		C.focus_part Lit
+	}
+
+	void tick {
+		Ticks++
+		Lit = Ticks % 3
+		println "lit", Lit
+		if Ticks > 4 {
+			close
+		}
+		C.redraw
+	}
+}
+
+int main {
+	panel P
+
+	P.run
+	return 0
+}

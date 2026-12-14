@@ -209,6 +209,7 @@ a section of their own.
 | 1.88.3 | 13 December | Windows and panels are Wayland's where there's Wayland (SDL chose XWayland under Cabpatch, and cabbar's bar came as tiled X windows) |
 | 1.88.4 | 14 December | A window shown again is activated again, for a screen reader (Orca kept the arrows for the window beneath cabbar's control centre) |
 | 1.88.5 | 14 December | `CABBY_DEBUG=keys`: each key as it comes, which window it's for and where it goes |
+| 1.88.6 | 14 December | A screen reader's questions answered at once: Orca says a part as the keys reach it, not a second and a half after; tests/orca, the real Orca reading a canvas |
 
 ---
 
@@ -3345,6 +3346,19 @@ where it goes (a shortcut, Tab to the next item, the window's `on_key`,
 the item with the keys, or passed over, and why), and each window's
 gaining and losing the keys: to find why keys go missing, as in cabbar's
 control centre with a screen reader on.
+
+*Version 1.88.6.* In cabbar's control centre, with Orca on, the arrows
+moved from part to part, but Orca said only the keys pressed. Tried with
+the real Orca (tests/orca/run.sh: Orca on an Xvfb screen and a bus of
+its own, what it would say taken from its debug file), it said each
+part, but a second and a half after it had the focus: by then the next
+key had been pressed, and Orca says a key as it's pressed. Orca asks a
+program dozens of things for each part it says, one after another, and
+a window's program answered each only once its wait for the window
+system had ended (10 ms) and its windows were drawn. Now the wait is on
+the program's own files, a screen reader's bus among them, and ends as
+soon as one has something: each part is said 0.02 s after it has the
+focus.
 
 ## Along the way (dates not recorded)
 

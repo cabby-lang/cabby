@@ -5013,13 +5013,27 @@ void cby_gui_window_run(int64_t win)
 			if (videos_tick(win) && (wait < 0 || wait > 5))
 				wait = 5;
 			SDL_Event e;
-			if (SDL_WaitEventTimeout(&e, wait)) {
+			if (ev_step) {
+				/* The wait is on the program's own files (a screen
+				 * reader's questions, a process's output): it ends as soon
+				 * as one has something, and is answered at once. Waiting on
+				 * the window system instead, each of a screen reader's
+				 * questions waited for the wait to end, and a window
+				 * drawn: Orca, asking dozens of things for each part it
+				 * says, said it a second and a half after the keys moved. */
+				if (SDL_PollEvent(&e)) {
+					handle(&e);
+					while (SDL_PollEvent(&e))
+						handle(&e);
+					ev_step(0);
+				} else {
+					ev_step(wait < 0 ? 10 : wait);
+				}
+			} else if (SDL_WaitEventTimeout(&e, wait)) {
 				handle(&e);
 				while (SDL_PollEvent(&e))
 					handle(&e);
 			}
-			if (ev_step)
-				ev_step(0);
 			tend_windows();
 			show_changed();
 		}
