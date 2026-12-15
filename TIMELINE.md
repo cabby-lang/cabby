@@ -215,6 +215,7 @@ a section of their own.
 | 1.89.2 | 15 December | Tab comes to a window's `on_key` when there's nothing in it to move between (a canvas alone): Cabview's tools, with the keys |
 | 1.90.0 | 15 December | A canvas's right click (`on_right_click`), its button let go (`on_release`), and files dropped on it from another program (`on_drop`, `dropped`, `on_drag_over`): for CabRider's menu and its dragging and dropping |
 | 1.91.0 | 15 December | Files dragged out of a window into another program (`drag_out`, `on_dragged_out`, `dragged_as`), on Wayland: gui starts the drag itself, on SDL's connection; a canvas pressed and dragged is told where the mouse is outside it too |
+| 1.92.0 | 16 December | What's on a screen, as a picture (`gui.snapshot`), by the compositor's screencopy; and keys typed for a person into the window with the keyboard (`gui.type_key`), by a virtual keyboard: for cabbar's workspace carousel and on-screen keyboard |
 
 ---
 
@@ -3429,6 +3430,22 @@ and dragged is told where the mouse is when it's outside the canvas too
 (out past the window's edge: where a drag out begins). Tried with Sway, a
 virtual mouse, and two windows: the files arrived, a space in a name
 and all.
+
+*Version 1.92.0.* Two for cabbar: its workspace carousel, a picture of each
+workspace, and its on-screen keyboard. `gui.snapshot(Screen, Width)` is
+what's on a screen now, as a picture: wlr-screencopy, asked for a frame of
+the screen, handed a buffer in shared memory, and the screen copied into it
+at the compositor's next frame; it's made small as it's read (each pixel
+the average of those it covers), so a picture of a big screen costs a few
+milliseconds. `gui.type_key(Key)` types into whatever window has the
+keyboard: a virtual keyboard (zwp_virtual_keyboard_v1) for the seat, its
+keymap made by libxkbcommon (which SDL has loaded already), then keys sent
+by their evdev numbers, with Shift added for a character that needs it
+("!", "A") and Ctrl, Alt or Super in front where they're named. Both
+written out as wayland-scanner would write them, as the layer shell is, so
+gui needs no Wayland headers to build. Tried on Sway: a screen read back
+with its colors the right way round, and keys typed from a panel that never
+takes the keyboard into the window that has it.
 
 ## Along the way (dates not recorded)
 

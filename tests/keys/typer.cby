@@ -1,0 +1,46 @@
+use gui
+use time
+
+// a panel along the bottom that never takes the keyboard, typing into the
+// window that has it, as an on-screen keyboard does
+object typer : gui.window {
+	gui.canvas C
+	int Step
+
+	void build {
+		set_title "keytyper"
+		set_panel "bottom left right"
+		set_size 0, 60
+		set_keyboard "none"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		every time.milliseconds(150), tick
+	}
+
+	void draw {
+		C.fill_with "#313244"
+	}
+
+	void tick {
+		Step++
+		// (F1 first, which the window ignores: on a seat with no keyboard
+		// till now, as Sway with no screen has, the window's only given one
+		// as the first key comes, and that key's lost)
+		list str Keys = {"f1", "h", "i", "!", "space", "A", "ctrl+a", "f2", "left", "escape"}
+		int I = Step - 6
+		if I >= 0 && I < (int)Keys.length {
+			bool Did = gui.type_key Keys[I]
+			println "typed", Keys[I], Did
+		}
+		if I == (int)Keys.length {
+			println "unknown:", gui.type_key("no-such-key")
+			close
+		}
+	}
+}
+
+int main {
+	typer T
+	T.run
+	return 0
+}

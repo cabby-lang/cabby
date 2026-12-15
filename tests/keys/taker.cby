@@ -1,0 +1,39 @@
+use gui
+use time
+
+// a window that says each key it's given, and what's typed in it
+object taker : gui.window {
+	gui.canvas C
+	str Typed
+
+	void build {
+		set_title "keytaker"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		on_key pressed
+		on_text typed
+		after time.seconds(8), close
+	}
+
+	void draw {
+		C.fill_with "#1e1e2e"
+	}
+
+	void pressed {
+		stderr println "key:", key
+		if key == "escape" {
+			stderr println "typed:", Typed
+			close
+		}
+	}
+
+	void typed {
+		Typed += typed_text
+	}
+}
+
+int main {
+	taker T
+	T.run
+	return 0
+}

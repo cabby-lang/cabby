@@ -1,0 +1,49 @@
+use gui
+use images
+use time
+
+// a window filling the screen, orange with a blue square at its top left;
+// what's on the screen read back, small and at its own size
+object shot : gui.window {
+	gui.canvas C
+	int Ticks
+
+	void build {
+		set_title "snap"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		every time.milliseconds(300), tick
+	}
+
+	void draw {
+		C.fill_with "#ff8000"
+		C.set_color "#0040ff"
+		C.fill_rectangle 0, 0, 200, 200
+	}
+
+	void tick {
+		Ticks++
+		if Ticks < 3 {
+			return
+		}
+		images.picture Small = gui.snapshot "", 200
+		println "small:", Small.width, Small.height
+		if !Small.is_empty {
+			// (the square's corner, then the orange beyond it)
+			println "corner:", Small.red(5, 5), Small.green(5, 5), Small.blue(5, 5)
+			println "beyond:", Small.red(150, 100), Small.green(150, 100), Small.blue(150, 100)
+		}
+		list str Screens = gui.screens
+		images.picture Whole = gui.snapshot Screens[0], 0
+		println "whole:", Whole.width, Whole.height
+		images.picture None = gui.snapshot "NO-SUCH-SCREEN", 100
+		println "none:", None.is_empty
+		close
+	}
+}
+
+int main {
+	shot S
+	S.run
+	return 0
+}

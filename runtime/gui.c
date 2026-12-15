@@ -4743,6 +4743,8 @@ static void quit_all(void)
 }
 
 #include "gui_drag.h"
+#include "gui_snap.h"
+#include "gui_keys.h"
 
 /* files dragged out of a canvas's window, to another program: Paths, a
  * line each. 1 if the drag began (on Wayland, with the mouse's button

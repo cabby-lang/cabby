@@ -992,6 +992,38 @@ say how big the screen made it; a canvas added at `0, 0` fills it.
 `gui.screens` is the screens' names, as a `list str`: Wayland's
 (`"HDMI-A-1"`, `"eDP-1"`) where panels are layer surfaces.
 
+`gui.snapshot(Screen, Width)` is what's on a screen now, as an
+`images.picture` `Width` wide (`0`: the screen's own size), its shape
+kept: a bar's workspace chooser shows one of each workspace. `""` is the
+first screen. On Wayland it's the compositor's screencopy (Sway, Cabpatch
+and most others have it), read once a window's shown; elsewhere, and for
+a screen there isn't, the picture's empty (`is_empty`). It's made small as
+it's read, so a 1920 by 1080 screen read 320 wide costs a few
+milliseconds, not a picture's worth of memory.
+
+```cabby
+images.picture Now = gui.snapshot("", 320)
+if !Now.is_empty {
+	Now.save Dir + "/workspace-" + Number.text + ".png"
+}
+```
+
+`gui.type_key(Key)` types a key into whatever window has the keyboard, as
+if on a keyboard: an on-screen keyboard's keys (a panel with
+`set_keyboard "none"`, so the window being typed into keeps the keys).
+Keys are named as `key` names them (`"a"`, `"enter"`, `"f2"`, `"left"`,
+`"ctrl+c"`, `"shift+tab"`), or as the character typed (`"A"`, `"!"`,
+`"?"`: Shift's held for it, as on a US keyboard). On Wayland it's the
+compositor's virtual keyboard (Sway, Cabpatch and most others have it),
+with a US keymap; `false` where it can't type, or for a key it doesn't
+know.
+
+```cabby
+void pressed_key {
+	gui.type_key Shifted ? Label.upper : Label
+}
+```
+
 ## Testing a window without a person
 
 With the environment variable `CABBY_GUI_SCRIPT` set, windows follow a
