@@ -1103,6 +1103,22 @@ static int debug_keys(void)
 	fprintf(stderr, "[%.3f] cabby keys: ", SDL_GetTicks() / 1000.0); \
 	fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
 
+/* CABBY_DEBUG=drops: each drop SDL gives (what, where, for which window),
+ * on stderr: a drop that doesn't arrive, followed */
+static int debug_drops(void)
+{
+	static int known = -1;
+	if (known < 0) {
+		const char *d = getenv("CABBY_DEBUG");
+		known = d && (strstr(d, "drops") || strstr(d, "all"));
+	}
+	return known;
+}
+
+#define DROPS_SAY(...) do { if (debug_drops()) { \
+	fprintf(stderr, "[%.3f] cabby drops: ", SDL_GetTicks() / 1000.0); \
+	fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
+
 /* its SDL window gone; it can be shown again (show, run) */
 static void hide_window(int64_t win)
 {
@@ -4956,6 +4972,10 @@ static void handle(SDL_Event *e)
 		/* (a drop's end may come without its window, from a newer SDL: the
 		 * one it began on, then) */
 		win = window_of(e->drop.windowID);
+		DROPS_SAY("%s, SDL window %u (ours %lld), at %.0f, %.0f: %s",
+			  e->type == SDL_EVENT_DROP_BEGIN ? "begin" : e->type == SDL_EVENT_DROP_FILE ? "file" :
+			  e->type == SDL_EVENT_DROP_TEXT ? "text" : e->type == SDL_EVENT_DROP_COMPLETE ? "complete" : "position",
+			  (unsigned)e->drop.windowID, (long long)win, e->drop.x, e->drop.y, e->drop.data ? e->drop.data : "-");
 		if (win)
 			drop_window = win;
 		else
