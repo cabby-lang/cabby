@@ -6008,6 +6008,47 @@ int main {
 //> fitted: 32 32 255 255 255
 //> a PNG, fitted: 16 16
 //> not there: true
+### images_quick_reading
+// a big JPEG read near a size (a half, a quarter, an eighth: as small as
+// it can be and still as big), fitted, and its size from its first bytes;
+// turned and mirrored a quarter at a time, pixel for pixel
+use images
+use files
+
+int main {
+	images.picture P = images.new 1600, 1200
+	P.fill_with "#ff0000"
+	P.set_color "#0000ff"
+	P.fill_rectangle 800, 0, 800, 1200
+	P.save "quick-case.jpg"
+	println "its size:", images.file_width("quick-case.jpg"), images.file_height("quick-case.jpg"), images.file_width("not-there.jpg")
+	images.picture A = images.load_near "quick-case.jpg", 500, 500
+	println "near 500:", A.width, A.height, A.red(100, 100) > 200, A.blue(700, 100) > 200
+	images.picture B = images.load_near "quick-case.jpg", 2000, 2000
+	println "near 2000:", B.width, B.height
+	images.picture C = images.load_fitted "quick-case.jpg", 320, 320
+	println "fitted 320:", C.width, C.height, C.red(10, 10) > 200, C.blue(310, 200) > 200
+	images.picture D = images.load_near "not-there.jpg", 100, 100
+	println "not there:", D.is_empty
+	// turned: the red half goes to the top, then the right...
+	images.picture T = A.turned 90.0
+	println "turned:", T.width, T.height, T.red(100, 50) > 200, T.blue(100, 500) > 200
+	images.picture M = A.mirrored
+	println "mirrored:", M.red(700, 100) > 200, M.blue(100, 100) > 200
+	images.picture Small = images.load "quick-case.jpg"
+	images.picture S = Small.scaled_to_fit 200, 200
+	println "scaled:", S.width, S.height, S.red(20, 75) > 200, S.blue(180, 75) > 200
+	files.delete "quick-case.jpg"
+	return 0
+}
+//> its size: 1600 1200 0
+//> near 500: 800 600 true true
+//> near 2000: 1600 1200
+//> fitted 320: 320 240 true true
+//> not there: true
+//> turned: 600 800 true true
+//> mirrored: true true
+//> scaled: 200 150 true true
 ### conditional_operator
 //> 10 1.0 10 0.5
 //> 1 one

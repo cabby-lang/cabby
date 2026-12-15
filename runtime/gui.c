@@ -18,6 +18,7 @@
 #include "video_source.h"
 #include <ctype.h>
 #include <dlfcn.h>
+#include <unistd.h>
 #include "gui_layer.h"
 #include "path_data.h"
 
@@ -4620,6 +4621,21 @@ static void start_sdl(void)
 		 * surface) can only be a Wayland one. Under Cabpatch with XWayland,
 		 * cabbar's bar and background came as X windows, tiled. */
 		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
+#ifdef __linux__
+	/* the program's name as its app id (Wayland's, and X11's class), as
+	 * window managers' rules match it (`rule cabrider borderless`): said
+	 * outright, not left to what SDL's version works out ($SDL_APP_ID
+	 * still says another) */
+	if (!getenv("SDL_APP_ID")) {
+		char exe[4096];
+		ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+		if (n > 0) {
+			exe[n] = 0;
+			const char *name = strrchr(exe, '/');
+			SDL_SetHint(SDL_HINT_APP_ID, name ? name + 1 : exe);
+		}
+	}
+#endif
 	SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");   /* text being composed is drawn in the text box */
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		fprintf(stderr, "gui: can't open a window: %s\n", SDL_GetError());
