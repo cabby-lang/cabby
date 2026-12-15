@@ -17,6 +17,7 @@
 #include "sdl_browser.h"
 #include "video_source.h"
 #include <ctype.h>
+#include <stddef.h>
 #include <dlfcn.h>
 #include <unistd.h>
 #include "gui_layer.h"
@@ -166,6 +167,12 @@ typedef struct Item {
 	int fills;            /* added at 0 by 0: as big as the room it's given */
 	Handler draw, clicked, moved, keyed;
 	Handler wheeled;      /* canvases: on_wheel */
+	Handler right_clicked;   /* canvases: on_right_click */
+	Handler released;        /* canvases: on_release (the button let go, after a press on it) */
+	Handler dropped_on;      /* canvases: on_drop (files dropped on it) */
+	Handler drag_over;       /* canvases: on_drag_over (files dragged over it, from another program) */
+	char **drops;         /* canvases: the paths dropped, the last time */
+	int ndrops;
 	int clicks;           /* canvases: 1, or 2 for a double click */
 	double steps;         /* canvases: how far the wheel turned (up: more than 0) */
 	int mouse_x, mouse_y;
@@ -4209,6 +4216,13 @@ static void mouse_up(int64_t win, double mx, double my)
 		return;
 	Item *it = &items[id - 1];
 	int inside = mx >= it->x && my >= it->y && mx < it->x + it->w && my < it->y + it->h;
+	if (it->kind == K_CANVAS && it->released.fn) {
+		/* (where, in its pixels, inside it or not: a drag ended) */
+		it->mouse_x = (int)floor(mx - it->x);
+		it->mouse_y = (int)floor(my - it->y);
+		call(it->released, win);
+		return;
+	}
 	if (it->kind == K_BUTTON && inside)
 		call(it->on_click, win);
 	else if (it->kind == K_CHECK && inside)
@@ -4697,6 +4711,112 @@ static void quit_all(void)
 			items[i - 1].closing = 1;
 }
 
+/* ---- a right click, and files dropped from another program */
+
+/* the canvas at a point of a window with a handler of that kind (0: none) */
+static int64_t canvas_with(int64_t win, double mx, double my, size_t which)
+{
+	int64_t id = at(items[win - 1].box, mx, my);
+	for (; id; id = items[id - 1].parent) {
+		Item *it = &items[id - 1];
+		Handler *h = (Handler *)(void *)((char *)it + which);
+		if (it->kind == K_CANVAS && h->fn)
+			return id;
+	}
+	return 0;
+}
+
+static void right_click(int64_t win, double mx, double my)
+{
+	Item *w = &items[win - 1];
+	if (w->dialog || w->popup || my < bar_h(win))
+		return;
+	int64_t id = canvas_with(win, mx, my, offsetof(Item, right_clicked));
+	if (!id)
+		return;
+	Item *it = &items[id - 1];
+	it->mouse_x = (int)floor(mx - it->x);
+	it->mouse_y = (int)floor(my - it->y);
+	w->dirty = 1;
+	call(it->right_clicked, it->win);
+}
+
+/* the paths being dropped: gathered as they come, handed on at the end */
+static char **drop_paths;
+static int ndrop_paths;
+static int64_t drag_canvas;   /* the canvas told files are over it (0: none) */
+
+static void drops_clear(void)
+{
+	for (int i = 0; i < ndrop_paths; i++)
+		free(drop_paths[i]);
+	free(drop_paths);
+	drop_paths = NULL;
+	ndrop_paths = 0;
+}
+
+static void drops_add(const char *path)
+{
+	if (!path)
+		return;
+	drop_paths = realloc(drop_paths, sizeof *drop_paths * (size_t)(ndrop_paths + 1));
+	drop_paths[ndrop_paths++] = strdup(path);
+}
+
+/* files dragged over a window, at x, y (its own pixels), or dropped there
+ * (done): the canvas under them told (on_drag_over as they move, and once
+ * with -1, -1 as they leave it; on_drop with the paths) */
+static void drop_at(int64_t win, double mx, double my, int done)
+{
+	int64_t over = canvas_with(win, mx, my, offsetof(Item, drag_over));
+	int64_t onto = canvas_with(win, mx, my, offsetof(Item, dropped_on));
+	if (drag_canvas && (drag_canvas != over || done)) {
+		Item *was = &items[drag_canvas - 1];
+		was->mouse_x = was->mouse_y = -1;
+		drag_canvas = 0;
+		call(was->drag_over, was->win);
+	}
+	if (done) {
+		if (onto && ndrop_paths) {
+			Item *it = &items[onto - 1];
+			for (int i = 0; i < it->ndrops; i++)
+				free(it->drops[i]);
+			free(it->drops);
+			it->drops = drop_paths;
+			it->ndrops = ndrop_paths;
+			drop_paths = NULL;
+			ndrop_paths = 0;
+			it->mouse_x = (int)floor(mx - it->x);
+			it->mouse_y = (int)floor(my - it->y);
+			call(it->dropped_on, it->win);
+		}
+		drops_clear();
+	} else if (over) {
+		Item *it = &items[over - 1];
+		it->mouse_x = (int)floor(mx - it->x);
+		it->mouse_y = (int)floor(my - it->y);
+		drag_canvas = over;
+		call(it->drag_over, it->win);
+	}
+	items[win - 1].dirty = 1;
+}
+
+void cby_gui_canvas_on_release(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->released = (Handler){ obj, fn }; }
+void cby_gui_canvas_on_right_click(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->right_clicked = (Handler){ obj, fn }; }
+void cby_gui_canvas_on_drop(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->dropped_on = (Handler){ obj, fn }; }
+void cby_gui_canvas_on_drag_over(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->drag_over = (Handler){ obj, fn }; }
+long cby_gui_canvas_drop_count(int64_t id) { return item(id, K_CANVAS)->ndrops; }
+long cby_gui_canvas_drop_length(int64_t id, long i)
+{
+	Item *it = item(id, K_CANVAS);
+	return i >= 0 && i < it->ndrops ? (long)strlen(it->drops[i]) : 0;
+}
+char cby_gui_canvas_drop_char(int64_t id, long i, long k)
+{
+	Item *it = item(id, K_CANVAS);
+	return i >= 0 && i < it->ndrops && k >= 0 && k < (long)strlen(it->drops[i]) ? it->drops[i][k] : 0;
+}
+
 static void handle(SDL_Event *e)
 {
 	if (e->type == SDL_EVENT_QUIT) {
@@ -4742,6 +4862,10 @@ static void handle(SDL_Event *e)
 		break;
 	case SDL_EVENT_MOUSE_WHEEL:
 		win = window_of(e->wheel.windowID);
+		break;
+	case SDL_EVENT_DROP_BEGIN: case SDL_EVENT_DROP_FILE: case SDL_EVENT_DROP_TEXT:
+	case SDL_EVENT_DROP_COMPLETE: case SDL_EVENT_DROP_POSITION:
+		win = window_of(e->drop.windowID);
 		break;
 	}
 	if (debug_keys() && (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP))
@@ -4833,7 +4957,21 @@ static void handle(SDL_Event *e)
 			clicks = e->button.clicks;
 			mouse_down(win, e->button.x, e->button.y);
 			clicks = 1;
-		}
+		} else if (e->button.button == SDL_BUTTON_RIGHT)
+			right_click(win, e->button.x, e->button.y);
+		break;
+	case SDL_EVENT_DROP_BEGIN:
+		drops_clear();
+		break;
+	case SDL_EVENT_DROP_FILE:
+		drops_add(e->drop.data);
+		drop_at(win, e->drop.x, e->drop.y, 0);
+		break;
+	case SDL_EVENT_DROP_POSITION:
+		drop_at(win, e->drop.x, e->drop.y, 0);
+		break;
+	case SDL_EVENT_DROP_COMPLETE:
+		drop_at(win, e->drop.x, e->drop.y, 1);
 		break;
 	case SDL_EVENT_MOUSE_BUTTON_UP:
 		if (e->button.button == SDL_BUTTON_LEFT)
@@ -5606,6 +5744,40 @@ static void run_script_steps(int64_t win)
 			if (c) {
 				c->clicks = 1;
 				canvas_event(id_of(c), cmd[1] == 'r' ? 0 : 1, x, y);
+			} else {
+				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
+			}
+		} else if (strncmp(cmd, "right ", 6) == 0 || strncmp(cmd, "release ", 8) == 0) {
+			/* right N X Y: a right click on the Nth canvas; release N X Y:
+			 * the button let go there, after a press on it */
+			int n = 0;
+			double x = 0, y = 0;
+			int r = cmd[1] == 'i';
+			Item *c = sscanf(cmd + (r ? 6 : 8), "%d %lf %lf", &n, &x, &y) == 3 ? nth(K_CANVAS, n) : NULL;
+			Handler h = c ? (r ? c->right_clicked : c->released) : (Handler){ 0 };
+			if (c && h.fn) {
+				c->mouse_x = (int)floor(x);
+				c->mouse_y = (int)floor(y);
+				items[c->win - 1].dirty = 1;
+				call(h, c->win);
+			} else {
+				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
+			}
+		} else if (strncmp(cmd, "drop ", 5) == 0) {
+			/* drop N X Y PATH|PATH...: files dropped from another program on
+			 * the Nth canvas there (dragged over it first) */
+			int n = 0, used = 0;
+			double x = 0, y = 0;
+			Item *c = sscanf(cmd + 5, "%d %lf %lf %n", &n, &x, &y, &used) == 3 ? nth(K_CANVAS, n) : NULL;
+			if (c) {
+				int64_t w = c->win;
+				drops_clear();
+				char *list = strdup(cmd + 5 + used);
+				for (char *save = NULL, *p = strtok_r(list, "|", &save); p; p = strtok_r(NULL, "|", &save))
+					drops_add(p);
+				free(list);
+				drop_at(w, c->x + x, c->y + y, 0);
+				drop_at(w, c->x + x, c->y + y, 1);
 			} else {
 				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
 			}
