@@ -42,7 +42,9 @@ another and lets what's see-through in it show through.
 |---|---|
 | `images.picture images.new int Width, int Height` | A new picture, every pixel transparent. From 1 to 32768 pixels each way. |
 | `images.picture images.load const str &Path` | A picture from a file: PNG, JPEG, BMP, GIF (its first frame) or SVG (drawn at the size it says it is). One that isn't there, or isn't a picture, is a panic. |
-| `images.picture images.load_fitted const str &Path, int Width, int Height` | A picture from a file, as big as fits in `Width` by `Height`, its shape kept: an SVG drawn at that size, so it's sharp (an icon from an icon theme, as Papirus draws them), anything else scaled to it, up or down. One that can't be read gives an empty picture (`is_empty`), not a panic, as an icon theme can have a broken file. |
+| `images.picture images.load_fitted const str &Path, int Width, int Height` | A picture from a file, as big as fits in `Width` by `Height`, its shape kept: an SVG drawn at that size, so it's sharp (an icon from an icon theme, as Papirus draws them), anything else scaled to it, up or down. One that can't be read gives an empty picture (`is_empty`), not a panic, as an icon theme can have a broken file. A JPEG is read smaller as it's read (see How it works), so a big photo made the size of a screen is quick. |
+| `images.picture images.load_near const str &Path, int Width, int Height` | The same, but as big as fits or bigger, less than twice as big: read as quickly as it can be, with no finer scaling after. A JPEG is read at a half, a quarter or an eighth of its size; anything else is halved while it's twice too big. For a picture that's drawn scaled anyway (a photo viewer's, with `picture_scaled`). |
+| `int images.file_width const str &Path`, `int images.file_height const str &Path` | A picture file's size in pixels, from its first bytes, so it's quick however big the file is. `0` if it isn't one images can read (an SVG has no size of its own). |
 
 ## images.picture
 
@@ -172,6 +174,14 @@ green, blue, and how opaque), a row after another from the top, and
 reads and writes files with stb_image and stb_image_write, and draws SVG
 files with nanosvg, which are built in. Colors are read by the same code as the windows' (`runtime/colors.h`),
 so a color means the same everywhere.
+
+A JPEG is read by libjpeg-turbo's TurboJPEG instead, when the computer has
+it (`libturbojpeg`, on nearly every Linux; `jpeg-turbo` from Homebrew on a
+Mac), found when it's first needed. It's quicker, and `load_fitted` and
+`load_near` have it read a photo at a half, a quarter or an eighth of its
+size as it reads it: a 24-megapixel photo the size of a screen in a fifth
+of the time. Without it, stb_image reads them all.
+(`CABBY_NO_TURBOJPEG=1` uses stb_image even when it's here.)
 
 ## Not in images yet
 

@@ -27,6 +27,9 @@
 extern long cby_image_new long width, long height
 extern long cby_image_load str path
 extern long cby_image_load_fitted str path, long w, long h
+extern long cby_image_load_near str path, long w, long h
+extern long cby_image_file_width str path
+extern long cby_image_file_height str path
 extern void cby_image_save long id, str path
 extern long cby_image_copy long id
 extern void cby_image_free long id
@@ -252,6 +255,26 @@ images.picture images.load const str &Path {
 // no panic, as a theme can have a broken file
 images.picture images.load_fitted const str &Path, int Width, int Height {
 	return images.picture{.Id = cby_image_load_fitted(Path, Width, Height)}
+}
+
+// a picture from a file as big as fits in Width by Height, or bigger but
+// less than twice as big (its shape kept), read as quickly as it can be: a
+// JPEG read smaller as it's read, anything else halved while it's twice
+// too big. For a picture drawn scaled anyway (a photo viewer's): quicker
+// than load_fitted. Empty (is_empty) if the file can't be read.
+images.picture images.load_near const str &Path, int Width, int Height {
+	return images.picture{.Id = cby_image_load_near(Path, Width, Height)}
+}
+
+// A picture file's width and height in pixels, from its first bytes (the
+// rest isn't read, so it's quick however big it is): 0 if it isn't one
+// images can read (an SVG has no size of its own: 0).
+int images.file_width const str &Path {
+	return (int)cby_image_file_width(Path)
+}
+
+int images.file_height const str &Path {
+	return (int)cby_image_file_height(Path)
 }
 
 // The font text is written in, from then on: a font of the computer's by

@@ -211,6 +211,7 @@ a section of their own.
 | 1.88.5 | 14 December | `CABBY_DEBUG=keys`: each key as it comes, which window it's for and where it goes |
 | 1.88.6 | 14 December | A screen reader's questions answered at once: Orca says a part as the keys reach it, not a second and a half after; tests/orca, the real Orca reading a canvas |
 | 1.89.0 | 15 December | A canvas draws a picture in memory at any size, or a part of it zoomed (`picture_scaled`, `picture_part`): by the screen's hardware, for Cabview |
+| 1.89.1 | 15 December | Photos read quickly: a JPEG by libjpeg-turbo when it's there, read smaller as it's read (`images.load_near`, and `load_fitted`); a big picture halved, turned and mirrored many times quicker; a file's size from its first bytes; a gui program's app id said outright (its name); a worker started again from its own message handler kept its messages |
 
 ---
 
@@ -3370,6 +3371,27 @@ part of it (a photo zoomed in: only what shows of it). With `use gtk`,
 cairo does the same. And `set_margin` on a window: the room round what's in
 it (12 unless it's set); 0, and a canvas goes to its edges. `gui.now_ms`:
 the time, the script's clock under a test script.
+
+*Version 1.89.1.* Cabview was slow from one photo to the next, where
+fastview (C, SDL_image) went by like a film. A JPEG is now read by
+libjpeg-turbo's TurboJPEG when the computer has it, found when it's first
+needed (as zlib is for archives), else by stb_image as before: and it reads
+a photo smaller as it reads it, at a half, a quarter or an eighth.
+`images.load_near Path, W, H` reads a picture as big as fits or a little
+bigger, as quickly as it can be (a 24-megapixel photo the size of a screen
+in a fifth of the time), for one drawn scaled anyway; `load_fitted` reads
+that way too. A big picture made smaller is halved first, in whole
+numbers, before the finer scaling; a quarter turn is made in tiles, and a
+mirror a row at a time. `images.file_width` and `file_height` give a
+picture file's size from its first bytes. And a gui program on Linux says
+its own name as its app id, outright, so a window manager's rules match it.
+
+Cabview's readers found a bug in threads: a worker started again from its
+own `on_message` handler, its last run done but its end not yet handed on,
+lost every message after. What was left of the pipe's read was the last
+run's, its end among it, and handing that on stopped the new run's pipe
+being watched. Each start is counted now, and a read from before one is
+left there.
 
 ## Along the way (dates not recorded)
 

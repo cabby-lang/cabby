@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <dlfcn.h>
 
 static _Noreturn void fail(const char *fmt, const char *a) { rt_panic(NULL, 0, 0, fmt, a); }
 
@@ -118,10 +119,135 @@ static Picture *make(int64_t w, int64_t h)
 /* a new one, every pixel transparent */
 int64_t cby_image_new(int64_t w, int64_t h) { return add(make(w, h)); }
 
+/* ---------------------------------------------- JPEG, by libjpeg-turbo
+ *
+ * A JPEG is read by libjpeg-turbo's TurboJPEG when the computer has it
+ * (nearly every Linux does: libturbojpeg), found when it's first needed,
+ * as zlib is for archives; else by stb_image, as everything else is.
+ * It's quicker by half, and it can read a JPEG smaller as it reads it
+ * (an eighth, a quarter, a half...): a 24-megapixel photo read the size of
+ * a screen in a tenth of the time. */
+
+typedef struct { int num, denom; } TjScale;
+
+static struct {
+	int tried, ok;
+	void *(*init)(void);
+	int (*header)(void *, const unsigned char *, unsigned long, int *, int *, int *, int *);
+	int (*decompress)(void *, const unsigned char *, unsigned long, unsigned char *, int, int, int, int, int);
+	int (*destroy)(void *);
+	TjScale *(*factors)(int *);
+} tj;
+static pthread_mutex_t tj_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static int have_turbo(void)
+{
+	pthread_mutex_lock(&tj_lock);
+	if (!tj.tried && !getenv("CABBY_NO_TURBOJPEG")) {
+		static const char *const names[] = { "libturbojpeg.so.0", "libturbojpeg.so", "libturbojpeg.0.dylib", "libturbojpeg.dylib",
+						     "/opt/homebrew/opt/jpeg-turbo/lib/libturbojpeg.dylib",
+						     "/usr/local/opt/jpeg-turbo/lib/libturbojpeg.dylib", NULL };
+		void *h = NULL;
+		for (int i = 0; names[i] && !h; i++)
+			h = dlopen(names[i], RTLD_NOW | RTLD_LOCAL);
+		if (h) {
+#define LOAD(field, name) do { void *p_ = dlsym(h, name); memcpy(&tj.field, &p_, sizeof p_); } while (0)
+			LOAD(init, "tjInitDecompress");
+			LOAD(header, "tjDecompressHeader3");
+			LOAD(decompress, "tjDecompress2");
+			LOAD(destroy, "tjDestroy");
+			LOAD(factors, "tjGetScalingFactors");
+#undef LOAD
+			tj.ok = tj.init && tj.header && tj.decompress && tj.destroy && tj.factors;
+		}
+	}
+	tj.tried = 1;
+	pthread_mutex_unlock(&tj_lock);
+	return tj.ok;
+}
+
+/* a file's bytes (NULL if it can't be read) */
+static unsigned char *file_bytes(const char *path, size_t *n)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return NULL;
+	unsigned char *b = NULL;
+	if (fseek(f, 0, SEEK_END) == 0) {
+		long size = ftell(f);
+		if (size > 0 && fseek(f, 0, SEEK_SET) == 0) {
+			b = malloc((size_t)size);
+			if (b && fread(b, 1, (size_t)size, f) != (size_t)size) {
+				free(b);
+				b = NULL;
+			}
+			*n = (size_t)size;
+		}
+	}
+	fclose(f);
+	return b;
+}
+
+/* a JPEG read by TurboJPEG: as small as it can be read and still be at
+ * least as big as fits in Want_w by Want_h (0, 0: its own size). NULL if
+ * it isn't a JPEG, or TurboJPEG isn't here or can't read it (then
+ * stb_image tries) */
+static Picture *read_jpeg(const char *path, int want_w, int want_h)
+{
+	if (!have_turbo())
+		return NULL;
+	size_t n = 0;
+	unsigned char *b = file_bytes(path, &n);
+	if (!b)
+		return NULL;
+	Picture *p = NULL;
+	void *t = n > 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF ? tj.init() : NULL;
+	int w, h, sub, space;
+	if (t && tj.header(t, b, (unsigned long)n, &w, &h, &sub, &space) == 0 && w > 0 && h > 0 && w <= 32768 && h <= 32768) {
+		int sw = w, sh = h;
+		if (want_w > 0 && want_h > 0) {
+			double k = fmin((double)want_w / w, (double)want_h / h);
+			if (k < 1) {
+				/* (the smallest it can be read at that's still big enough) */
+				int need_w = (int)ceil(w * k - 1e-6), need_h = (int)ceil(h * k - 1e-6), count = 0;
+				TjScale *f = tj.factors(&count);
+				for (int i = 0; f && i < count; i++) {
+					int fw = (w * f[i].num + f[i].denom - 1) / f[i].denom, fh = (h * f[i].num + f[i].denom - 1) / f[i].denom;
+					/* (a half, a quarter or an eighth only: libjpeg-turbo reads those
+					 * quickest; three eighths took longer than a half) */
+					int halving = f[i].num == 1 && (f[i].denom == 2 || f[i].denom == 4 || f[i].denom == 8);
+					if (halving && fw >= need_w && fh >= need_h && fw < sw) {
+						sw = fw;
+						sh = fh;
+					}
+				}
+			}
+		}
+		uint8_t *px = malloc((size_t)sw * (size_t)sh * 4);
+		/* (7: TJPF_RGBA; 0: no flags) */
+		if (px && tj.decompress(t, b, (unsigned long)n, px, sw, 0, sh, 7, 0) == 0) {
+			p = calloc(1, sizeof *p);
+			p->w = sw;
+			p->h = sh;
+			p->px = px;
+			p->pen[3] = 255;
+		} else
+			free(px);
+	}
+	if (t)
+		tj.destroy(t);
+	free(b);
+	return p;
+}
+
 /* its pixels, read (an SVG drawn as big as fits in Want_w by Want_h, or at
- * its own size for 0, 0): NULL if it can't be read */
+ * its own size for 0, 0; a JPEG read as small as it can be and still be
+ * as big as that): NULL if it can't be read */
 static Picture *read_picture(const char *path, int want_w, int want_h)
 {
+	Picture *j = read_jpeg(path, want_w, want_h);
+	if (j)
+		return j;
 	int w, h, n;
 	unsigned char *rgba = stbi_load(path, &w, &h, &n, 4);
 	unsigned char *svg = rgba ? NULL : svg_pixels(path, want_w, want_h, &w, &h);
@@ -130,13 +256,29 @@ static Picture *read_picture(const char *path, int want_w, int want_h)
 	Picture *p = calloc(1, sizeof *p);
 	p->w = w;
 	p->h = h;
-	p->px = malloc((size_t)w * (size_t)h * 4);
-	memcpy(p->px, rgba ? rgba : svg, (size_t)w * (size_t)h * 4);
 	if (rgba)
-		stbi_image_free(rgba);
+		p->px = rgba;   /* (stb_image's own, malloc'd: kept as it is, not copied) */
+	else {
+		p->px = malloc((size_t)w * (size_t)h * 4);
+		memcpy(p->px, svg, (size_t)w * (size_t)h * 4);
+	}
 	free(svg);
 	p->pen[3] = 255;
 	return p;
+}
+
+/* a picture file's size in pixels, from its first bytes (not all of it
+ * read): 0 if it isn't a picture images can read */
+int64_t cby_image_file_width(const char *path)
+{
+	int w, h, n;
+	return stbi_info(path, &w, &h, &n) ? w : 0;
+}
+
+int64_t cby_image_file_height(const char *path)
+{
+	int w, h, n;
+	return stbi_info(path, &w, &h, &n) ? h : 0;
 }
 
 int64_t cby_image_load(const char *path)
@@ -168,6 +310,31 @@ int64_t cby_image_load_fitted(const char *path, int64_t w, int64_t h)
 	int64_t fitted = cby_image_scaled(original, fw < 1 ? 1 : fw, fh < 1 ? 1 : fh);
 	cby_image_free(original);
 	return fitted;
+}
+
+static Picture *halved(const Picture *p);
+
+/* as big as fits in W by H, or bigger but less than twice as big (its
+ * shape kept): a JPEG read at the smallest size TurboJPEG can read it that
+ * big, anything else read and halved while it's twice as big. Quicker than
+ * load_fitted, for a picture drawn scaled anyway (a photo viewer's): no
+ * finer scaling. 0 if it can't be read. */
+int64_t cby_image_load_near(const char *path, int64_t w, int64_t h)
+{
+	if (w < 1 || h < 1 || w > 32768 || h > 32768)
+		return 0;
+	Picture *p = read_picture(path, (int)w, (int)h);
+	if (!p)
+		return 0;
+	double k = fmin((double)w / p->w, (double)h / p->h);
+	int64_t fw = (int64_t)ceil(p->w * k - 1e-6), fh = (int64_t)ceil(p->h * k - 1e-6);
+	while (p->w >= 2 * fw && p->h >= 2 * fh && p->w >= 2 && p->h >= 2) {
+		Picture *half = halved(p);
+		free(p->px);
+		free(p);
+		p = half;
+	}
+	return add(p);
 }
 
 /* a picture from RGBA pixels (w * h * 4), copied: for other libraries'
@@ -484,9 +651,52 @@ static void unpremultiply(const float *f, Picture *p)
  * then down, a whole row of the answer at a time, so the rows are read in
  * order (a 6000 by 4000 photo made a screen's size in a fraction of a
  * second, not seconds) */
+/* half its size each way, each pixel the four it covers averaged (by how
+ * opaque each is), in whole numbers: quick, for a big photo made much
+ * smaller, before the finer scaling that ends it */
+static Picture *halved(const Picture *p)
+{
+	int w = p->w / 2, h = p->h / 2;
+	Picture *q = calloc(1, sizeof *q);
+	q->w = w;
+	q->h = h;
+	q->px = malloc((size_t)w * (size_t)h * 4);
+	q->pen[3] = 255;
+	for (int y = 0; y < h; y++) {
+		const uint8_t *r0 = p->px + (size_t)(2 * y) * p->w * 4, *r1 = r0 + (size_t)p->w * 4;
+		uint8_t *o = q->px + (size_t)y * w * 4;
+		for (int x = 0; x < w; x++, r0 += 8, r1 += 8, o += 4) {
+			unsigned a0 = r0[3], a1 = r0[7], a2 = r1[3], a3 = r1[7], a = a0 + a1 + a2 + a3;
+			if (a == 1020) {
+				/* (all opaque, as a photo is) */
+				for (int c = 0; c < 3; c++)
+					o[c] = (uint8_t)((r0[c] + r0[4 + c] + r1[c] + r1[4 + c] + 2) >> 2);
+				o[3] = 255;
+			} else if (a == 0) {
+				o[0] = o[1] = o[2] = o[3] = 0;
+			} else {
+				for (int c = 0; c < 3; c++)
+					o[c] = (uint8_t)((r0[c] * a0 + r0[4 + c] * a1 + r1[c] * a2 + r1[4 + c] * a3 + a / 2) / a);
+				o[3] = (uint8_t)((a + 2) >> 2);
+			}
+		}
+	}
+	return q;
+}
+
 int64_t cby_image_scaled(int64_t id, int64_t w, int64_t h)
 {
-	Picture *p = pic(id);
+	Picture *original = pic(id);
+	Picture *p = original;
+	/* (halved while it's still twice as big as it's to be, or more) */
+	while (p->w >= 2 * w && p->h >= 2 * h && p->w >= 2 && p->h >= 2) {
+		Picture *half = halved(p);
+		if (p != original) {
+			free(p->px);
+			free(p);
+		}
+		p = half;
+	}
 	Picture *q = make(w, h);
 	float *row = malloc(sizeof *row * (size_t)p->w * 4);
 	float *mid = malloc(sizeof *mid * (size_t)w * (size_t)p->h * 4);
@@ -536,6 +746,10 @@ int64_t cby_image_scaled(int64_t id, int64_t w, int64_t h)
 	free(row);
 	free(mid);
 	free(out);
+	if (p != original) {
+		free(p->px);
+		free(p);
+	}
 	return made(q);
 }
 
@@ -568,20 +782,29 @@ int64_t cby_image_turned(int64_t id, double degrees)
 	if (quarter >= 0) {
 		int64_t w = quarter % 2 ? p->h : p->w, h = quarter % 2 ? p->w : p->h;
 		Picture *q = make(w, h);
-		for (int y = 0; y < p->h; y++)
-			for (int x = 0; x < p->w; x++) {
-				int64_t nx = x, ny = y;
-				if (quarter == 1) {
-					nx = p->h - 1 - y;
-					ny = x;
-				} else if (quarter == 2) {
-					nx = p->w - 1 - x;
-					ny = p->h - 1 - y;
-				} else if (quarter == 3) {
-					nx = y;
-					ny = p->w - 1 - x;
+		/* (in tiles of 64 by 64, so what's read and what's written both
+		 * stay near: a photo turned in a few hundredths of a second) */
+		const uint32_t *in = (const uint32_t *)(void *)p->px;
+		uint32_t *out = (uint32_t *)(void *)q->px;
+		const int T = 64;
+		for (int ty = 0; ty < p->h; ty += T)
+			for (int tx = 0; tx < p->w; tx += T) {
+				int ey = ty + T < p->h ? ty + T : p->h, ex = tx + T < p->w ? tx + T : p->w;
+				for (int y = ty; y < ey; y++) {
+					const uint32_t *r = in + (size_t)y * p->w;
+					for (int x = tx; x < ex; x++) {
+						size_t at;
+						if (quarter == 1)
+							at = (size_t)x * w + (size_t)(p->h - 1 - y);
+						else if (quarter == 2)
+							at = (size_t)(p->h - 1 - y) * w + (size_t)(p->w - 1 - x);
+						else if (quarter == 3)
+							at = (size_t)(p->w - 1 - x) * w + (size_t)y;
+						else
+							at = (size_t)y * w + (size_t)x;
+						out[at] = r[x];
+					}
 				}
-				memcpy(q->px + ((size_t)ny * w + nx) * 4, p->px + ((size_t)y * p->w + x) * 4, 4);
 			}
 		return made(q);
 	}
@@ -620,11 +843,17 @@ int64_t cby_image_mirrored(int64_t id, int64_t upside_down)
 {
 	Picture *p = pic(id);
 	Picture *q = make(p->w, p->h);
-	for (int y = 0; y < p->h; y++)
-		for (int x = 0; x < p->w; x++) {
-			int nx = upside_down ? x : p->w - 1 - x, ny = upside_down ? p->h - 1 - y : y;
-			memcpy(q->px + ((size_t)ny * p->w + nx) * 4, p->px + ((size_t)y * p->w + x) * 4, 4);
+	size_t row = (size_t)p->w * 4;
+	for (int y = 0; y < p->h; y++) {
+		if (upside_down) {
+			memcpy(q->px + (size_t)(p->h - 1 - y) * row, p->px + (size_t)y * row, row);
+			continue;
 		}
+		const uint32_t *in = (const uint32_t *)(void *)(p->px + (size_t)y * row);
+		uint32_t *out = (uint32_t *)(void *)(q->px + (size_t)y * row);
+		for (int x = 0; x < p->w; x++)
+			out[p->w - 1 - x] = in[x];
+	}
 	return made(q);
 }
 
