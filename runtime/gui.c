@@ -2081,10 +2081,12 @@ static void forget_pictures_shown(SDL_Renderer *r)
 	PICTURES_SAY("renderer %p gone: %d picture%s forgotten", (void *)r, n, n == 1 ? "" : "s");
 }
 
-void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
+/* a picture's texture, made (or brought up to date) for the window being
+ * drawn: kept for the next draw, the 64 last shown */
+static SDL_Texture *texture_of_picture(int64_t id, int64_t pic, int *pw, int *ph)
 {
-	pen_for(id);
 	static int failures_said;
+	(void)failures_said;
 	const char *where = debug_pictures() ? items[items[id - 1].win - 1].title : NULL;
 	where = where ? where : "(untitled)";
 	int w = 0, h = 0;
@@ -2116,23 +2118,65 @@ void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
 		if (!s->texture) {
 			PICTURES_SAY("picture %llu (%dx%d) in '%s': no texture made, on renderer %p: %s",
 				(unsigned long long)serial, w, h, where, (void *)renderer, SDL_GetError());
-			return;
+			return NULL;
 		}
 		PICTURES_SAY("picture %llu (%dx%d) in '%s': texture %p made, on renderer %p (slot %d)",
 			(unsigned long long)serial, w, h, where, (void *)s->texture, (void *)renderer, (int)(s - pictures_shown));
 		SDL_SetTextureBlendMode(s->texture, SDL_BLENDMODE_BLEND);
+		SDL_SetTextureScaleMode(s->texture, SDL_SCALEMODE_LINEAR);
 	}
 	if (s->version != version) {
 		SDL_UpdateTexture(s->texture, NULL, px, w * 4);
 		s->version = version;
 	}
 	s->used = ++pictures_clock;
+	*pw = w;
+	*ph = h;
+	return s->texture;
+}
+
+/* a picture's part (Sx, Sy, Sw by Sh of its pixels: all of it if Sw is 0)
+ * drawn at X, Y, W by H on the canvas: made bigger or smaller by the
+ * screen's own hardware, so a photo of millions of pixels is shown at any
+ * size, zoomed in or fitted, at once */
+static void draw_picture(int64_t id, int64_t pic, double sx, double sy, double sw, double sh,
+			 double x, double y, double w, double h)
+{
+	static int failures_said;
+	int pw = 0, ph = 0;
+	SDL_Texture *t = texture_of_picture(id, pic, &pw, &ph);
+	if (!t)
+		return;
+	if (w < 0)
+		w = pw, h = ph;
+	SDL_FRect from = { (float)sx, (float)sy, (float)(sw > 0 ? sw : pw), (float)(sh > 0 ? sh : ph) };
 	SDL_FRect r = { (float)x, (float)y, (float)w, (float)h };
-	if (!SDL_RenderTexture(renderer, s->texture, NULL, &r) && debug_pictures() && failures_said < 200) {
+	if (!SDL_RenderTexture(renderer, t, &from, &r) && debug_pictures() && failures_said < 200) {
 		failures_said++;
-		PICTURES_SAY("picture %llu (%dx%d) in '%s' at %.0f,%.0f: NOT DRAWN (texture %p, renderer %p): %s",
-			(unsigned long long)serial, w, h, where, x, y, (void *)s->texture, (void *)renderer, SDL_GetError());
+		PICTURES_SAY("picture (%dx%d) at %.0f,%.0f: NOT DRAWN (texture %p, renderer %p): %s",
+			pw, ph, x, y, (void *)t, (void *)renderer, SDL_GetError());
 	}
+}
+
+void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
+{
+	pen_for(id);
+	draw_picture(id, pic, 0, 0, 0, 0, x, y, -1, -1);
+}
+
+void cby_gui_canvas_picture_scaled(int64_t id, double x, double y, double w, double h, int64_t pic)
+{
+	pen_for(id);
+	if (w > 0 && h > 0)
+		draw_picture(id, pic, 0, 0, 0, 0, x, y, w, h);
+}
+
+void cby_gui_canvas_picture_part(int64_t id, double sx, double sy, double sw, double sh,
+				 double x, double y, double w, double h, int64_t pic)
+{
+	pen_for(id);
+	if (sw > 0 && sh > 0 && w > 0 && h > 0)
+		draw_picture(id, pic, sx, sy, sw, sh, x, y, w, h);
 }
 
 /* what on_draw draws, saved as a PNG file */

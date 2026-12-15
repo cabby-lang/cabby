@@ -210,6 +210,7 @@ a section of their own.
 | 1.88.4 | 14 December | A window shown again is activated again, for a screen reader (Orca kept the arrows for the window beneath cabbar's control centre) |
 | 1.88.5 | 14 December | `CABBY_DEBUG=keys`: each key as it comes, which window it's for and where it goes |
 | 1.88.6 | 14 December | A screen reader's questions answered at once: Orca says a part as the keys reach it, not a second and a half after; tests/orca, the real Orca reading a canvas |
+| 1.89.0 | 15 December | A canvas draws a picture in memory at any size, or a part of it zoomed (`picture_scaled`, `picture_part`): by the screen's hardware, for Cabview |
 
 ---
 
@@ -3359,6 +3360,14 @@ system had ended (10 ms) and its windows were drawn. Now the wait is on
 the program's own files, a screen reader's bus among them, and ends as
 soon as one has something: each part is said 0.02 s after it has the
 focus.
+
+*Version 1.89.0.* For Cabview, a photo viewer: a picture in memory (an
+`images.picture`) drawn at any size, by the screen's own hardware, not by
+a scaled copy made first. `C.picture_scaled X, Y, W, H, Picture` draws
+it W by H (a photo of millions of pixels fitted to a window, at once);
+`C.picture_part FromX, FromY, FromW, FromH, X, Y, W, H, Picture` draws a
+part of it (a photo zoomed in: only what shows of it). With `use gtk`,
+cairo does the same.
 
 ## Along the way (dates not recorded)
 

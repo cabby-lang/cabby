@@ -157,6 +157,8 @@ extern void cby_gui_canvas_polygon long canvas, int filled, long numbers
 extern void cby_gui_canvas_text long canvas, double x, double y, str text
 extern void cby_gui_canvas_image long canvas, double x, double y, str path
 extern void cby_gui_canvas_picture long canvas, double x, double y, long picture
+extern void cby_gui_canvas_picture_scaled long canvas, double x, double y, double w, double h, long picture
+extern void cby_gui_canvas_picture_part long canvas, double sx, double sy, double sw, double sh, double x, double y, double w, double h, long picture
 extern void cby_gui_canvas_save long canvas, str path
 extern int cby_gui_canvas_mouse_x long canvas
 extern int cby_gui_canvas_mouse_y long canvas
@@ -598,6 +600,20 @@ object gui.canvas : gui.widget {
 	// draws can be shown on every redraw
 	void picture double X, double Y, const images.picture &Picture {
 		cby_gui_canvas_picture Id, X, Y, Picture.Id
+	}
+
+	// a picture in memory drawn Width by Height at X, Y: made bigger or
+	// smaller by the screen's own hardware (a photo fitted to a window, at
+	// once, without a scaled copy made)
+	void picture_scaled double X, double Y, double Width, double Height, const images.picture &Picture {
+		cby_gui_canvas_picture_scaled Id, X, Y, Width, Height, Picture.Id
+	}
+
+	// a part of a picture (From X, From Y, From Width by From Height of its
+	// pixels) drawn Width by Height at X, Y: a photo zoomed in, only what
+	// shows of it drawn
+	void picture_part double FromX, double FromY, double FromWidth, double FromHeight, double X, double Y, double Width, double Height, const images.picture &Picture {
+		cby_gui_canvas_picture_part Id, FromX, FromY, FromWidth, FromHeight, X, Y, Width, Height, Picture.Id
 	}
 
 	// what on_draw draws, saved as a PNG picture
