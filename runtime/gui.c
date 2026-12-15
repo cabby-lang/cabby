@@ -2124,6 +2124,25 @@ static SDL_Texture *texture_of_picture(int64_t id, int64_t pic, int *pw, int *ph
 			(unsigned long long)serial, w, h, where, (void *)s->texture, (void *)renderer, (int)(s - pictures_shown));
 		SDL_SetTextureBlendMode(s->texture, SDL_BLENDMODE_BLEND);
 		SDL_SetTextureScaleMode(s->texture, SDL_SCALEMODE_LINEAR);
+		/* (the screen's memory kept to 512 MB of them: a photo viewer's
+		 * photos, 48 MB each, would fill it; those shown longest ago go) */
+		for (;;) {
+			int64_t bytes = 0;
+			PictureShown *lru = NULL;
+			for (int i = 0; i < 64; i++) {
+				PictureShown *o = &pictures_shown[i];
+				if (!o->texture || o->owner != renderer)
+					continue;
+				bytes += (int64_t)o->w * o->h * 4;
+				if (o != s && (!lru || o->used < lru->used))
+					lru = o;
+			}
+			if (bytes <= 512ll * 1024 * 1024 || !lru)
+				break;
+			SDL_DestroyTexture(lru->texture);
+			lru->texture = NULL;
+			lru->serial = 0;
+		}
 	}
 	if (s->version != version) {
 		SDL_UpdateTexture(s->texture, NULL, px, w * 4);
