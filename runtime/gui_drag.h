@@ -12,6 +12,9 @@
  * serial SDL's does. Our objects are on the connection's usual queue,
  * which SDL reads as it reads its own, so their events come as SDL's do.
  *
+ * What's offered is the files as text/uri-list (file:///home/me/a%20b.txt,
+ * a line each), as file browsers drag them.
+ *
  * The icon dragged is a little card, drawn here into shared memory: the
  * number of files on it.
  *
@@ -308,8 +311,10 @@ static int drag_out(int64_t canvas, char **paths, int n)
 	if (!dr.source)
 		return 0;
 	wl.add_listener(dr.source, source_listener, NULL);
+	/* (the files alone, as text/uri-list, as file browsers drag them: offered
+	 * plain text as well, SDL 3.4 saw files, then read the text, and found
+	 * no file in it, as its paths weren't file:// URIs) */
 	wl.marshal_flags(dr.source, 0, NULL, wl.version(dr.source), 0, "text/uri-list");   /* offer */
-	wl.marshal_flags(dr.source, 0, NULL, wl.version(dr.source), 0, "text/plain;charset=utf-8");
 	if (wl.version(dr.source) >= 3)
 		wl.marshal_flags(dr.source, 2, NULL, wl.version(dr.source), 0, DND_COPY | DND_MOVE);   /* set_actions */
 	dr.device = wl.marshal_flags(dr.manager, 1, dr.dd_i, wl.version(dr.manager), 0, NULL, dr.seat);   /* get_data_device */

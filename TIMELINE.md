@@ -3419,8 +3419,9 @@ files into Firefox, Cabemu or another file browser. SDL takes a drop but
 can't start a drag, so gui starts it, on Wayland, on SDL's own connection:
 its own seat and pointer there (the compositor tells every pointer a
 program has of a press, so ours hears the serial SDL's does, which a drag
-must be begun with), a data source offering the files (text/uri-list, and
-their paths as text), copied or moved as the program they're dropped on
+must be begun with), a data source offering the files (text/uri-list alone:
+with plain text offered too, SDL 3.4 took the text for the list, and
+found no files), copied or moved as the program they're dropped on
 says, and a little card with how many as the icon dragged, drawn into
 shared memory. `C.drag_out Paths`, from on_mouse_move with the button
 held; `on_dragged_out` and `dragged_as` when it's over. And a canvas pressed
