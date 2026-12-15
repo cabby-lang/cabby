@@ -589,7 +589,7 @@ that isn't one is a panic that says so.
 | `void on_drag_over handler h` | Calls `h` as files from another program are dragged over the canvas (`mouse_x` and `mouse_y`: where), and once more when they leave it or are dropped, with both `-1`: to light where they'd go. |
 | `int mouse_x const`, `int mouse_y const` | Where the mouse was then, in the canvas's pixels. |
 | `void on_key handler h` | Calls `h` when a key is pressed while the canvas has the keys (after it's been clicked, or Tab has moved to it). Tab still moves on. |
-| `str key const` | The key, named as `read_key` names keys: a character as itself (`"a"`, `" "`), the others by name (`"up"`, `"down"`, `"left"`, `"right"`, `"enter"`, `"escape"`, `"backspace"`, `"delete"`, `"home"`, `"end"`, `"page_up"`, `"page_down"`, `"f1"`...). |
+| `str key const` | The key, named as `read_key` names keys: a character as itself (`"a"`, `" "`), the others by name (`"up"`, `"down"`, `"left"`, `"right"`, `"enter"`, `"escape"`, `"backspace"`, `"delete"`, `"home"`, `"end"`, `"page_up"`, `"page_down"`, `"f1"`..., and `"menu"` for the menu key by the right Ctrl). |
 
 The drawing methods work only while `on_draw`'s handler runs: drawing
 from a click's handler is a panic that says to call `redraw` instead.

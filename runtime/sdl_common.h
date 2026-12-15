@@ -600,6 +600,7 @@ static void sdl_key_name(SDL_Keycode k, char *out, size_t size)
 	case SDLK_DOWN: snprintf(out, size, "down"); return;
 	case SDLK_LEFT: snprintf(out, size, "left"); return;
 	case SDLK_RIGHT: snprintf(out, size, "right"); return;
+	case SDLK_APPLICATION: case SDLK_MENU: snprintf(out, size, "menu"); return;   /* (the menu key, by the right Ctrl) */
 	}
 	if (k >= SDLK_KP_1 && k <= SDLK_KP_9) {
 		snprintf(out, size, "keypad %d", (int)(k - SDLK_KP_1) + 1);   /* (the number pad's) */
