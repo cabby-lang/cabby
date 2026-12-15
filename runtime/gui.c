@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include <dlfcn.h>
 #include <unistd.h>
+#include <poll.h>
 #include "gui_layer.h"
 #include <sys/mman.h>
 #include "path_data.h"
@@ -293,6 +294,18 @@ static void call(Handler h, int64_t win)
 	if (h.fn && window_alive(win))
 		invoke(h);
 	dirty(win);
+}
+
+/* a handler called for what the person didn't do just now (a timer, the
+ * mouse moving): the window's drawn again only if it asks (redraw, or a
+ * part's text set). Drawn again after every one of these, a file browser
+ * with a timer every 40 milliseconds was drawn 25 times a second doing
+ * nothing, and a bar with one every 100, 10: a second's CPU on a slow
+ * computer's software drawing, every second. */
+static void call_quietly(Handler h, int64_t win)
+{
+	if (h.fn && window_alive(win))
+		invoke(h);
 }
 
 static void set_str(char **s, const char *v)
@@ -1552,7 +1565,7 @@ static Uint64 run_timers(Uint64 now)
 			t->next += t->every;
 		else
 			t->alive = 0;
-		call(h, best_w);
+		call_quietly(h, best_w);
 	}
 }
 
@@ -2332,7 +2345,10 @@ static void canvas_event(int64_t id, int which, double x, double y)
 		it->mouse_x = (int)floor(x);
 		it->mouse_y = (int)floor(y);
 	}
-	call(which == 0 ? it->clicked : which == 1 ? it->moved : it->keyed, it->win);
+	if (which == 1)
+		call_quietly(it->moved, it->win);   /* (moving: drawn again only if it asks) */
+	else
+		call(which == 0 ? it->clicked : it->keyed, it->win);
 }
 
 static void canvas_key(int64_t id, const char *name)
@@ -4614,6 +4630,8 @@ static void text_typed(int64_t win, const char *text)
 
 static int (*ev_fds)(int *, int);
 static void (*ev_step)(int);
+static int (*display_flush)(void *);   /* (Wayland's: what's asked sent before a wait) */
+static void *display;                  /* Wayland's connection, when the window's on it */
 
 static void find_events(void)
 {
@@ -4625,6 +4643,77 @@ static void find_events(void)
 	ev_step = (void (*)(int))dlsym(RTLD_DEFAULT, "cby_events_step");
 	if (!ev_fds || !ev_step)
 		ev_fds = NULL, ev_step = NULL;
+}
+
+/* what the program's files have for it read, before the window's drawn,
+ * while there's more and for a few milliseconds at most: a terminal's
+ * program printing fast came a few thousand bytes a frame, each frame
+ * waiting for the screen (a sixtieth of a second), so a hundred thousand
+ * lines took seconds; now a frame shows what's come in its time */
+static void read_on(void)
+{
+	if (!ev_fds || !ev_step)
+		return;
+	Uint64 until = SDL_GetTicksNS() + 8000000;
+	int fds[64];
+	struct pollfd p[64];
+	while (SDL_GetTicksNS() < until) {
+		int n = ev_fds(fds, 64);
+		if (n <= 0)
+			return;
+		for (int i = 0; i < n; i++)
+			p[i] = (struct pollfd){ fds[i], POLLIN, 0 };
+		if (poll(p, (nfds_t)n, 0) <= 0)
+			return;
+		ev_step(0);
+		if (SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST))
+			return;   /* (the person's done something: that first) */
+	}
+}
+
+static void look_for_display(void)
+{
+	static int looked;
+	if (looked || !SDL_WasInit(SDL_INIT_VIDEO))
+		return;
+	looked = 1;
+	/* On Wayland, the wait for the program's files waits on the window's
+	 * connection too, so it ends as soon as there's something for the
+	 * window: otherwise it's looked at every 10 milliseconds, a hundred
+	 * times a second with nothing happening, which keeps a laptop's
+	 * processor from resting */
+	void (*also)(int) = (void (*)(int))dlsym(RTLD_DEFAULT, "cby_events_also_wait_on");
+	const char *driver = SDL_GetCurrentVideoDriver();
+	if (also && driver && strcmp(driver, "wayland") == 0) {
+		display = SDL_GetPointerProperty(SDL_GetGlobalProperties(), SDL_PROP_GLOBAL_VIDEO_WAYLAND_WL_DISPLAY_POINTER, NULL);
+		void *lib = dlopen("libwayland-client.so.0", RTLD_NOW | RTLD_NOLOAD);
+		int (*get_fd)(void *) = lib ? (int (*)(void *))dlsym(lib, "wl_display_get_fd") : NULL;
+		*(void **)&display_flush = lib ? dlsym(lib, "wl_display_flush") : NULL;
+		if (display && get_fd && display_flush)
+			also(get_fd(display));
+		else
+			display = NULL;
+	}
+}
+
+/* how long the wait for the program's files can be: as long as the next
+ * timer, on Wayland (the window's connection is waited on too), but short
+ * while a key's held (SDL repeats it as it's asked for events) and a
+ * quarter of a second at most (SDL's own threads can have news: a screen
+ * reader's, a device plugged in); elsewhere, 10 milliseconds */
+static Sint32 events_wait(Sint32 wait)
+{
+	look_for_display();
+	if (!display)
+		return wait < 0 || wait > 10 ? 10 : wait;
+	int n = 0;
+	const bool *keys = SDL_GetKeyboardState(&n);
+	for (int i = 0; keys && i < n; i++)
+		if (keys[i])
+			return wait < 0 || wait > 10 ? 10 : wait;
+	if (display_flush)
+		display_flush(display);
+	return wait < 0 || wait > 250 ? 250 : wait;
 }
 
 static void settle_processes(void)
@@ -5372,8 +5461,8 @@ void cby_gui_window_run(int64_t win)
 				Uint64 now = SDL_GetTicks();
 				wait = next > now ? (Sint32)(next - now) : 0;
 			}
-			if (ev_step && (wait < 0 || wait > 10))
-				wait = 10;
+			if (ev_step)
+				wait = events_wait(wait);
 			if (videos_tick(win) && (wait < 0 || wait > 5))
 				wait = 5;
 			SDL_Event e;
@@ -5391,8 +5480,9 @@ void cby_gui_window_run(int64_t win)
 						handle(&e);
 					ev_step(0);
 				} else {
-					ev_step(wait < 0 ? 10 : wait);
+					ev_step(wait);
 				}
+				read_on();
 			} else if (SDL_WaitEventTimeout(&e, wait)) {
 				handle(&e);
 				while (SDL_PollEvent(&e))

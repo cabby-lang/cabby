@@ -536,17 +536,32 @@ static Volume volume_mac(void)
 	return v;
 }
 
+/* what was last read, and when: the level and whether it's muted are
+ * asked of one program (wpctl), so asked for one after the other (as a
+ * bar does, every few seconds) they're read once, not twice */
+static Volume volume_last;
+static struct timespec volume_read_at;
+static int volume_known;
+
 /* 0 the level (0 to 100; -1: not known), 1 whether it's muted (-1: not
  * known) */
 int64_t cby_volume_read(int64_t what)
 {
-	Volume v = as_mac() ? volume_mac() : volume_linux();
-	return what == 0 ? v.level : v.muted;
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	double age = (double)(now.tv_sec - volume_read_at.tv_sec) + (double)(now.tv_nsec - volume_read_at.tv_nsec) / 1e9;
+	if (!volume_known || age < 0 || age > 0.5) {
+		volume_last = as_mac() ? volume_mac() : volume_linux();
+		volume_read_at = now;
+		volume_known = 1;
+	}
+	return what == 0 ? volume_last.level : volume_last.muted;
 }
 
 /* the level, from 0 to 100: true if it was set */
 int cby_volume_set(int64_t level)
 {
+	volume_known = 0;   /* (read again after: it's changed) */
 	if (level < 0)
 		level = 0;
 	if (level > 100)
@@ -574,6 +589,7 @@ int cby_volume_set(int64_t level)
 /* muted (1) or not (0): true if it was done */
 int cby_volume_set_muted(int64_t yes)
 {
+	volume_known = 0;
 	if (as_mac()) {
 		char *out = apple(yes ? "set volume output muted true" : "set volume output muted false");
 		free(out);

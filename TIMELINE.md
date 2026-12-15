@@ -215,7 +215,7 @@ a section of their own.
 | 1.89.2 | 15 December | Tab comes to a window's `on_key` when there's nothing in it to move between (a canvas alone): Cabview's tools, with the keys |
 | 1.90.0 | 15 December | A canvas's right click (`on_right_click`), its button let go (`on_release`), and files dropped on it from another program (`on_drop`, `dropped`, `on_drag_over`): for CabRider's menu and its dragging and dropping |
 | 1.91.0 | 15 December | Files dragged out of a window into another program (`drag_out`, `on_dragged_out`, `dragged_as`), on Wayland: gui starts the drag itself, on SDL's connection; a canvas pressed and dragged is told where the mouse is outside it too |
-| 1.92.0 | 16 December | What's on a screen, as a picture (`gui.snapshot`), by the compositor's screencopy; and keys typed for a person into the window with the keyboard (`gui.type_key`), by a virtual keyboard: for cabbar's workspace carousel and on-screen keyboard |
+| 1.92.0 | 16 December | What's on a screen, as a picture (`gui.snapshot`), by the compositor's screencopy; and keys typed for a person into the window with the keyboard (`gui.type_key`), by a virtual keyboard: for cabbar's workspace carousel and on-screen keyboard. And quicker: no drawing after a timer or a mouse move unless asked, waiting on Wayland's connection, fonts' files kept |
 
 ---
 
@@ -3446,6 +3446,21 @@ written out as wayland-scanner would write them, as the layer shell is, so
 gui needs no Wayland headers to build. Tried on Sway: a screen read back
 with its colors the right way round, and keys typed from a panel that never
 takes the keyboard into the window that has it.
+
+And quicker, measured on Sway with software drawing (a slow computer's
+worst case): a window was drawn again after every timer's handler and every
+move of the mouse, whether anything had changed or not, so CabRider (a timer
+every 40 milliseconds) drew itself 25 times a second doing nothing, at 140%
+of a processor; now only what asks (`redraw`) is drawn, and it's 0.1%. A
+window whose program watches files or processes looked at them every 10
+milliseconds, a hundred wakes a second; on Wayland it now waits on the
+window's connection too, and wakes for what's due (Cabemu: 4 a second).
+What a program's processes print is read on before a frame's drawn (for up
+to 8 milliseconds): Cabemu showing `seq 1 20000` took a second, now a
+tenth. fc-match's answers are kept (~/.cache/cabby/fonts) while
+fontconfig's settings are unchanged, so a program starting doesn't start it
+for each font; and the sound's level and whether it's muted are read with
+one wpctl, not two.
 
 ## Along the way (dates not recorded)
 

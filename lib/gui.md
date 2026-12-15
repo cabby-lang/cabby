@@ -580,7 +580,7 @@ that isn't one is a panic that says so.
 | `void picture_part double FromX, double FromY, double FromWidth, double FromHeight, double X, double Y, double Width, double Height, const images.picture &Picture` | A part of it (`FromWidth` by `FromHeight` of its pixels, from `FromX, FromY`) drawn `Width` by `Height` at `X, Y`: a photo zoomed in, only what shows of it drawn. |
 | `void save const str &Path` | Saves what `on_draw` draws as a PNG picture. |
 | `void on_click handler h` | Calls `h` when the canvas is clicked (with any mouse button). |
-| `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it. `gui.mouse_held` says whether its button is held down: dragging a slider. |
+| `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it (call `redraw` when what's lit changes: moving the mouse doesn't draw it again by itself). `gui.mouse_held` says whether its button is held down: dragging a slider. |
 | `int clicks const` | The last click's: 1, or 2 for a double click. `gui.ctrl_held` and `gui.shift_held` say whether those keys are held, to choose several things with clicks. |
 | `void on_wheel handler h` | Calls `h` when the mouse wheel turns over it; `double wheel_steps const` says how far (up: more than 0), and `mouse_x` and `mouse_y` where. |
 | `void on_right_click handler h` | Calls `h` when the canvas is clicked with the right button; `mouse_x` and `mouse_y` say where: a menu of what can be done there, drawn on the canvas. |
@@ -875,6 +875,11 @@ Timers are handlers that the clock calls, with the same rules as other
 handlers. They run only while their window is open and stop when it closes.
 A busy computer may call a timer a little late, so for exact timing count
 the calls rather than trusting each to be on time (tutorial 54).
+
+A timer's handler, and `on_mouse_move`'s, don't draw the window again by
+themselves, as a click's or a key's do: a canvas that changes in one calls
+`redraw` (a part whose text is set is drawn again anyway). A timer ten times
+a second that changes nothing then costs nothing to draw.
 
 `gui.now_ms` is the time in milliseconds, counted from some start, for how
 long since something (the mouse last moved, a slideshow's last picture).
