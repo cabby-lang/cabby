@@ -2891,6 +2891,15 @@ static void set_focus(int64_t win, int64_t id)
 	w->dirty = 1;
 }
 
+/* how many things in a window Tab can go to */
+static int focusables(int64_t win)
+{
+	int64_t *order = malloc(sizeof *order * (size_t)(nitems + 1));
+	int n = focus_order(items[win - 1].box, order, 0);
+	free(order);
+	return n;
+}
+
 static void move_focus(int64_t win, int by)
 {
 	int64_t *order = malloc(sizeof *order * (size_t)(nitems + 1));
@@ -4401,7 +4410,9 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 			return;
 		}
 	}
-	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL) && !(w->texted.fn && !takes_text(w->focus))) {
+	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL) && !(w->texted.fn && !takes_text(w->focus)) && !(w->keyed.fn && focusables(win) <= 1)) {
+		/* (with nothing else to move to, one canvas alone, a window with
+		 * on_key has Tab itself: a photo viewer's own tools) */
 		/* (a window taking text itself has Tab too: a terminal's completion) */
 		focus_visible = 1;
 		move_focus(win, (mods & SDL_KMOD_SHIFT) ? -1 : 1);

@@ -109,7 +109,7 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `str chosen_file const` | The full path of the file the last file dialog chose. |
 | `gui.menu add_menu const str &Title` | A menu on the window's menu bar. See [Menus and shortcuts](#menus-and-shortcuts). |
 | `void add_shortcut const str &Keys, handler h` | Calls `h` when these keys are pressed: `"Ctrl+S"`, `"F5"`. |
-| `void on_key handler h` | Calls `h` for a key nothing in the window uses: not typed into a text box, not a shortcut, not Tab. The arrow keys come here too, once there's an `on_key` (Tab still moves between things). See [Keys of the window's own](#keys-of-the-windows-own). |
+| `void on_key handler h` | Calls `h` for a key nothing in the window uses: not typed into a text box, not a shortcut, not Tab. The arrow keys come here too, once there's an `on_key` (Tab still moves between things, unless there's nothing to move between: then it comes here too). See [Keys of the window's own](#keys-of-the-windows-own). |
 | `void on_text handler h` | Calls `h` with what's typed, as text, when nothing that takes text (a text box) has the keys: a window that takes typing itself, as a terminal does. It's what the person meant to type: `"A"` with Shift, `"é"` or `"{"` as their keyboard's layout makes it, a word from an input method. Keys that type a character then come here only, not to `on_key`; the rest (Enter, the arrows, Ctrl+C, and Tab, which then doesn't move between things) still go to `on_key`. |
 | `str typed_text const` | What `on_text` was called for. |
 | `str key const` | The key `on_key` was called for, named as `read_key` names keys: `"q"`, `"Q"`, `" "`, `"up"`, `"enter"`, `"escape"`, `"f5"`, and `"ctrl+r"` or `"alt+x"` with those held; Shift with a key named so is said too (`"shift+enter"`, `"shift+page_up"`), and with a character is in it (`"Q"`). |
@@ -721,6 +721,40 @@ Q -> photo 2
 What a text box has the keys for (typing, the arrows inside it) stays the
 text box's, and a shortcut (`add_shortcut`, a menu's) comes before
 `on_key`. In tui, Esc and Ctrl+Q still close the window.
+
+Tab moves between the things in a window that take the keys. A window
+with nothing to move between (a canvas alone, or nothing at all) and an
+`on_key` has Tab itself, and Shift+Tab: a photo viewer going through its
+own tools, drawn on its canvas.
+
+<!-- gui: press-key Tab; press-key Shift+Tab; close -->
+```cabby
+use gui
+
+object pad : gui.window {
+	gui.canvas C
+
+	void build {
+		C = add_canvas 200, 100
+		on_key pressed
+	}
+
+	void pressed {
+		println key
+	}
+}
+
+int main {
+	pad P
+	P.run
+	return 0
+}
+```
+
+```text
+tab
+shift+tab
+```
 
 ## Handlers
 
