@@ -88,6 +88,7 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `void build` | Override it: add the window's contents and handlers. `run` calls it once. |
 | `void run` | Builds the window (the first time), shows it, and handles what happens in it. Returns when it is closed. |
 | `void set_title const str &Title` | The title in the window's title bar. |
+| `void set_margin int Pixels` | The room round what's in it, in pixels (12 unless it's set): `0`, and what's in it goes to its edges, as a photo viewer's picture does. |
 | `void set_size int Width, int Height` | The size it opens at, in pixels (420 × 300 if not set). A panel's changes while it shows, too: a stack of notifications growing. |
 | `void close` | Closes the window, so `run` returns (a shown window is hidden). |
 | `void show` | Builds the window (the first time) and shows it, but carries on, where `run` waits: it's handled while another window runs. See [Several windows](#several-windows). |
@@ -575,6 +576,8 @@ that isn't one is a panic that says so.
 | `void image double X, double Y, const str &Path` | A picture from a file (PNG, JPEG, BMP, GIF or SVG, an SVG at the size it says it is), its top left corner at `X, Y`. It's read once, and kept. For an icon from an icon theme, `images.load_fitted` draws an SVG sharp at the size wanted, for `picture`. |
 | `void image_fitted double X, double Y, double Width, double Height, const str &Path` | The same, as big as fits in `Width` by `Height`, in their middle, its shape kept: a preview. `gui.is_picture Path` says first whether a file is one (its first bytes are looked at, not the whole of it). |
 | `void picture double X, double Y, const images.picture &Picture` | A picture in memory ([images](images.md)), its top left corner at `X, Y`: one a worker drew, say. Its pixels go to the screen again only when they've changed, so it can be shown on every redraw. |
+| `void picture_scaled double X, double Y, double Width, double Height, const images.picture &Picture` | The same, drawn `Width` by `Height`: made bigger or smaller by the screen's own hardware, so a photo of millions of pixels fits a window at once, with no scaled copy made. |
+| `void picture_part double FromX, double FromY, double FromWidth, double FromHeight, double X, double Y, double Width, double Height, const images.picture &Picture` | A part of it (`FromWidth` by `FromHeight` of its pixels, from `FromX, FromY`) drawn `Width` by `Height` at `X, Y`: a photo zoomed in, only what shows of it drawn. |
 | `void save const str &Path` | Saves what `on_draw` draws as a PNG picture. |
 | `void on_click handler h` | Calls `h` when the canvas is clicked (with any mouse button). |
 | `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it. `gui.mouse_held` says whether its button is held down: dragging a slider. |
@@ -756,6 +759,11 @@ Timers are handlers that the clock calls, with the same rules as other
 handlers. They run only while their window is open and stop when it closes.
 A busy computer may call a timer a little late, so for exact timing count
 the calls rather than trusting each to be on time (tutorial 54).
+
+`gui.now_ms` is the time in milliseconds, counted from some start, for how
+long since something (the mouse last moved, a slideshow's last picture).
+Under a test script it's the script's clock, which `wait` moves on, so
+timings like those can be tested without waiting for them.
 
 ## Dialogs
 

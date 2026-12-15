@@ -311,6 +311,16 @@ void cby_gtk_window_set_title(int64_t win, const char *title)
 	gtk_window_set_title(GTK_WINDOW(item(win, K_WINDOW)->w), title);
 }
 
+void cby_gtk_window_set_margin(int64_t win, int pixels)
+{
+	GtkWidget *box = item(win, K_WINDOW)->box;
+	int m = pixels < 0 ? 0 : pixels;
+	gtk_widget_set_margin_top(box, m);
+	gtk_widget_set_margin_bottom(box, m);
+	gtk_widget_set_margin_start(box, m);
+	gtk_widget_set_margin_end(box, m);
+}
+
 void cby_gtk_window_set_size(int64_t win, int width, int height)
 {
 	gtk_window_set_default_size(GTK_WINDOW(item(win, K_WINDOW)->w), width, height);
@@ -1190,6 +1200,7 @@ void cby_gtk_window_on_focus(int64_t win, void *obj, void *fn) { (void)obj; (voi
 
 int cby_gtk_ctrl_held(void) { return 0; }
 int cby_gtk_mouse_held(void) { return 0; }
+int64_t cby_gtk_now_ms(void) { return g_get_monotonic_time() / 1000; }
 int cby_gtk_shift_held(void) { return 0; }
 
 /* a picture's file, by its name (gtk reads it with cairo, which takes PNGs) */
@@ -1272,7 +1283,31 @@ typedef struct {
 static PictureShown pictures_shown[64];
 static uint64_t pictures_clock;
 
+static void gtk_picture_part(int64_t id, int64_t pic, double sx, double sy, double sw, double sh,
+			     double x, double y, double dw, double dh);
+
 void cby_gtk_canvas_picture(int64_t id, double x, double y, int64_t pic)
+{
+	gtk_picture_part(id, pic, 0, 0, 0, 0, x, y, -1, -1);
+}
+
+void cby_gtk_canvas_picture_scaled(int64_t id, double x, double y, double w, double h, int64_t pic)
+{
+	if (w > 0 && h > 0)
+		gtk_picture_part(id, pic, 0, 0, 0, 0, x, y, w, h);
+}
+
+void cby_gtk_canvas_picture_part(int64_t id, double sx, double sy, double sw, double sh,
+				 double x, double y, double w, double h, int64_t pic)
+{
+	if (sw > 0 && sh > 0 && w > 0 && h > 0)
+		gtk_picture_part(id, pic, sx, sy, sw, sh, x, y, w, h);
+}
+
+/* a picture's part (all of it if Sw is 0) drawn Dw by Dh at X, Y (its own
+ * size if Dw is less than 0) */
+static void gtk_picture_part(int64_t id, int64_t pic, double sx, double sy, double sw, double sh,
+			     double x, double y, double dw, double dh)
 {
 	cairo_t *cr = pen(id);
 	int w = 0, h = 0;
@@ -1318,8 +1353,19 @@ void cby_gtk_canvas_picture(int64_t id, double x, double y, int64_t pic)
 	}
 	s->used = ++pictures_clock;
 	cairo_save(cr);
-	cairo_set_source_surface(cr, s->surface, x, y);
-	cairo_paint(cr);
+	if (dw < 0) {
+		cairo_set_source_surface(cr, s->surface, x, y);
+		cairo_paint(cr);
+	} else {
+		double fw = sw > 0 ? sw : w, fh = sh > 0 ? sh : h;
+		cairo_rectangle(cr, x, y, dw, dh);
+		cairo_clip(cr);
+		cairo_translate(cr, x, y);
+		cairo_scale(cr, dw / fw, dh / fh);
+		cairo_set_source_surface(cr, s->surface, -sx, -sy);
+		cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+		cairo_paint(cr);
+	}
 	cairo_restore(cr);
 }
 

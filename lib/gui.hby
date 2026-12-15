@@ -37,6 +37,7 @@ use images
 extern long cby_gui_window_new void
 extern long cby_gui_window_box long win
 extern void cby_gui_window_set_title long win, str title
+extern void cby_gui_window_set_margin long win, int pixels
 extern void cby_gui_window_set_size long win, int width, int height
 extern void cby_gui_window_run long win
 extern void cby_gui_window_close long win
@@ -62,6 +63,7 @@ extern void cby_gui_canvas_image_fitted long canvas, double x, double y, double 
 extern bool cby_gui_is_picture str path
 extern bool cby_gui_ctrl_held void
 extern bool cby_gui_mouse_held void
+extern long cby_gui_now_ms void
 extern bool cby_gui_shift_held void
 extern int cby_gui_canvas_clicks long canvas
 extern double cby_gui_canvas_wheel_steps long canvas
@@ -157,6 +159,8 @@ extern void cby_gui_canvas_polygon long canvas, int filled, long numbers
 extern void cby_gui_canvas_text long canvas, double x, double y, str text
 extern void cby_gui_canvas_image long canvas, double x, double y, str path
 extern void cby_gui_canvas_picture long canvas, double x, double y, long picture
+extern void cby_gui_canvas_picture_scaled long canvas, double x, double y, double w, double h, long picture
+extern void cby_gui_canvas_picture_part long canvas, double sx, double sy, double sw, double sh, double x, double y, double w, double h, long picture
 extern void cby_gui_canvas_save long canvas, str path
 extern int cby_gui_canvas_mouse_x long canvas
 extern int cby_gui_canvas_mouse_y long canvas
@@ -600,6 +604,20 @@ object gui.canvas : gui.widget {
 		cby_gui_canvas_picture Id, X, Y, Picture.Id
 	}
 
+	// a picture in memory drawn Width by Height at X, Y: made bigger or
+	// smaller by the screen's own hardware (a photo fitted to a window, at
+	// once, without a scaled copy made)
+	void picture_scaled double X, double Y, double Width, double Height, const images.picture &Picture {
+		cby_gui_canvas_picture_scaled Id, X, Y, Width, Height, Picture.Id
+	}
+
+	// a part of a picture (From X, From Y, From Width by From Height of its
+	// pixels) drawn Width by Height at X, Y: a photo zoomed in, only what
+	// shows of it drawn
+	void picture_part double FromX, double FromY, double FromWidth, double FromHeight, double X, double Y, double Width, double Height, const images.picture &Picture {
+		cby_gui_canvas_picture_part Id, FromX, FromY, FromWidth, FromHeight, X, Y, Width, Height, Picture.Id
+	}
+
 	// what on_draw draws, saved as a PNG picture
 	void save const str &Path {
 		cby_gui_canvas_save Id, Path
@@ -985,6 +1003,13 @@ object gui.window : gui.container {
 		cby_gui_window_set_title Win, Title
 	}
 
+	// the room round what's in it, in pixels (12 unless it's set): 0, and
+	// what's in it goes to its edges (a photo viewer's picture)
+	void set_margin int Pixels {
+		open
+		cby_gui_window_set_margin Win, Pixels
+	}
+
 	void set_size int Width, int Height {
 		open
 		cby_gui_window_set_size Win, Width, Height
@@ -1251,6 +1276,13 @@ list str gui.screens {
 // its first bytes looked at, not the whole of it
 bool gui.is_picture const str &Path {
 	return cby_gui_is_picture Path
+}
+
+// the time now in milliseconds, counted from some start: for how long
+// since something. Under a test script it's the script's clock, which
+// `wait` moves on, so timings can be tested.
+long gui.now_ms {
+	return cby_gui_now_ms
 }
 
 // whether the mouse's button is held down now: in on_mouse_move, dragging

@@ -195,6 +195,7 @@ typedef struct Item {
 	int sized;            /* set_size was called */
 	int running;          /* run's loop is this window's (shown ones are handled by it) */
 	int is_layer;         /* drawn as a layer surface (Wayland), not a window */
+	int margin;           /* windows: the room round their contents, as set (set_margin), plus 1 (0: the usual) */
 	int was_hidden;       /* shown, then hidden: its timers start again when it's shown */
 	int see_through;      /* its background can be seen through (set_background "transparent") */
 	int has_keys;         /* windows: it has the keyboard (the one in front) */
@@ -809,7 +810,7 @@ static void place(int64_t id, int x, int y, int w, int h)
 static int bar_h(int64_t win) { return items[win - 1].nmenus ? BAR_H : 0; }
 
 /* the room round a window's contents (none in a panel: a bar is all its own) */
-static int margin_of(int64_t win) { return items[win - 1].panel ? 0 : MARGIN; }
+static int margin_of(int64_t win) { return items[win - 1].margin ? items[win - 1].margin - 1 : items[win - 1].panel ? 0 : MARGIN; }
 
 static void layout(int64_t win)
 {
@@ -844,6 +845,15 @@ int64_t cby_gui_window_new(void)
 }
 
 int64_t cby_gui_window_box(int64_t win) { return item(win, K_WINDOW)->box; }
+
+/* the room round its contents, in pixels (12 if not set; 0: they go to
+ * its edges, as a photo viewer's) */
+void cby_gui_window_set_margin(int64_t win, int pixels)
+{
+	Item *w = item(win, K_WINDOW);
+	w->margin = (pixels < 0 ? 0 : pixels) + 1;
+	w->dirty = 1;
+}
 
 void cby_gui_window_set_title(int64_t win, const char *title)
 {
@@ -2040,6 +2050,9 @@ void cby_gui_canvas_on_wheel(int64_t id, void *obj, void *fn) { item(id, K_CANVA
 static int script_held;   /* a test script's "drag": the button held as the mouse moves */
 
 /* whether the mouse's main button is held down now: dragging, as the mouse moves */
+/* the time in ms, from some start: the script's clock under a test script */
+int64_t cby_gui_now_ms(void) { return (int64_t)now_ms(); }
+
 bool cby_gui_mouse_held(void) { return (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0 || script_held; }
 
 /* the keys held now (with a click: Ctrl to add to what's chosen, Shift for a run of them) */
@@ -2081,10 +2094,12 @@ static void forget_pictures_shown(SDL_Renderer *r)
 	PICTURES_SAY("renderer %p gone: %d picture%s forgotten", (void *)r, n, n == 1 ? "" : "s");
 }
 
-void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
+/* a picture's texture, made (or brought up to date) for the window being
+ * drawn: kept for the next draw, the 64 last shown */
+static SDL_Texture *texture_of_picture(int64_t id, int64_t pic, int *pw, int *ph)
 {
-	pen_for(id);
 	static int failures_said;
+	(void)failures_said;
 	const char *where = debug_pictures() ? items[items[id - 1].win - 1].title : NULL;
 	where = where ? where : "(untitled)";
 	int w = 0, h = 0;
@@ -2116,23 +2131,84 @@ void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
 		if (!s->texture) {
 			PICTURES_SAY("picture %llu (%dx%d) in '%s': no texture made, on renderer %p: %s",
 				(unsigned long long)serial, w, h, where, (void *)renderer, SDL_GetError());
-			return;
+			return NULL;
 		}
 		PICTURES_SAY("picture %llu (%dx%d) in '%s': texture %p made, on renderer %p (slot %d)",
 			(unsigned long long)serial, w, h, where, (void *)s->texture, (void *)renderer, (int)(s - pictures_shown));
 		SDL_SetTextureBlendMode(s->texture, SDL_BLENDMODE_BLEND);
+		SDL_SetTextureScaleMode(s->texture, SDL_SCALEMODE_LINEAR);
+		/* (the screen's memory kept to 512 MB of them: a photo viewer's
+		 * photos, 48 MB each, would fill it; those shown longest ago go) */
+		for (;;) {
+			int64_t bytes = 0;
+			PictureShown *lru = NULL;
+			for (int i = 0; i < 64; i++) {
+				PictureShown *o = &pictures_shown[i];
+				if (!o->texture || o->owner != renderer)
+					continue;
+				bytes += (int64_t)o->w * o->h * 4;
+				if (o != s && (!lru || o->used < lru->used))
+					lru = o;
+			}
+			if (bytes <= 512ll * 1024 * 1024 || !lru)
+				break;
+			SDL_DestroyTexture(lru->texture);
+			lru->texture = NULL;
+			lru->serial = 0;
+		}
 	}
 	if (s->version != version) {
 		SDL_UpdateTexture(s->texture, NULL, px, w * 4);
 		s->version = version;
 	}
 	s->used = ++pictures_clock;
+	*pw = w;
+	*ph = h;
+	return s->texture;
+}
+
+/* a picture's part (Sx, Sy, Sw by Sh of its pixels: all of it if Sw is 0)
+ * drawn at X, Y, W by H on the canvas: made bigger or smaller by the
+ * screen's own hardware, so a photo of millions of pixels is shown at any
+ * size, zoomed in or fitted, at once */
+static void draw_picture(int64_t id, int64_t pic, double sx, double sy, double sw, double sh,
+			 double x, double y, double w, double h)
+{
+	static int failures_said;
+	int pw = 0, ph = 0;
+	SDL_Texture *t = texture_of_picture(id, pic, &pw, &ph);
+	if (!t)
+		return;
+	if (w < 0)
+		w = pw, h = ph;
+	SDL_FRect from = { (float)sx, (float)sy, (float)(sw > 0 ? sw : pw), (float)(sh > 0 ? sh : ph) };
 	SDL_FRect r = { (float)x, (float)y, (float)w, (float)h };
-	if (!SDL_RenderTexture(renderer, s->texture, NULL, &r) && debug_pictures() && failures_said < 200) {
+	if (!SDL_RenderTexture(renderer, t, &from, &r) && debug_pictures() && failures_said < 200) {
 		failures_said++;
-		PICTURES_SAY("picture %llu (%dx%d) in '%s' at %.0f,%.0f: NOT DRAWN (texture %p, renderer %p): %s",
-			(unsigned long long)serial, w, h, where, x, y, (void *)s->texture, (void *)renderer, SDL_GetError());
+		PICTURES_SAY("picture (%dx%d) at %.0f,%.0f: NOT DRAWN (texture %p, renderer %p): %s",
+			pw, ph, x, y, (void *)t, (void *)renderer, SDL_GetError());
 	}
+}
+
+void cby_gui_canvas_picture(int64_t id, double x, double y, int64_t pic)
+{
+	pen_for(id);
+	draw_picture(id, pic, 0, 0, 0, 0, x, y, -1, -1);
+}
+
+void cby_gui_canvas_picture_scaled(int64_t id, double x, double y, double w, double h, int64_t pic)
+{
+	pen_for(id);
+	if (w > 0 && h > 0)
+		draw_picture(id, pic, 0, 0, 0, 0, x, y, w, h);
+}
+
+void cby_gui_canvas_picture_part(int64_t id, double sx, double sy, double sw, double sh,
+				 double x, double y, double w, double h, int64_t pic)
+{
+	pen_for(id);
+	if (sw > 0 && sh > 0 && w > 0 && h > 0)
+		draw_picture(id, pic, sx, sy, sw, sh, x, y, w, h);
 }
 
 /* what on_draw draws, saved as a PNG file */
