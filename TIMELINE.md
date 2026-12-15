@@ -3367,7 +3367,9 @@ a scaled copy made first. `C.picture_scaled X, Y, W, H, Picture` draws
 it W by H (a photo of millions of pixels fitted to a window, at once);
 `C.picture_part FromX, FromY, FromW, FromH, X, Y, W, H, Picture` draws a
 part of it (a photo zoomed in: only what shows of it). With `use gtk`,
-cairo does the same.
+cairo does the same. And `set_margin` on a window: the room round what's in
+it (12 unless it's set); 0, and a canvas goes to its edges. `gui.now_ms`:
+the time, the script's clock under a test script.
 
 ## Along the way (dates not recorded)
 

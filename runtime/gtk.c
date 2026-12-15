@@ -311,6 +311,16 @@ void cby_gtk_window_set_title(int64_t win, const char *title)
 	gtk_window_set_title(GTK_WINDOW(item(win, K_WINDOW)->w), title);
 }
 
+void cby_gtk_window_set_margin(int64_t win, int pixels)
+{
+	GtkWidget *box = item(win, K_WINDOW)->box;
+	int m = pixels < 0 ? 0 : pixels;
+	gtk_widget_set_margin_top(box, m);
+	gtk_widget_set_margin_bottom(box, m);
+	gtk_widget_set_margin_start(box, m);
+	gtk_widget_set_margin_end(box, m);
+}
+
 void cby_gtk_window_set_size(int64_t win, int width, int height)
 {
 	gtk_window_set_default_size(GTK_WINDOW(item(win, K_WINDOW)->w), width, height);
@@ -1190,6 +1200,7 @@ void cby_gtk_window_on_focus(int64_t win, void *obj, void *fn) { (void)obj; (voi
 
 int cby_gtk_ctrl_held(void) { return 0; }
 int cby_gtk_mouse_held(void) { return 0; }
+int64_t cby_gtk_now_ms(void) { return g_get_monotonic_time() / 1000; }
 int cby_gtk_shift_held(void) { return 0; }
 
 /* a picture's file, by its name (gtk reads it with cairo, which takes PNGs) */

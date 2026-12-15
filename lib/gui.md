@@ -88,6 +88,7 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `void build` | Override it: add the window's contents and handlers. `run` calls it once. |
 | `void run` | Builds the window (the first time), shows it, and handles what happens in it. Returns when it is closed. |
 | `void set_title const str &Title` | The title in the window's title bar. |
+| `void set_margin int Pixels` | The room round what's in it, in pixels (12 unless it's set): `0`, and what's in it goes to its edges, as a photo viewer's picture does. |
 | `void set_size int Width, int Height` | The size it opens at, in pixels (420 × 300 if not set). A panel's changes while it shows, too: a stack of notifications growing. |
 | `void close` | Closes the window, so `run` returns (a shown window is hidden). |
 | `void show` | Builds the window (the first time) and shows it, but carries on, where `run` waits: it's handled while another window runs. See [Several windows](#several-windows). |
@@ -758,6 +759,11 @@ Timers are handlers that the clock calls, with the same rules as other
 handlers. They run only while their window is open and stop when it closes.
 A busy computer may call a timer a little late, so for exact timing count
 the calls rather than trusting each to be on time (tutorial 54).
+
+`gui.now_ms` is the time in milliseconds, counted from some start, for how
+long since something (the mouse last moved, a slideshow's last picture).
+Under a test script it's the script's clock, which `wait` moves on, so
+timings like those can be tested without waiting for them.
 
 ## Dialogs
 

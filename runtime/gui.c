@@ -195,6 +195,7 @@ typedef struct Item {
 	int sized;            /* set_size was called */
 	int running;          /* run's loop is this window's (shown ones are handled by it) */
 	int is_layer;         /* drawn as a layer surface (Wayland), not a window */
+	int margin;           /* windows: the room round their contents, as set (set_margin), plus 1 (0: the usual) */
 	int was_hidden;       /* shown, then hidden: its timers start again when it's shown */
 	int see_through;      /* its background can be seen through (set_background "transparent") */
 	int has_keys;         /* windows: it has the keyboard (the one in front) */
@@ -809,7 +810,7 @@ static void place(int64_t id, int x, int y, int w, int h)
 static int bar_h(int64_t win) { return items[win - 1].nmenus ? BAR_H : 0; }
 
 /* the room round a window's contents (none in a panel: a bar is all its own) */
-static int margin_of(int64_t win) { return items[win - 1].panel ? 0 : MARGIN; }
+static int margin_of(int64_t win) { return items[win - 1].margin ? items[win - 1].margin - 1 : items[win - 1].panel ? 0 : MARGIN; }
 
 static void layout(int64_t win)
 {
@@ -844,6 +845,15 @@ int64_t cby_gui_window_new(void)
 }
 
 int64_t cby_gui_window_box(int64_t win) { return item(win, K_WINDOW)->box; }
+
+/* the room round its contents, in pixels (12 if not set; 0: they go to
+ * its edges, as a photo viewer's) */
+void cby_gui_window_set_margin(int64_t win, int pixels)
+{
+	Item *w = item(win, K_WINDOW);
+	w->margin = (pixels < 0 ? 0 : pixels) + 1;
+	w->dirty = 1;
+}
 
 void cby_gui_window_set_title(int64_t win, const char *title)
 {
@@ -2040,6 +2050,9 @@ void cby_gui_canvas_on_wheel(int64_t id, void *obj, void *fn) { item(id, K_CANVA
 static int script_held;   /* a test script's "drag": the button held as the mouse moves */
 
 /* whether the mouse's main button is held down now: dragging, as the mouse moves */
+/* the time in ms, from some start: the script's clock under a test script */
+int64_t cby_gui_now_ms(void) { return (int64_t)now_ms(); }
+
 bool cby_gui_mouse_held(void) { return (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0 || script_held; }
 
 /* the keys held now (with a click: Ctrl to add to what's chosen, Shift for a run of them) */

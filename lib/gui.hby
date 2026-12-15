@@ -37,6 +37,7 @@ use images
 extern long cby_gui_window_new void
 extern long cby_gui_window_box long win
 extern void cby_gui_window_set_title long win, str title
+extern void cby_gui_window_set_margin long win, int pixels
 extern void cby_gui_window_set_size long win, int width, int height
 extern void cby_gui_window_run long win
 extern void cby_gui_window_close long win
@@ -62,6 +63,7 @@ extern void cby_gui_canvas_image_fitted long canvas, double x, double y, double 
 extern bool cby_gui_is_picture str path
 extern bool cby_gui_ctrl_held void
 extern bool cby_gui_mouse_held void
+extern long cby_gui_now_ms void
 extern bool cby_gui_shift_held void
 extern int cby_gui_canvas_clicks long canvas
 extern double cby_gui_canvas_wheel_steps long canvas
@@ -1001,6 +1003,13 @@ object gui.window : gui.container {
 		cby_gui_window_set_title Win, Title
 	}
 
+	// the room round what's in it, in pixels (12 unless it's set): 0, and
+	// what's in it goes to its edges (a photo viewer's picture)
+	void set_margin int Pixels {
+		open
+		cby_gui_window_set_margin Win, Pixels
+	}
+
 	void set_size int Width, int Height {
 		open
 		cby_gui_window_set_size Win, Width, Height
@@ -1267,6 +1276,13 @@ list str gui.screens {
 // its first bytes looked at, not the whole of it
 bool gui.is_picture const str &Path {
 	return cby_gui_is_picture Path
+}
+
+// the time now in milliseconds, counted from some start: for how long
+// since something. Under a test script it's the script's clock, which
+// `wait` moves on, so timings can be tested.
+long gui.now_ms {
+	return cby_gui_now_ms
 }
 
 // whether the mouse's button is held down now: in on_mouse_move, dragging
