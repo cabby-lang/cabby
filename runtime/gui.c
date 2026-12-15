@@ -4789,6 +4789,7 @@ static void right_click(int64_t win, double mx, double my)
 /* the paths being dropped: gathered as they come, handed on at the end */
 static char **drop_paths;
 static int ndrop_paths;
+static int64_t drop_window;   /* the window a drop's on (its end may not say) */
 static int64_t drag_canvas;   /* the canvas told files are over it (0: none) */
 
 static void drops_clear(void)
@@ -4808,11 +4809,52 @@ static void drops_add(const char *path)
 	drop_paths[ndrop_paths++] = strdup(path);
 }
 
+/* text dropped: its file:// URIs, a line each, as files (%XX decoded);
+ * text that isn't any, left */
+static void drops_add_uris(const char *text)
+{
+	if (!text)
+		return;
+	char *copy = strdup(text);
+	for (char *save = NULL, *line = strtok_r(copy, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+		if (strncmp(line, "file://", 7) != 0)
+			continue;
+		const char *p = line + 7;
+		p = strchr(p, '/');   /* (past the host, if there is one) */
+		if (!p)
+			continue;
+		char *path = malloc(strlen(p) + 1), *o = path;
+		for (; *p; p++) {
+			if (*p == '%' && isxdigit((unsigned char)p[1]) && isxdigit((unsigned char)p[2])) {
+				char hex[3] = { p[1], p[2], 0 };
+				*o++ = (char)strtol(hex, NULL, 16);
+				p += 2;
+			} else
+				*o++ = *p;
+		}
+		*o = 0;
+		drops_add(path);
+		free(path);
+	}
+	free(copy);
+}
+
 /* files dragged over a window, at x, y (its own pixels), or dropped there
  * (done): the canvas under them told (on_drag_over as they move, and once
  * with -1, -1 as they leave it; on_drop with the paths) */
+static double drop_last_x = -1, drop_last_y = -1;   /* where it was last over */
+
 static void drop_at(int64_t win, double mx, double my, int done)
 {
+	/* (its end said nowhere in the window, by some SDLs: where it was last) */
+	if (done && !canvas_with(win, mx, my, offsetof(Item, dropped_on)) && drop_last_x >= 0) {
+		mx = drop_last_x;
+		my = drop_last_y;
+	}
+	if (!done) {
+		drop_last_x = mx;
+		drop_last_y = my;
+	}
 	int64_t over = canvas_with(win, mx, my, offsetof(Item, drag_over));
 	int64_t onto = canvas_with(win, mx, my, offsetof(Item, dropped_on));
 	if (drag_canvas && (drag_canvas != over || done)) {
@@ -4836,6 +4878,7 @@ static void drop_at(int64_t win, double mx, double my, int done)
 			call(it->dropped_on, it->win);
 		}
 		drops_clear();
+		drop_last_x = drop_last_y = -1;
 	} else if (over) {
 		Item *it = &items[over - 1];
 		it->mouse_x = (int)floor(mx - it->x);
@@ -4910,7 +4953,13 @@ static void handle(SDL_Event *e)
 		break;
 	case SDL_EVENT_DROP_BEGIN: case SDL_EVENT_DROP_FILE: case SDL_EVENT_DROP_TEXT:
 	case SDL_EVENT_DROP_COMPLETE: case SDL_EVENT_DROP_POSITION:
+		/* (a drop's end may come without its window, from a newer SDL: the
+		 * one it began on, then) */
 		win = window_of(e->drop.windowID);
+		if (win)
+			drop_window = win;
+		else
+			win = drop_window;
 		break;
 	}
 	if (debug_keys() && (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP))
@@ -5010,6 +5059,12 @@ static void handle(SDL_Event *e)
 		break;
 	case SDL_EVENT_DROP_FILE:
 		drops_add(e->drop.data);
+		drop_at(win, e->drop.x, e->drop.y, 0);
+		break;
+	case SDL_EVENT_DROP_TEXT:
+		/* (files offered as text, a file:// URI a line, as some programs
+		 * and SDLs give them: files too) */
+		drops_add_uris(e->drop.data);
 		drop_at(win, e->drop.x, e->drop.y, 0);
 		break;
 	case SDL_EVENT_DROP_POSITION:
