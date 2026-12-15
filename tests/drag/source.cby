@@ -1,0 +1,39 @@
+use gui
+use shell
+
+// a window to drag a file out of: pressed and dragged out of it, the file goes
+object source : gui.window {
+	gui.canvas C
+	bool Gone
+
+	void build {
+		set_title "dragsource"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_mouse_move moved
+		C.on_dragged_out done
+	}
+
+	void draw {
+		C.fill_with "#1e1e2e"
+	}
+
+	void moved {
+		if gui.mouse_held && !Gone && (C.mouse_x < 0 || C.mouse_x >= C.width) {
+			list str Paths = {shell.get("DRAG_FROM") + "/hello.txt", shell.get("DRAG_FROM") + "/b c.txt"}
+			Gone = C.drag_out Paths
+			stderr println "drag began:", Gone
+		}
+	}
+
+	void done {
+		stderr println "drag over:", C.dragged_as
+		close
+	}
+}
+
+int main {
+	source S
+	S.run
+	return 0
+}

@@ -214,6 +214,7 @@ a section of their own.
 | 1.89.1 | 15 December | Photos read quickly: a JPEG by libjpeg-turbo when it's there, read smaller as it's read (`images.load_near`, and `load_fitted`); a big picture halved, turned and mirrored many times quicker; a file's size from its first bytes; a gui program's app id said outright (its name); a worker started again from its own message handler kept its messages |
 | 1.89.2 | 15 December | Tab comes to a window's `on_key` when there's nothing in it to move between (a canvas alone): Cabview's tools, with the keys |
 | 1.90.0 | 15 December | A canvas's right click (`on_right_click`), its button let go (`on_release`), and files dropped on it from another program (`on_drop`, `dropped`, `on_drag_over`): for CabRider's menu and its dragging and dropping |
+| 1.91.0 | 15 December | Files dragged out of a window into another program (`drag_out`, `on_dragged_out`, `dragged_as`), on Wayland: gui starts the drag itself, on SDL's connection; a canvas pressed and dragged is told where the mouse is outside it too |
 
 ---
 
@@ -3412,6 +3413,22 @@ as they leave). SDL gathers a drop's files one at a time and says when
 it's done; they're handed on together. Test scripts have `right`,
 `release` and `drop`. Dragging out to another program isn't there: SDL
 can take a drop, not start one.
+
+*Version 1.91.0.* Dragging out of a window, into another program: CabRider's
+files into Firefox, Cabemu or another file browser. SDL takes a drop but
+can't start a drag, so gui starts it, on Wayland, on SDL's own connection:
+its own seat and pointer there (the compositor tells every pointer a
+program has of a press, so ours hears the serial SDL's does, which a drag
+must be begun with), a data source offering the files (text/uri-list alone:
+with plain text offered too, SDL 3.4 took the text for the list, and
+found no files), copied or moved as the program they're dropped on
+says, and a little card with how many as the icon dragged, drawn into
+shared memory. `C.drag_out Paths`, from on_mouse_move with the button
+held; `on_dragged_out` and `dragged_as` when it's over. And a canvas pressed
+and dragged is told where the mouse is when it's outside the canvas too
+(out past the window's edge: where a drag out begins). Tried with Sway, a
+virtual mouse, and two windows: the files arrived, a space in a name
+and all.
 
 ## Along the way (dates not recorded)
 

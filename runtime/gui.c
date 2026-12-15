@@ -21,6 +21,7 @@
 #include <dlfcn.h>
 #include <unistd.h>
 #include "gui_layer.h"
+#include <sys/mman.h>
 #include "path_data.h"
 
 /* ------------------------------------------------------------- the look */
@@ -171,6 +172,8 @@ typedef struct Item {
 	Handler released;        /* canvases: on_release (the button let go, after a press on it) */
 	Handler dropped_on;      /* canvases: on_drop (files dropped on it) */
 	Handler drag_over;       /* canvases: on_drag_over (files dragged over it, from another program) */
+	Handler dragged_out;     /* canvases: on_dragged_out (a drag out of it, to another program, over) */
+	int drag_action;         /* canvases: what it was taken as (1: copied, 2: moved; 0: not taken) */
 	char **drops;         /* canvases: the paths dropped, the last time */
 	int ndrops;
 	int clicks;           /* canvases: 1, or 2 for a double click */
@@ -1011,6 +1014,7 @@ int cby_gui_window_height(int64_t win)
 
 bool cby_gui_window_showing(int64_t win) { return item(win, K_WINDOW)->open; }
 
+static int drag_ready(void);
 static void start_sdl(void);
 
 /* the screens, by name: Wayland's ("HDMI-A-1", "eDP-1") where panels are
@@ -1097,6 +1101,22 @@ static int debug_keys(void)
 
 #define KEYS_SAY(...) do { if (debug_keys()) { \
 	fprintf(stderr, "[%.3f] cabby keys: ", SDL_GetTicks() / 1000.0); \
+	fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
+
+/* CABBY_DEBUG=drops: each drop SDL gives (what, where, for which window),
+ * on stderr: a drop that doesn't arrive, followed */
+static int debug_drops(void)
+{
+	static int known = -1;
+	if (known < 0) {
+		const char *d = getenv("CABBY_DEBUG");
+		known = d && (strstr(d, "drops") || strstr(d, "all"));
+	}
+	return known;
+}
+
+#define DROPS_SAY(...) do { if (debug_drops()) { \
+	fprintf(stderr, "[%.3f] cabby drops: ", SDL_GetTicks() / 1000.0); \
 	fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
 
 /* its SDL window gone; it can be shown again (show, run) */
@@ -4249,6 +4269,13 @@ static void mouse_move(int64_t win, double mx, double my)
 		}
 		return;
 	}
+	/* a canvas pressed and dragged: told where the mouse is, inside it or
+	 * not (out of the window: a drag going to another program) */
+	if (w->dragging && w->pressed && items[w->pressed - 1].kind == K_CANVAS && items[w->pressed - 1].moved.fn) {
+		Item *it = &items[w->pressed - 1];
+		canvas_event(w->pressed, 1, mx - it->x, my - it->y);
+		return;
+	}
 	int64_t h = at(w->box, mx, my);
 	if (h != w->hover) {
 		int64_t was = w->hover;
@@ -4669,6 +4696,10 @@ static void start_sdl(void)
 	}
 	ssh_note("gui", "tui");
 	started = 1;
+	/* (our own pointer, on Wayland, from the start: a press that may begin
+	 * a drag out of a window is heard, its serial kept) */
+	if (!scripted())
+		drag_ready();
 	choose_look();
 	set_idle_hook();
 }
@@ -4711,6 +4742,36 @@ static void quit_all(void)
 			items[i - 1].closing = 1;
 }
 
+#include "gui_drag.h"
+
+/* files dragged out of a canvas's window, to another program: Paths, a
+ * line each. 1 if the drag began (on Wayland, with the mouse's button
+ * held from a press in the window) */
+int cby_gui_canvas_drag_out(int64_t id, const char *paths)
+{
+	item(id, K_CANVAS);
+	char *copy = strdup(paths ? paths : "");
+	char **list = NULL;
+	int n = 0;
+	for (char *save = NULL, *p = strtok_r(copy, "\n", &save); p; p = strtok_r(NULL, "\n", &save)) {
+		list = realloc(list, sizeof *list * (size_t)(n + 1));
+		list[n++] = p;
+	}
+	int began = drag_out(id, list, n);
+	free(list);
+	free(copy);
+	if (began) {
+		/* (the compositor has the pointer now: the press is over, for the window) */
+		Item *w = &items[items[id - 1].win - 1];
+		w->dragging = 0;
+		w->pressed = 0;
+	}
+	return began;
+}
+
+void cby_gui_canvas_on_dragged_out(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->dragged_out = (Handler){ obj, fn }; }
+int cby_gui_canvas_dragged_as(int64_t id) { return item(id, K_CANVAS)->drag_action; }
+
 /* ---- a right click, and files dropped from another program */
 
 /* the canvas at a point of a window with a handler of that kind (0: none) */
@@ -4744,6 +4805,7 @@ static void right_click(int64_t win, double mx, double my)
 /* the paths being dropped: gathered as they come, handed on at the end */
 static char **drop_paths;
 static int ndrop_paths;
+static int64_t drop_window;   /* the window a drop's on (its end may not say) */
 static int64_t drag_canvas;   /* the canvas told files are over it (0: none) */
 
 static void drops_clear(void)
@@ -4763,11 +4825,52 @@ static void drops_add(const char *path)
 	drop_paths[ndrop_paths++] = strdup(path);
 }
 
+/* text dropped: its file:// URIs, a line each, as files (%XX decoded);
+ * text that isn't any, left */
+static void drops_add_uris(const char *text)
+{
+	if (!text)
+		return;
+	char *copy = strdup(text);
+	for (char *save = NULL, *line = strtok_r(copy, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+		if (strncmp(line, "file://", 7) != 0)
+			continue;
+		const char *p = line + 7;
+		p = strchr(p, '/');   /* (past the host, if there is one) */
+		if (!p)
+			continue;
+		char *path = malloc(strlen(p) + 1), *o = path;
+		for (; *p; p++) {
+			if (*p == '%' && isxdigit((unsigned char)p[1]) && isxdigit((unsigned char)p[2])) {
+				char hex[3] = { p[1], p[2], 0 };
+				*o++ = (char)strtol(hex, NULL, 16);
+				p += 2;
+			} else
+				*o++ = *p;
+		}
+		*o = 0;
+		drops_add(path);
+		free(path);
+	}
+	free(copy);
+}
+
 /* files dragged over a window, at x, y (its own pixels), or dropped there
  * (done): the canvas under them told (on_drag_over as they move, and once
  * with -1, -1 as they leave it; on_drop with the paths) */
+static double drop_last_x = -1, drop_last_y = -1;   /* where it was last over */
+
 static void drop_at(int64_t win, double mx, double my, int done)
 {
+	/* (its end said nowhere in the window, by some SDLs: where it was last) */
+	if (done && !canvas_with(win, mx, my, offsetof(Item, dropped_on)) && drop_last_x >= 0) {
+		mx = drop_last_x;
+		my = drop_last_y;
+	}
+	if (!done) {
+		drop_last_x = mx;
+		drop_last_y = my;
+	}
 	int64_t over = canvas_with(win, mx, my, offsetof(Item, drag_over));
 	int64_t onto = canvas_with(win, mx, my, offsetof(Item, dropped_on));
 	if (drag_canvas && (drag_canvas != over || done)) {
@@ -4791,6 +4894,7 @@ static void drop_at(int64_t win, double mx, double my, int done)
 			call(it->dropped_on, it->win);
 		}
 		drops_clear();
+		drop_last_x = drop_last_y = -1;
 	} else if (over) {
 		Item *it = &items[over - 1];
 		it->mouse_x = (int)floor(mx - it->x);
@@ -4865,7 +4969,17 @@ static void handle(SDL_Event *e)
 		break;
 	case SDL_EVENT_DROP_BEGIN: case SDL_EVENT_DROP_FILE: case SDL_EVENT_DROP_TEXT:
 	case SDL_EVENT_DROP_COMPLETE: case SDL_EVENT_DROP_POSITION:
+		/* (a drop's end may come without its window, from a newer SDL: the
+		 * one it began on, then) */
 		win = window_of(e->drop.windowID);
+		DROPS_SAY("%s, SDL window %u (ours %lld), at %.0f, %.0f: %s",
+			  e->type == SDL_EVENT_DROP_BEGIN ? "begin" : e->type == SDL_EVENT_DROP_FILE ? "file" :
+			  e->type == SDL_EVENT_DROP_TEXT ? "text" : e->type == SDL_EVENT_DROP_COMPLETE ? "complete" : "position",
+			  (unsigned)e->drop.windowID, (long long)win, e->drop.x, e->drop.y, e->drop.data ? e->drop.data : "-");
+		if (win)
+			drop_window = win;
+		else
+			win = drop_window;
 		break;
 	}
 	if (debug_keys() && (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP))
@@ -4967,6 +5081,12 @@ static void handle(SDL_Event *e)
 		drops_add(e->drop.data);
 		drop_at(win, e->drop.x, e->drop.y, 0);
 		break;
+	case SDL_EVENT_DROP_TEXT:
+		/* (files offered as text, a file:// URI a line, as some programs
+		 * and SDLs give them: files too) */
+		drops_add_uris(e->drop.data);
+		drop_at(win, e->drop.x, e->drop.y, 0);
+		break;
 	case SDL_EVENT_DROP_POSITION:
 		drop_at(win, e->drop.x, e->drop.y, 0);
 		break;
@@ -4993,6 +5113,7 @@ static void a11y_start(void);
 static void show_changed(void)
 {
 	a11y_tick();
+	drag_tick();
 	for (int64_t i = 1; i <= nitems; i++)
 		if (items[i - 1].kind == K_WINDOW && items[i - 1].open && items[i - 1].dirty && !items[i - 1].closing)
 			show(i);
