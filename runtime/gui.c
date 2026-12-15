@@ -21,6 +21,7 @@
 #include <dlfcn.h>
 #include <unistd.h>
 #include "gui_layer.h"
+#include <sys/mman.h>
 #include "path_data.h"
 
 /* ------------------------------------------------------------- the look */
@@ -171,6 +172,8 @@ typedef struct Item {
 	Handler released;        /* canvases: on_release (the button let go, after a press on it) */
 	Handler dropped_on;      /* canvases: on_drop (files dropped on it) */
 	Handler drag_over;       /* canvases: on_drag_over (files dragged over it, from another program) */
+	Handler dragged_out;     /* canvases: on_dragged_out (a drag out of it, to another program, over) */
+	int drag_action;         /* canvases: what it was taken as (1: copied, 2: moved; 0: not taken) */
 	char **drops;         /* canvases: the paths dropped, the last time */
 	int ndrops;
 	int clicks;           /* canvases: 1, or 2 for a double click */
@@ -1011,6 +1014,7 @@ int cby_gui_window_height(int64_t win)
 
 bool cby_gui_window_showing(int64_t win) { return item(win, K_WINDOW)->open; }
 
+static int drag_ready(void);
 static void start_sdl(void);
 
 /* the screens, by name: Wayland's ("HDMI-A-1", "eDP-1") where panels are
@@ -4249,6 +4253,13 @@ static void mouse_move(int64_t win, double mx, double my)
 		}
 		return;
 	}
+	/* a canvas pressed and dragged: told where the mouse is, inside it or
+	 * not (out of the window: a drag going to another program) */
+	if (w->dragging && w->pressed && items[w->pressed - 1].kind == K_CANVAS && items[w->pressed - 1].moved.fn) {
+		Item *it = &items[w->pressed - 1];
+		canvas_event(w->pressed, 1, mx - it->x, my - it->y);
+		return;
+	}
 	int64_t h = at(w->box, mx, my);
 	if (h != w->hover) {
 		int64_t was = w->hover;
@@ -4669,6 +4680,10 @@ static void start_sdl(void)
 	}
 	ssh_note("gui", "tui");
 	started = 1;
+	/* (our own pointer, on Wayland, from the start: a press that may begin
+	 * a drag out of a window is heard, its serial kept) */
+	if (!scripted())
+		drag_ready();
 	choose_look();
 	set_idle_hook();
 }
@@ -4710,6 +4725,36 @@ static void quit_all(void)
 		if (items[i - 1].kind == K_WINDOW && items[i - 1].open)
 			items[i - 1].closing = 1;
 }
+
+#include "gui_drag.h"
+
+/* files dragged out of a canvas's window, to another program: Paths, a
+ * line each. 1 if the drag began (on Wayland, with the mouse's button
+ * held from a press in the window) */
+int cby_gui_canvas_drag_out(int64_t id, const char *paths)
+{
+	item(id, K_CANVAS);
+	char *copy = strdup(paths ? paths : "");
+	char **list = NULL;
+	int n = 0;
+	for (char *save = NULL, *p = strtok_r(copy, "\n", &save); p; p = strtok_r(NULL, "\n", &save)) {
+		list = realloc(list, sizeof *list * (size_t)(n + 1));
+		list[n++] = p;
+	}
+	int began = drag_out(id, list, n);
+	free(list);
+	free(copy);
+	if (began) {
+		/* (the compositor has the pointer now: the press is over, for the window) */
+		Item *w = &items[items[id - 1].win - 1];
+		w->dragging = 0;
+		w->pressed = 0;
+	}
+	return began;
+}
+
+void cby_gui_canvas_on_dragged_out(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->dragged_out = (Handler){ obj, fn }; }
+int cby_gui_canvas_dragged_as(int64_t id) { return item(id, K_CANVAS)->drag_action; }
 
 /* ---- a right click, and files dropped from another program */
 
@@ -4993,6 +5038,7 @@ static void a11y_start(void);
 static void show_changed(void)
 {
 	a11y_tick();
+	drag_tick();
 	for (int64_t i = 1; i <= nitems; i++)
 		if (items[i - 1].kind == K_WINDOW && items[i - 1].open && items[i - 1].dirty && !items[i - 1].closing)
 			show(i);

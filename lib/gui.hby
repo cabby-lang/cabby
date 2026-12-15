@@ -72,6 +72,9 @@ extern void cby_gui_canvas_on_right_click long canvas, handler h
 extern void cby_gui_canvas_on_release long canvas, handler h
 extern void cby_gui_canvas_on_drop long canvas, handler h
 extern void cby_gui_canvas_on_drag_over long canvas, handler h
+extern int cby_gui_canvas_drag_out long canvas, str paths
+extern void cby_gui_canvas_on_dragged_out long canvas, handler h
+extern int cby_gui_canvas_dragged_as long canvas
 extern long cby_gui_canvas_drop_count long canvas
 extern long cby_gui_canvas_drop_length long canvas, long i
 extern char cby_gui_canvas_drop_char long canvas, long i, long k
@@ -688,6 +691,28 @@ object gui.canvas : gui.widget {
 	// dropped (then they're -1): where they'd go, lit
 	void on_drag_over handler h {
 		cby_gui_canvas_on_drag_over Id, h
+	}
+
+	// Files dragged out of the window, to another program (a file
+	// browser's, to Firefox): from on_mouse_move, the button held from a
+	// press on the canvas. True if the drag began: the desktop has the
+	// pointer then, and the program it's dropped on takes them. False if
+	// it can't be (not on Wayland, or no press to drag with).
+	bool drag_out const list str &Paths {
+		return cby_gui_canvas_drag_out(Id, Paths.join("\n")) != 0
+	}
+
+	// calls h when a drag out of the canvas is over: dragged_as says how
+	// it was taken
+	void on_dragged_out handler h {
+		cby_gui_canvas_on_dragged_out Id, h
+	}
+
+	// how a drag out was taken: "copy", "move", or "" (let go where
+	// nothing took it)
+	str dragged_as const {
+		int A = cby_gui_canvas_dragged_as(Id)
+		return A == 1 ? "copy" : (A == 2 ? "move" : "")
 	}
 
 	// the paths of the files dropped, the last time (on_drop)

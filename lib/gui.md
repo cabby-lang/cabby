@@ -587,6 +587,8 @@ that isn't one is a panic that says so.
 | `void on_release handler h` | Calls `h` when the button pressed on the canvas is let go, wherever the mouse is then (`mouse_x` and `mouse_y`, which can be outside it): the end of something dragged. |
 | `void on_drop handler h` | Calls `h` when files are dropped on the canvas from another program (a file browser's); `list str dropped const` says which, by their paths, and `mouse_x` and `mouse_y` where. |
 | `void on_drag_over handler h` | Calls `h` as files from another program are dragged over the canvas (`mouse_x` and `mouse_y`: where), and once more when they leave it or are dropped, with both `-1`: to light where they'd go. |
+| `bool drag_out const list str &Paths` | Files dragged out of the window, to another program (a file browser's, to Firefox): called from `on_mouse_move` while the button pressed on the canvas is held (out past the window's edge, say). `true` if the drag began: the desktop has the pointer then, and shows a little card with how many, and the program they're dropped on takes them. `false` where it can't be: on Wayland only, for now. |
+| `void on_dragged_out handler h` | Calls `h` when a drag out of the canvas is over; `str dragged_as const` says how it was taken: `"copy"`, `"move"`, or `""` (let go where nothing took it). |
 | `int mouse_x const`, `int mouse_y const` | Where the mouse was then, in the canvas's pixels. |
 | `void on_key handler h` | Calls `h` when a key is pressed while the canvas has the keys (after it's been clicked, or Tab has moved to it). Tab still moves on. |
 | `str key const` | The key, named as `read_key` names keys: a character as itself (`"a"`, `" "`), the others by name (`"up"`, `"down"`, `"left"`, `"right"`, `"enter"`, `"escape"`, `"backspace"`, `"delete"`, `"home"`, `"end"`, `"page_up"`, `"page_down"`, `"f1"`...). |
@@ -659,8 +661,21 @@ let go at 150 60
 dropped at 60 70 /tmp/notes.txt, /tmp/photo.jpg
 ```
 
-Dragging files *out* to another program isn't in gui yet: SDL, which it
-draws with, can take a drop but not start one.
+Dragging files *out* to another program is `drag_out`, from `on_mouse_move`
+while the button's held: on Wayland (SDL, which gui draws with, can take a
+drop but not start one, so gui starts it itself, on SDL's connection).
+
+```cabby
+	void moved {
+		// (dragged past the window's edge: out to another program)
+		if gui.mouse_held && (C.mouse_x < 0 || C.mouse_x >= C.width) {
+			list str Paths = {"/home/me/notes.txt"}
+			if C.drag_out(Paths) {
+				println "the desktop has it"
+			}
+		}
+	}
+```
 
 ## Menus and shortcuts
 

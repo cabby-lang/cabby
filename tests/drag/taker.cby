@@ -1,0 +1,27 @@
+use gui
+
+object taker : gui.window {
+	gui.canvas C
+
+	void build {
+		set_title "droptarget"
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_drop dropped
+	}
+
+	void draw {
+		C.fill_with "#313244"
+	}
+
+	void dropped {
+		stderr println "dropped:", C.dropped.join(" | ")
+		close
+	}
+}
+
+int main {
+	taker T
+	T.run
+	return 0
+}

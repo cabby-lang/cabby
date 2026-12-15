@@ -1203,6 +1203,9 @@ void cby_gtk_canvas_on_drag_over(int64_t id, void *obj, void *fn) { (void)obj; (
 long cby_gtk_canvas_drop_count(int64_t id) { item(id, K_CANVAS); return 0; }
 long cby_gtk_canvas_drop_length(int64_t id, long i) { (void)i; item(id, K_CANVAS); return 0; }
 char cby_gtk_canvas_drop_char(int64_t id, long i, long k) { (void)i; (void)k; item(id, K_CANVAS); return 0; }
+int cby_gtk_canvas_drag_out(int64_t id, const char *paths) { (void)paths; item(id, K_CANVAS); return 0; }
+void cby_gtk_canvas_on_dragged_out(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
+int cby_gtk_canvas_dragged_as(int64_t id) { item(id, K_CANVAS); return 0; }
 int cby_gtk_window_has_focus(int64_t win) { return gtk_window_is_active(GTK_WINDOW(item(win, K_WINDOW)->w)); }
 void cby_gtk_window_on_focus(int64_t win, void *obj, void *fn) { (void)obj; (void)fn; item(win, K_WINDOW); }
 
