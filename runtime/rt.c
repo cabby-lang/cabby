@@ -3629,6 +3629,13 @@ int cby_events_fds(int *fds, int max)
 	return n;
 }
 
+/* a file to wait on beside the watched ones, whose handler isn't ours:
+ * the window system's connection (gui's), so a wait ends as soon as the
+ * window has something to say, and gui reads it (-1: none) */
+static int ev_also_fd = -1;
+
+void cby_events_also_wait_on(int fd) { ev_also_fd = fd; }
+
 int cby_events_next_ms(void)
 {
 	int64_t best = -1, now = now_ms();
@@ -3665,14 +3672,19 @@ void cby_events_step(int wait_ms)
 	struct pollfd *p = NULL;
 	int n = 0;
 	int *ids = NULL;
-	if (ev_nwatches) {
-		p = rt_alloc(sizeof *p * (size_t)ev_nwatches);
-		ids = rt_alloc(sizeof *ids * (size_t)ev_nwatches);
+	if (ev_nwatches || ev_also_fd >= 0) {
+		p = rt_alloc(sizeof *p * (size_t)(ev_nwatches + 1));
+		ids = rt_alloc(sizeof *ids * (size_t)(ev_nwatches + 1));
 		for (int i = 0; i < ev_nwatches; i++)
 			if (ev_watches[i].used) {
 				p[n] = (struct pollfd){ ev_watches[i].fd, POLLIN, 0 };
 				ids[n++] = i;
 			}
+		if (ev_also_fd >= 0) {
+			/* (last, with no handler: its being readable just ends the wait) */
+			p[n] = (struct pollfd){ ev_also_fd, POLLIN, 0 };
+			ids[n++] = -1;
+		}
 	}
 	fflush(stdout);
 	flush_open_files();
@@ -3681,7 +3693,7 @@ void cby_events_step(int wait_ms)
 		int r = poll(p, (nfds_t)n, wait_ms);
 		rt_gil_take(held);
 		for (int k = 0; r > 0 && k < n; k++)
-			if (p[k].revents) {
+			if (p[k].revents && ids[k] >= 0) {
 				EvWatch w = ev_watches[ids[k]];
 				if (w.used)
 					w.fn(w.data);

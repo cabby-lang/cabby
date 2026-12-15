@@ -54,6 +54,8 @@ extern void cby_gui_window_set_room long win, int pixels
 extern void cby_gui_window_set_keyboard long win, str how
 extern void cby_gui_window_set_screen long win, str name
 extern long cby_gui_screen_count void
+extern long cby_gui_snapshot str screen, long width
+extern bool cby_gui_type_key str key, str layout
 extern long cby_gui_screen_name_length long i
 extern char cby_gui_screen_name_char long i, long k
 extern double cby_gui_canvas_text_width long canvas, str text
@@ -1341,6 +1343,26 @@ list str gui.screens {
 		Names.add Name
 	}
 	return Names
+}
+
+// what's on a screen now (named as gui.screens names them; "" for the
+// first), as a picture Width wide (0: the screen's own size), its shape
+// kept. On Wayland, by the compositor's screencopy (Sway, Cabpatch and
+// most others have it); empty (is_empty) where it can't be had: another
+// system, a compositor without it, no window shown yet.
+images.picture gui.snapshot const str &Screen, int Width {
+	return images.picture{.Id = cby_gui_snapshot(Screen, Width)}
+}
+
+// a key typed into whatever window has the keyboard, as if on a keyboard:
+// what an on-screen keyboard does. Named as `key` names them ("a", "enter",
+// "f2", "left", "ctrl+c", "shift+tab"), or as the character it types ("A",
+// "!", "?": Shift's held for it, as on a US keyboard). On Wayland, by the
+// compositor's virtual keyboard (Sway, Cabpatch and most others have it);
+// false where it can't be (another system, a compositor without it, no
+// window shown yet) or the key's not one it knows.
+bool gui.type_key const str &Key {
+	return cby_gui_type_key(Key, "us")
 }
 
 // whether a file is a picture that can be shown (PNG, JPEG, BMP, GIF or SVG):

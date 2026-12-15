@@ -580,7 +580,7 @@ that isn't one is a panic that says so.
 | `void picture_part double FromX, double FromY, double FromWidth, double FromHeight, double X, double Y, double Width, double Height, const images.picture &Picture` | A part of it (`FromWidth` by `FromHeight` of its pixels, from `FromX, FromY`) drawn `Width` by `Height` at `X, Y`: a photo zoomed in, only what shows of it drawn. |
 | `void save const str &Path` | Saves what `on_draw` draws as a PNG picture. |
 | `void on_click handler h` | Calls `h` when the canvas is clicked (with any mouse button). |
-| `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it. `gui.mouse_held` says whether its button is held down: dragging a slider. |
+| `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it (call `redraw` when what's lit changes: moving the mouse doesn't draw it again by itself). `gui.mouse_held` says whether its button is held down: dragging a slider. |
 | `int clicks const` | The last click's: 1, or 2 for a double click. `gui.ctrl_held` and `gui.shift_held` say whether those keys are held, to choose several things with clicks. |
 | `void on_wheel handler h` | Calls `h` when the mouse wheel turns over it; `double wheel_steps const` says how far (up: more than 0), and `mouse_x` and `mouse_y` where. |
 | `void on_right_click handler h` | Calls `h` when the canvas is clicked with the right button; `mouse_x` and `mouse_y` say where: a menu of what can be done there, drawn on the canvas. |
@@ -876,6 +876,11 @@ handlers. They run only while their window is open and stop when it closes.
 A busy computer may call a timer a little late, so for exact timing count
 the calls rather than trusting each to be on time (tutorial 54).
 
+A timer's handler, and `on_mouse_move`'s, don't draw the window again by
+themselves, as a click's or a key's do: a canvas that changes in one calls
+`redraw` (a part whose text is set is drawn again anyway). A timer ten times
+a second that changes nothing then costs nothing to draw.
+
 `gui.now_ms` is the time in milliseconds, counted from some start, for how
 long since something (the mouse last moved, a slideshow's last picture).
 Under a test script it's the script's clock, which `wait` moves on, so
@@ -991,6 +996,38 @@ say how big the screen made it; a canvas added at `0, 0` fills it.
 
 `gui.screens` is the screens' names, as a `list str`: Wayland's
 (`"HDMI-A-1"`, `"eDP-1"`) where panels are layer surfaces.
+
+`gui.snapshot(Screen, Width)` is what's on a screen now, as an
+`images.picture` `Width` wide (`0`: the screen's own size), its shape
+kept: a bar's workspace chooser shows one of each workspace. `""` is the
+first screen. On Wayland it's the compositor's screencopy (Sway, Cabpatch
+and most others have it), read once a window's shown; elsewhere, and for
+a screen there isn't, the picture's empty (`is_empty`). It's made small as
+it's read, so a 1920 by 1080 screen read 320 wide costs a few
+milliseconds, not a picture's worth of memory.
+
+```cabby
+images.picture Now = gui.snapshot("", 320)
+if !Now.is_empty {
+	Now.save Dir + "/workspace-" + Number.text + ".png"
+}
+```
+
+`gui.type_key(Key)` types a key into whatever window has the keyboard, as
+if on a keyboard: an on-screen keyboard's keys (a panel with
+`set_keyboard "none"`, so the window being typed into keeps the keys).
+Keys are named as `key` names them (`"a"`, `"enter"`, `"f2"`, `"left"`,
+`"ctrl+c"`, `"shift+tab"`), or as the character typed (`"A"`, `"!"`,
+`"?"`: Shift's held for it, as on a US keyboard). On Wayland it's the
+compositor's virtual keyboard (Sway, Cabpatch and most others have it),
+with a US keymap; `false` where it can't type, or for a key it doesn't
+know.
+
+```cabby
+void pressed_key {
+	gui.type_key Shifted ? Label.upper : Label
+}
+```
 
 ## Testing a window without a person
 

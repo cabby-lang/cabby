@@ -311,10 +311,103 @@ static unsigned char *read_file(const char *path)
 	return d;
 }
 
+/* What fc-match said, kept from one start to the next (~/.cache/cabby/
+ * fonts: a pattern, a tab, its file, a line each): fc-match is a program,
+ * which reads fontconfig's settings each time, so asking it cost a tenth of
+ * a second a font as each program started (more on a slow computer: a bar,
+ * a file browser and a terminal, each waiting for "Sans" and "Sans Bold").
+ * What's kept is believed while its file is there and fontconfig's
+ * settings haven't changed since it was written. */
+#if !defined(_WIN32) && !IN_BROWSER
+#include <sys/stat.h>
+static char font_cache_path[1024];
+static char *font_cache;       /* its lines, read once */
+static int font_cache_read;
+
+static void font_cache_open(void)
+{
+	if (font_cache_read)
+		return;
+	font_cache_read = 1;
+	const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
+	if (xdg && *xdg)
+		snprintf(font_cache_path, sizeof font_cache_path, "%s/cabby/fonts", xdg);
+	else if (home && *home)
+		snprintf(font_cache_path, sizeof font_cache_path, "%s/.cache/cabby/fonts", home);
+	else
+		return;
+	struct stat kept;
+	if (stat(font_cache_path, &kept) != 0)
+		return;
+	/* (fontconfig's settings changed since: what's kept may be wrong) */
+	char user[1024];
+	snprintf(user, sizeof user, "%s/.config/fontconfig", home ? home : "");
+	const char *settings[] = { "/etc/fonts/fonts.conf", "/etc/fonts/conf.d", "/etc/fonts/local.conf", user,
+				   "/usr/share/fonts", "/usr/local/share/fonts", NULL };
+	for (int i = 0; settings[i]; i++) {
+		struct stat st;
+		if (stat(settings[i], &st) == 0 && st.st_mtime >= kept.st_mtime)
+			return;
+	}
+	unsigned char *d = read_file(font_cache_path);
+	if (d) {
+		font_cache = realloc(d, read_len + 1);
+		font_cache[read_len] = '\0';
+	}
+}
+
+/* what's kept for pattern (into path), or 0 */
+static int font_cache_find(const char *pattern, char *path, size_t n)
+{
+	font_cache_open();
+	size_t k = strlen(pattern);
+	for (char *line = font_cache; line && *line;) {
+		char *end = strchr(line, '\n');
+		size_t len = end ? (size_t)(end - line) : strlen(line);
+		if (len > k && strncmp(line, pattern, k) == 0 && line[k] == '\t' && len - k - 1 < n) {
+			memcpy(path, line + k + 1, len - k - 1);
+			path[len - k - 1] = '\0';
+			return file_exists(path);
+		}
+		line = end ? end + 1 : NULL;
+	}
+	return 0;
+}
+
+static void font_cache_keep(const char *pattern, const char *path)
+{
+	if (!font_cache_path[0] || strchr(pattern, '\n') || strchr(path, '\n'))
+		return;
+	char dir[1024];
+	snprintf(dir, sizeof dir, "%s", font_cache_path);
+	char *slash = strrchr(dir, '/');
+	if (slash) {
+		*slash = '\0';
+		char *parent = strrchr(dir, '/');
+		if (parent) {
+			*parent = '\0';
+			mkdir(dir, 0755);   /* (~/.cache) */
+			*parent = '/';
+		}
+		mkdir(dir, 0755);       /* (~/.cache/cabby) */
+	}
+	FILE *f = fopen(font_cache_path, "a");
+	if (f) {
+		fprintf(f, "%s\t%s\n", pattern, path);
+		fclose(f);
+	}
+}
+#else
+static int font_cache_find(const char *pattern, char *path, size_t n) { return 0; }
+static void font_cache_keep(const char *pattern, const char *path) { }
+#endif
+
 static char *font_file(const char *family, int bold, int italic)
 {
 	char pattern[200], cmd[300], path[1024] = "";
 	snprintf(pattern, sizeof pattern, "%s%s%s", family, bold ? ":bold" : "", italic ? ":italic" : "");
+	if (font_cache_find(pattern, path, sizeof path))
+		return strdup(path);
 	snprintf(cmd, sizeof cmd, "fc-match -f '%%{file}' '%s:fontformat=TrueType' 2>/dev/null", pattern);
 	FILE *p = popen(cmd, "r");
 	if (p) {
@@ -322,8 +415,10 @@ static char *font_file(const char *family, int bold, int italic)
 			path[0] = '\0';
 		pclose(p);
 	}
-	if (path[0] && file_exists(path))
+	if (path[0] && file_exists(path)) {
+		font_cache_keep(pattern, path);
 		return strdup(path);
+	}
 	static const char *const places[] = {
 		"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
 		"/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",

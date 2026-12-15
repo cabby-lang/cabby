@@ -23,6 +23,8 @@ $t/run_gtk_tests.sh ./cabby compile
 $t/run_panel_tests.sh ./cabby run
 $t/run_panel_tests.sh ./cabby compile
 $t/drag/run.sh ./cabby
+$t/snap/run.sh ./cabby
+$t/keys/run.sh ./cabby
 $t/run_dbus_tests.sh ./cabby run
 $t/run_dbus_tests.sh ./cabby compile
 $t/run_desktop_tests.sh ./cabby run
