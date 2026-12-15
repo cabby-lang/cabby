@@ -158,6 +158,7 @@ typedef struct {
 	 * 'd' when it's done, after them) */
 	bool has_message;
 	Handler deliver;
+	unsigned runs;           /* counted up each start: a handler may start it again */
 	char **queue;      /* (a picture's message: NULL, its picture beside it) */
 	int64_t *queue_pictures;
 	int nqueue, capqueue, front;
@@ -294,12 +295,19 @@ static void pipe_ready(void *data)
 	Worker *w = data;
 	char b[256];
 	ssize_t n;
+	unsigned run = w->runs;
 	while (w->watch >= 0 && (n = read(w->pipe_fd[0], b, sizeof b)) > 0)
 		for (ssize_t i = 0; i < n && !w->told; i++) {
 			if (b[i] == 'm')
 				hand_on(w);
 			else
 				tell(w);
+			/* (a handler started it again, its last run done: what's left
+			 * of this read was that run's, its 'd' among it, and the new
+			 * run has a pipe of its own, watched; told this one's 'd', it
+			 * stopped watching the new one, and its messages never came) */
+			if (w->runs != run)
+				return;
 		}
 }
 
@@ -322,6 +330,7 @@ void cby_thread_start(int64_t id, void *work_obj, void *work_fn, int has_done, v
 	w->told = !w->has_done && !w->has_message;
 	w->done = done;
 	w->deliver = deliver;
+	w->runs++;
 	w->watch = -1;
 	atomic_store(&w->stop, false);
 	pthread_mutex_lock(&w->queue_lock);

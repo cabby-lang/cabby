@@ -211,7 +211,7 @@ a section of their own.
 | 1.88.5 | 14 December | `CABBY_DEBUG=keys`: each key as it comes, which window it's for and where it goes |
 | 1.88.6 | 14 December | A screen reader's questions answered at once: Orca says a part as the keys reach it, not a second and a half after; tests/orca, the real Orca reading a canvas |
 | 1.89.0 | 15 December | A canvas draws a picture in memory at any size, or a part of it zoomed (`picture_scaled`, `picture_part`): by the screen's hardware, for Cabview |
-| 1.89.1 | 15 December | Photos read quickly: a JPEG by libjpeg-turbo when it's there, read smaller as it's read (`images.load_near`, and `load_fitted`); a big picture halved, turned and mirrored many times quicker; a file's size from its first bytes; a gui program's app id said outright (its name) |
+| 1.89.1 | 15 December | Photos read quickly: a JPEG by libjpeg-turbo when it's there, read smaller as it's read (`images.load_near`, and `load_fitted`); a big picture halved, turned and mirrored many times quicker; a file's size from its first bytes; a gui program's app id said outright (its name); a worker started again from its own message handler kept its messages |
 
 ---
 
@@ -3385,6 +3385,13 @@ numbers, before the finer scaling; a quarter turn is made in tiles, and a
 mirror a row at a time. `images.file_width` and `file_height` give a
 picture file's size from its first bytes. And a gui program on Linux says
 its own name as its app id, outright, so a window manager's rules match it.
+
+Cabview's readers found a bug in threads: a worker started again from its
+own `on_message` handler, its last run done but its end not yet handed on,
+lost every message after. What was left of the pipe's read was the last
+run's, its end among it, and handing that on stopped the new run's pipe
+being watched. Each start is counted now, and a read from before one is
+left there.
 
 ## Along the way (dates not recorded)
 
