@@ -583,6 +583,10 @@ that isn't one is a panic that says so.
 | `void on_mouse_move handler h` | Calls `h` each time the mouse moves over it, and once when it leaves (then `mouse_x` and `mouse_y` are -1): for something lit while the mouse is over it. `gui.mouse_held` says whether its button is held down: dragging a slider. |
 | `int clicks const` | The last click's: 1, or 2 for a double click. `gui.ctrl_held` and `gui.shift_held` say whether those keys are held, to choose several things with clicks. |
 | `void on_wheel handler h` | Calls `h` when the mouse wheel turns over it; `double wheel_steps const` says how far (up: more than 0), and `mouse_x` and `mouse_y` where. |
+| `void on_right_click handler h` | Calls `h` when the canvas is clicked with the right button; `mouse_x` and `mouse_y` say where: a menu of what can be done there, drawn on the canvas. |
+| `void on_release handler h` | Calls `h` when the button pressed on the canvas is let go, wherever the mouse is then (`mouse_x` and `mouse_y`, which can be outside it): the end of something dragged. |
+| `void on_drop handler h` | Calls `h` when files are dropped on the canvas from another program (a file browser's); `list str dropped const` says which, by their paths, and `mouse_x` and `mouse_y` where. |
+| `void on_drag_over handler h` | Calls `h` as files from another program are dragged over the canvas (`mouse_x` and `mouse_y`: where), and once more when they leave it or are dropped, with both `-1`: to light where they'd go. |
 | `int mouse_x const`, `int mouse_y const` | Where the mouse was then, in the canvas's pixels. |
 | `void on_key handler h` | Calls `h` when a key is pressed while the canvas has the keys (after it's been clicked, or Tab has moved to it). Tab still moves on. |
 | `str key const` | The key, named as `read_key` names keys: a character as itself (`"a"`, `" "`), the others by name (`"up"`, `"down"`, `"left"`, `"right"`, `"enter"`, `"escape"`, `"backspace"`, `"delete"`, `"home"`, `"end"`, `"page_up"`, `"page_down"`, `"f1"`...). |
@@ -594,6 +598,69 @@ always be drawn again from the program's fields.
 
 **Shapes are drawn in order**, each over what's already there, so draw the
 background first and the details last.
+
+### Right clicks, drags and drops
+
+A file browser's canvas: a right click for a menu, something dragged
+from one place to another (pressed, moved with the button held, let go),
+and files dropped on it from another program.
+
+<!-- gui: right 1 40 50; press 1 10 20; drag 1 120 40; release 1 150 60; drop 1 60 70 /tmp/notes.txt|/tmp/photo.jpg; close -->
+```cabby
+use gui
+
+object board : gui.window {
+	gui.canvas C
+
+	void build {
+		C = add_canvas 200, 100
+		C.on_right_click menu
+		C.on_click pressed
+		C.on_mouse_move moved
+		C.on_release let_go
+		C.on_drop dropped
+	}
+
+	void menu {
+		println "a menu at", C.mouse_x, C.mouse_y
+	}
+
+	void pressed {
+		println "pressed at", C.mouse_x, C.mouse_y
+	}
+
+	void moved {
+		if gui.mouse_held {
+			println "dragged to", C.mouse_x, C.mouse_y
+		}
+	}
+
+	void let_go {
+		println "let go at", C.mouse_x, C.mouse_y
+	}
+
+	void dropped {
+		println "dropped at", C.mouse_x, C.mouse_y, C.dropped.join(", ")
+	}
+}
+
+int main {
+	board B
+	B.run
+	return 0
+}
+```
+
+```text
+a menu at 40 50
+pressed at 10 20
+dragged to 120 40
+let go at 150 60
+dropped at 60 70 /tmp/notes.txt, /tmp/photo.jpg
+```
+
+Dragging files *out* to another program isn't in gui yet: SDL, which it
+draws with, can take a drop but not start one.
 
 ## Menus and shortcuts
 
@@ -931,6 +998,9 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `press <n> <x> <y>` | clicks the n-th canvas, at that pixel |
 | `double <n> <x> <y>` | double-clicks the n-th canvas there |
 | `drag <n> <x> <y>` | moves the mouse there over the n-th canvas, its button held |
+| `release <n> <x> <y>` | lets the button go there (its `on_release`), after a press on the n-th canvas |
+| `right <n> <x> <y>` | clicks the n-th canvas with the right button, at that pixel |
+| `drop <n> <x> <y> <path>\|<path>...` | drops files from another program on the n-th canvas there (dragged over it first) |
 | `wheel <n> <x> <y> <steps>` | turns the mouse wheel over it (up: more than 0) |
 | `point <n> <x> <y>` | moves the mouse over the n-th canvas, to that pixel |
 | `key <name>` | presses a key in the first canvas that takes keys (`space` for a space), or else gives it to the window's `on_key` |

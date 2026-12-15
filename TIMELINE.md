@@ -213,6 +213,7 @@ a section of their own.
 | 1.89.0 | 15 December | A canvas draws a picture in memory at any size, or a part of it zoomed (`picture_scaled`, `picture_part`): by the screen's hardware, for Cabview |
 | 1.89.1 | 15 December | Photos read quickly: a JPEG by libjpeg-turbo when it's there, read smaller as it's read (`images.load_near`, and `load_fitted`); a big picture halved, turned and mirrored many times quicker; a file's size from its first bytes; a gui program's app id said outright (its name); a worker started again from its own message handler kept its messages |
 | 1.89.2 | 15 December | Tab comes to a window's `on_key` when there's nothing in it to move between (a canvas alone): Cabview's tools, with the keys |
+| 1.90.0 | 15 December | A canvas's right click (`on_right_click`), its button let go (`on_release`), and files dropped on it from another program (`on_drop`, `dropped`, `on_drag_over`): for CabRider's menu and its dragging and dropping |
 
 ---
 
@@ -3400,6 +3401,17 @@ drawn on its canvas: in a test script's `key tab`, given straight to its
 window's things, and with only a canvas there that did nothing. A window
 with an `on_key` and nothing to move between (a canvas alone, or nothing)
 now has Tab and Shift+Tab itself.
+
+*Version 1.90.0.* For CabRider: its menu, and dragging and dropping. A
+canvas took only the left button; now `on_right_click` is called for the
+right one (`mouse_x` and `mouse_y` where), `on_release` when the button
+pressed on it is let go, wherever the mouse is (the end of a drag), and
+`on_drop` when files are dropped on it from another program (`dropped`:
+their paths), with `on_drag_over` as they're dragged over it (and -1, -1
+as they leave). SDL gathers a drop's files one at a time and says when
+it's done; they're handed on together. Test scripts have `right`,
+`release` and `drop`. Dragging out to another program isn't there: SDL
+can take a drop, not start one.
 
 ## Along the way (dates not recorded)
 
