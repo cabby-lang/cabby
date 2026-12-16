@@ -1603,9 +1603,32 @@ static void SDLCALL on_file(void *data, const char *const *files, int filter)
 	SDL_PushEvent(&e);
 }
 
+static void files_open(int64_t win, int saving, const char *suggested, Handler h);
+
+/* which dialog: ours, drawn over the window (Linux's, unless
+ * CABBY_FILE_DIALOG=portal); the Mac's own; a test script's (answered by
+ * its pick and cancel), unless it asks for ours (CABBY_FILE_DIALOG=sheet) */
+static int files_ours(void)
+{
+	const char *want = getenv("CABBY_FILE_DIALOG");
+	if (want && strcmp(want, "sheet") == 0)
+		return 1;
+	if (scripted() || IN_BROWSER || (want && strcmp(want, "portal") == 0))
+		return 0;
+#ifdef __APPLE__
+	return 0;
+#else
+	return 1;
+#endif
+}
+
 static void file_dialog(int64_t win, int kind, const char *suggested, void *obj, void *fn)
 {
 	Item *w = item(win, K_WINDOW);
+	if (files_ours()) {
+		files_open(win, kind == D_SAVE, suggested, (Handler){ obj, fn });
+		return;
+	}
 	if (scripted()) {
 		pending.kind = kind;
 		pending.h = (Handler){ obj, fn };
@@ -1637,6 +1660,8 @@ static void file_answered(void)
 	}
 	free(path);
 }
+
+#include "gui_files.h"
 
 void cby_gui_ask_open_file(int64_t win, void *obj, void *fn) { file_dialog(win, D_OPEN, NULL, obj, fn); }
 void cby_gui_ask_save_file(int64_t win, const char *suggested, void *obj, void *fn)
@@ -3973,7 +3998,9 @@ static void draw_window(int64_t win)
 	draw_menu_bar(win);
 	if (w->popup)
 		draw_popup(win);
-	if (w->dialog)
+	if (w->dialog == D_FILES)
+		files_draw(win);
+	else if (w->dialog)
 		draw_dialog(win);
 	w->dirty = 0;
 }
@@ -4100,6 +4127,11 @@ static void mouse_down(int64_t win, double mx, double my)
 {
 	Item *w = &items[win - 1];
 	focus_visible = 0;
+	if (w->dialog == D_FILES) {
+		files_click(win, mx, my, clicks);
+		w->dirty = 1;
+		return;
+	}
 	if (w->dialog) {
 		double x, y, dw, dh, bx[2], by, bw;
 		Wrapped lines;
@@ -4265,6 +4297,11 @@ static void mouse_move(int64_t win, double mx, double my)
 
 static void wheel(int64_t win, double mx, double my, double dy)
 {
+	if (items[win - 1].dialog == D_FILES) {
+		files_wheel(dy);
+		items[win - 1].dirty = 1;
+		return;
+	}
 	if (items[win - 1].dialog)
 		return;
 	int64_t id = at(items[win - 1].box, mx, my);
@@ -4383,6 +4420,10 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 {
 	Item *w = &items[win - 1];
 	w->dirty = 1;
+	if (w->dialog == D_FILES) {
+		files_key(win, k, mods);
+		return;
+	}
 	if (w->dialog) {
 		if (k == SDLK_ESCAPE)
 			answer_dialog(win, 0);
@@ -4539,6 +4580,11 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 
 static void text_typed(int64_t win, const char *text)
 {
+	if (items[win - 1].dialog == D_FILES) {
+		files_text(text);
+		items[win - 1].dirty = 1;
+		return;
+	}
 	if (items[win - 1].dialog)
 		return;
 	int64_t id = items[win - 1].focus;

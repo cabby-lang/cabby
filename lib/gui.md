@@ -903,6 +903,21 @@ void opened {
 }
 ```
 
+On Linux the file dialog is gui's own, drawn over the window as its
+questions are, in the look (the desktop's, if it has one): it's there at
+once, with no other program started to ask (the desktop's portal, which
+took seconds on a slow computer). Places down the left (home and its
+folders, drives plugged in, the whole computer), the folder's files beside
+them, folders first. The keys: Up and Down; Enter, into a folder or the
+file chosen; typing, opening, finds the files with it in their names, and,
+saving, is the name; a path typed (`~/notes.txt`, `/etc`) goes there;
+Backspace with nothing typed, up a folder; Ctrl+H, hidden files; Escape,
+nothing. Saving over a file asks first: Save again to replace it. It
+starts where the last one was. On a Mac it's the Mac's own;
+`CABBY_FILE_DIALOG=portal` asks the desktop's instead. A test script
+answers one with `pick PATH` or `cancel`, unless `CABBY_FILE_DIALOG=sheet`,
+when it's gui's own, chosen with the script's keys.
+
 ## Several windows
 
 A handler can make and run another window. Its `run` returns when that

@@ -1,0 +1,39 @@
+use gui
+
+// a window that asks for a file to open, and where to save one, and says
+// what was chosen
+object chooser : gui.window {
+	gui.button Open
+	gui.button Save
+
+	void build {
+		set_title "chooser"
+		set_size 900, 600
+		Open = add_button "Open"
+		Open.on_click open_it
+		Save = add_button "Save"
+		Save.on_click save_it
+	}
+
+	void open_it {
+		ask_open_file opened
+	}
+
+	void save_it {
+		ask_save_file "notes.txt", saved
+	}
+
+	void opened {
+		println "opened:", chosen_file
+	}
+
+	void saved {
+		println "saved:", chosen_file
+	}
+}
+
+int main {
+	chooser W
+	W.run
+	return 0
+}
