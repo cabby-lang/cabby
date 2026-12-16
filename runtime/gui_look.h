@@ -23,6 +23,11 @@
  * changes as the look does. */
 
 #include <sys/stat.h>
+#ifdef __APPLE__
+#define LOOK_MTIME(st) ((st).st_mtimespec)   /* (a Mac's name for it) */
+#else
+#define LOOK_MTIME(st) ((st).st_mtim)
+#endif
 
 /* gui's own parts' colors, as drawn */
 static SDL_FColor C_WINDOW, C_TEXT, C_DIM, C_FIELD, C_BORDER, C_BUTTON, C_BUTTON_HOVER, C_BUTTON_DOWN, C_ACCENT,
@@ -232,7 +237,7 @@ static void look_read_file(void)
 		look_file_size = -1;
 		return;
 	}
-	look_file_time = st.st_mtim;
+	look_file_time = LOOK_MTIME(st);
 	look_file_size = st.st_size;
 	FILE *f = fopen(look_path, "r");
 	if (!f)
@@ -281,8 +286,8 @@ static int look_file_changed(void)
 	int there = stat(look_path, &st) == 0;
 	if (!there && look_file_size < 0)
 		return 0;
-	if (there && st.st_size == look_file_size && st.st_mtim.tv_sec == look_file_time.tv_sec &&
-	    st.st_mtim.tv_nsec == look_file_time.tv_nsec)
+	if (there && st.st_size == look_file_size && LOOK_MTIME(st).tv_sec == look_file_time.tv_sec &&
+	    LOOK_MTIME(st).tv_nsec == look_file_time.tv_nsec)
 		return 0;
 	choose_look();
 	return 1;
