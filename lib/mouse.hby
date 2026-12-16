@@ -10,6 +10,9 @@
 //
 // Each desktop keeps these settings its own way: Sway's are changed by
 // swaymsg (until Sway starts again: its config keeps them for good);
+// Cabpatch's by cabpatch msg mouse (likewise: config.cby's
+// cabpatch.mouse_speed and the rest keep them, as Cabsettings writes them),
+// for every mouse and touchpad alike;
 // GNOME's are gsettings', kept as its Settings app keeps them; any other
 // desktop on X11 has xinput for the mouse and touchpad (until X starts
 // again), though not the cursor. KDE Plasma's and a Mac's aren't here
@@ -87,6 +90,38 @@ static str mouse_sway_cursor int Which {
 		}
 	}
 	return ""
+}
+
+// ---- Cabpatch's: cabpatch msg mouse ("speed 0.3", "tap yes" a line)
+
+static str mouse_cabpatch const str &Name {
+	str Said = mouse_run "cabpatch\x1fmsg\x1fmouse"
+	if Said == "\x1e" {
+		return ""
+	}
+	for Line in Said.split "\n" {
+		if Line.starts_with Name + " " {
+			str Value = Line[Name.length + 1 to]
+			return Value.trim
+		}
+	}
+	return ""
+}
+
+// (Cabpatch says nothing back when it's taken it)
+static bool mouse_cabpatch_set const str &Name, const str &Value {
+	str Said = mouse_run "cabpatch\x1fmsg\x1fmouse\x1f" + Name + "\x1f" + Value
+	return Said != "\x1e" && Said.trim == ""
+}
+
+// Cabpatch's name for a setting, from Sway's
+static str mouse_cabpatch_name const str &Setting {
+	if Setting == "accel_speed" {
+		return "speed"
+	} else if Setting == "natural_scroll" {
+		return "natural_scrolling"
+	}
+	return Setting.copy
 }
 
 // ---- GNOME's: gsettings
@@ -204,11 +239,14 @@ static str mouse_get const str &Device, const str &Setting, const str &GnomeKey,
 	if Kind == 4 {
 		return mouse_x11_first X11, Device == "touchpad"
 	}
+	if Kind == 6 {
+		return mouse_cabpatch mouse_cabpatch_name(Setting)
+	}
 	return ""
 }
 
 static bool mouse_yes const str &Value {
-	return Value == "enabled" || Value == "true" || Value == "1"
+	return Value == "enabled" || Value == "true" || Value == "1" || Value == "yes"
 }
 
 static double mouse_number const str &Value {
@@ -244,6 +282,10 @@ static bool mouse_set const str &Device, const str &Setting, const str &GnomeKey
 			Given = "0"
 		}
 		return mouse_x11_set X11, Given, Device == "touchpad"
+	}
+	if Kind == 6 {
+		str Given = Value == "enabled" ? "yes" : Value == "disabled" ? "no" : Value.copy
+		return mouse_cabpatch_set mouse_cabpatch_name(Setting), Given
 	}
 	return false
 }
@@ -311,6 +353,10 @@ bool mouse.has_touchpad {
 	if Kind == 2 {
 		return mouse_gsettings(mouse_gnome + "touchpad", "speed") != ""
 	}
+	if Kind == 6 {
+		str Pads = mouse_cabpatch "touchpads"
+		return Pads.is_long && Pads.to_long > 0
+	}
 	return false
 }
 
@@ -350,6 +396,8 @@ long mouse.cursor_size {
 		Size = mouse_sway_cursor 1
 	} else if Kind == 2 {
 		Size = mouse_gsettings "org.gnome.desktop.interface", "cursor-size"
+	} else if Kind == 6 {
+		Size = mouse_cabpatch "cursor_size"
 	} else {
 		return -1
 	}
@@ -374,6 +422,9 @@ str mouse.cursor_theme {
 		str Said = mouse_gsettings "org.gnome.desktop.interface", "cursor-theme"
 		return Said.replace "'", ""
 	}
+	if Kind == 6 {
+		return mouse_cabpatch "cursor_theme"
+	}
 	return ""
 }
 
@@ -387,6 +438,9 @@ bool mouse.set_cursor_size long Pixels {
 	}
 	if Kind == 2 {
 		return mouse_gsettings_set "org.gnome.desktop.interface", "cursor-size", Pixels.text
+	}
+	if Kind == 6 {
+		return mouse_cabpatch_set "cursor_size", Pixels.text
 	}
 	return false
 }
@@ -408,6 +462,9 @@ bool mouse.set_cursor_theme const str &Theme {
 	if Kind == 2 {
 		return mouse_gsettings_set "org.gnome.desktop.interface", "cursor-theme", "'" + Theme + "'"
 	}
+	if Kind == 6 {
+		return mouse_cabpatch_set "cursor_theme", Theme
+	}
 	return false
 }
 
@@ -422,6 +479,10 @@ bool mouse.can_change {
 	}
 	if Kind == 4 {
 		return mouse_x11_devices(false).length + mouse_x11_devices(true).length > 0
+	}
+	if Kind == 6 {
+		// (a Cabpatch that knows the mouse's settings: 0.x's newer ones)
+		return mouse_cabpatch("cursor_size") != ""
 	}
 	return false
 }

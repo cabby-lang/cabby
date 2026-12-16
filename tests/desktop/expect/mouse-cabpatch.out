@@ -1,0 +1,10 @@
+can change: true
+  mouse: 0.2 true false
+  touchpad: true 0.2 true true
+  cursor: 32 Adwaita
+set: true true true
+touchpad: true true true
+cursor: true true false false
+  mouse: 1.0 false true
+  touchpad: true 1.0 false false
+  cursor: 48 Bibata

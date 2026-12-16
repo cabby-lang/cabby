@@ -371,8 +371,8 @@ sysadminctl [-deleteUser] [grace] [-keepHome]
 sysadminctl [-deleteUser] [ada]"
 
 # ---- screens, mouse and keyboard, each desktop's way. tools/settings-tool
-# stands for swaymsg, xrandr, kscreen-doctor, gsettings, xset, setxkbmap
-# and xinput, changing the computer computer.json describes; the desktop
+# stands for swaymsg, xrandr, kscreen-doctor, gsettings, xset, setxkbmap,
+# xinput and cabpatch, changing the computer computer.json describes; the desktop
 # is told by SWAYSOCK, XDG_CURRENT_DESKTOP and DISPLAY. GNOME's monitors
 # are asked of fake-mutter.cby, on a session bus of the test's own.
 SETTINGS="-u DISPLAY -u WAYLAND_DISPLAY -u SWAYSOCK -u XDG_CURRENT_DESKTOP CABBY_DESKTOP_AS=linux CABBY_TOOLS=$T CABBY_TEST_STATE=$STATE CABBY_XKB_RULES=$DIR/xkb/evdev.lst CABBY_LEDS=$DIR/leds"
@@ -391,6 +391,7 @@ settings DISPLAY=:0 xinput mouse x11
 settings DISPLAY=:0 xset,setxkbmap keyboard x11
 settings XDG_CURRENT_DESKTOP=KDE kscreen-doctor screens kde
 settings XDG_CURRENT_DESKTOP=GNOME gsettings mouse gnome
+settings XDG_CURRENT_DESKTOP=cabpatch cabpatch mouse cabpatch
 settings XDG_CURRENT_DESKTOP=GNOME gsettings keyboard gnome
 if command -v dbus-daemon > /dev/null; then
 	mkdir -p "$TMP/bus"

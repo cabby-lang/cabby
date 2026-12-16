@@ -1702,6 +1702,8 @@ int64_t cby_desktop_kind(void)
 	const char *d = getenv("XDG_CURRENT_DESKTOP");
 	if (d && strstr(d, "GNOME"))
 		return 2;
+	if (d && (strstr(d, "cabpatch") || strstr(d, "Cabpatch")))
+		return 6;   /* (Cabpatch: cabpatch msg mouse; mouse.hby's) */
 	if (d && strstr(d, "KDE"))
 		return 3;
 	const char *x = getenv("DISPLAY"), *w = getenv("WAYLAND_DISPLAY");

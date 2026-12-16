@@ -13,6 +13,7 @@ finds it hard to see.
 | Desktop | Asked and changed by | Kept |
 |---|---|---|
 | Sway | `swaymsg` | until Sway starts again (its config keeps them for good) |
+| Cabpatch | `cabpatch msg mouse` | until Cabpatch starts again (its `config.cby`'s `cabpatch.mouse_speed`, `cabpatch.cursor` and the rest keep them, as Cabsettings writes them) |
 | GNOME | `gsettings`, as GNOME's Settings app keeps them | for good |
 | another desktop on X11 | `xinput`, for each mouse and touchpad (not the cursor) | until X starts again |
 
@@ -76,6 +77,9 @@ couldn't be (no such device, or a desktop that can't).
 
 * On Sway, the cursor is set for every seat (`seat * xcursor_theme`), and
   programs already open may keep the old one until they're opened again.
+* On Cabpatch, a mouse's and a touchpad's settings are one: setting the
+  touchpad's speed sets the mouse's too. A Cabpatch from before it had mouse
+  settings says `mouse.can_change` is `false`.
 * On X11, each mouse or touchpad that has the setting gets it; a device
   plugged in afterwards has the usual ones.
 * A touchpad's tapping and scrolling are `libinput`'s, so they work the
