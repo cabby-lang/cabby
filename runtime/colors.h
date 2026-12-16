@@ -8,6 +8,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
 
 /* The CSS color names (every name a web page or GTK knows) */
 static const struct { const char *name; uint32_t rgb; } color_names[] = {
@@ -53,6 +56,12 @@ static const struct { const char *name; uint32_t rgb; } color_names[] = {
 	{ "whitesmoke", 0xf5f5f5 }, { "yellow", 0xffff00 }, { "yellowgreen", 0x9acd32 },
 };
 
+/* the look's colors, by name ("@accent"): gui's (gui_look.h), if it's in
+ * the program */
+#ifndef __APPLE__
+int cby_look_color(const char *spec, uint32_t *rgb, double *alpha) __attribute__((weak));
+#endif
+
 static int hex_digit(char c)
 {
 	return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
@@ -95,6 +104,23 @@ static uint32_t color_of(const char *spec, double *alpha)
 			b = b < 0 ? 0 : b > 255 ? 255 : b;
 			return (uint32_t)(r + 0.5) << 16 | (uint32_t)(g + 0.5) << 8 | (uint32_t)(b + 0.5);
 		}
+	} else if (low[0] == '@') {
+		/* a color of the look's (gui's: "@accent", "@card/40"), when gui's here */
+		uint32_t rgb;
+#ifdef __APPLE__
+		/* (a Mac's linker won't leave a weak one missing: looked for, below) */
+		int (*look)(const char *, uint32_t *, double *) = NULL;
+#else
+		int (*look)(const char *, uint32_t *, double *) = cby_look_color;
+#endif
+#ifndef _WIN32
+		/* (a library opened on its own, as the interpreter opens them: gui's
+		 * looked for among what's loaded) */
+		if (!look)
+			*(void **)&look = dlsym(RTLD_DEFAULT, "cby_look_color");
+#endif
+		if (look && look(low + 1, &rgb, alpha))
+			return rgb;
 	} else if (strcmp(low, "transparent") == 0) {
 		*alpha = 0;
 		return 0;
@@ -103,6 +129,8 @@ static uint32_t color_of(const char *spec, double *alpha)
 			if (strcmp(color_names[i].name, low) == 0)
 				return color_names[i].rgb;
 	}
+	if (low[0] == '@')
+		fail("'%s' isn't a color of the look (they're @background, @card, @field, @border, @button, @track, @text, @subtext, @faint, @accent, @on_accent, @good, @needs_you, @danger and @warm)", spec);
 	fail("'%s' isn't a color (write a name, such as \"red\" or \"steelblue\", or \"#3366cc\")", spec);
 }
 

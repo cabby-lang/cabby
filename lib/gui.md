@@ -903,6 +903,21 @@ void opened {
 }
 ```
 
+On Linux the file dialog is gui's own, drawn over the window as its
+questions are, in the look (the desktop's, if it has one): it's there at
+once, with no other program started to ask (the desktop's portal, which
+took seconds on a slow computer). Places down the left (home and its
+folders, drives plugged in, the whole computer), the folder's files beside
+them, folders first. The keys: Up and Down; Enter, into a folder or the
+file chosen; typing, opening, finds the files with it in their names, and,
+saving, is the name; a path typed (`~/notes.txt`, `/etc`) goes there;
+Backspace with nothing typed, up a folder; Ctrl+H, hidden files; Escape,
+nothing. Saving over a file asks first: Save again to replace it. It
+starts where the last one was. On a Mac it's the Mac's own;
+`CABBY_FILE_DIALOG=portal` asks the desktop's instead. A test script
+answers one with `pick PATH` or `cancel`, unless `CABBY_FILE_DIALOG=sheet`,
+when it's gui's own, chosen with the script's keys.
+
 ## Several windows
 
 A handler can make and run another window. Its `run` returns when that
@@ -1086,6 +1101,69 @@ CABBY_GUI_SCRIPT="type 1 Ada; click Say hello; shot greeter.png; close" cabby gr
 Under a script, gui draws its windows off screen, so no display is needed,
 and always in the light look. Cabby's own tests run its window tutorials
 this way (and with gtk, on a virtual display, `xvfb-run`).
+
+## The look
+
+Every window's drawn with one look: its colors, how round its corners are,
+whether its parts are cards apart or one window with lines between. It
+starts as gui's own, light, or dark when the desktop is (`CABBY_THEME=dark`
+or `light` says which; a test script's always light). Then a **look file**
+changes what it says: `~/.config/cabby/look` (under `$XDG_CONFIG_HOME` if
+that's set, or wherever `$CABBY_LOOK` says), a line for each:
+
+```
+# Cabpatch's Cabby style
+background #11111b
+card #1e1e2e
+accent #89b4fa
+cards yes
+card_radius 12
+gap 10
+```
+
+A desktop writes it for every Cabby program on it: Cabpatch writes one for
+its Cabby style and another for its minimal one, so its programs, and
+gui's own buttons and boxes in them, look as the desktop does. Without one,
+a program looks as gui's own. The file's read as a program starts, and
+again when it changes (looked at every two seconds at most, while the
+program's doing something anyway), and every window's drawn again with it.
+
+| Name | What it is |
+|------|------------|
+| `background` | a window's background (behind its cards, if it has them) |
+| `card` | a card, or a panel |
+| `field`, `button`, `track` | a box to type in; a button; a slider's track, a switch that's off |
+| `border` | a line round something, a divider, something under the pointer |
+| `text`, `subtext`, `faint` | text; less important text; what can't be used now |
+| `accent`, `on_accent` | the one accent, what's chosen and what's on; text and icons on it |
+| `good`, `needs_you`, `danger`, `warm` | all's well; something to look at; something wrong; what's changed |
+| `radius`, `card_radius` | a button's or a box's corners; a card's |
+| `gap` | between cards |
+| `cards` | `yes`: a window's parts as cards, apart; `no`: one window, with lines between |
+| `see_through` | how opaque a window's background is (`1` solid) |
+| `animations` | `yes` things move; `no` they simply change |
+
+Any color a canvas, a widget or a picture takes can be one of the look's:
+`"@accent"`, `"@card"`, and `"@accent/40"` for it 40% opaque. Drawn with
+those, a program changes with the look.
+
+```cabby
+void draw {
+	gui_look L = gui.look
+	C.fill_with "@background"
+	C.set_color "@card"
+	C.fill_round_rectangle 10, 10, 200, 120, L.CardRadius
+	C.set_color "@text"
+	C.write 24, 24, "A card"
+}
+```
+
+| | |
+|---|---|
+| `gui_look gui.look` | The look as it is now: `Background`, `Card`, ... `Warm` as colors (`"#89b4fa"`, `"#11111bcc"` see-through), `Radius`, `CardRadius`, `Gap`, `SeeThrough` as numbers, `Cards` and `Animations` as `bool`. |
+| `str gui.look_value const str &Name` | One of them by its name in a look file (`"accent"`), as text; `""` for a name that isn't one. |
+| `bool gui.set_look const str &Name, const str &Value` | One changed, for this program only (a look file doesn't change it back): `false` if the name, or the value, isn't one. |
+| `str gui.look_names` | The names, a line each: the name, `color` or `number`, and what it is. |
 
 ## Building and running
 

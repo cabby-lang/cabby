@@ -56,6 +56,10 @@ extern void cby_gui_window_set_screen long win, str name
 extern long cby_gui_screen_count void
 extern long cby_gui_snapshot str screen, long width
 extern bool cby_gui_type_key str key, str layout
+extern long cby_gui_look_length str name
+extern char cby_gui_look_char long i
+extern bool cby_gui_look_set str name, str value
+extern long cby_gui_look_names_length void
 extern long cby_gui_screen_name_length long i
 extern char cby_gui_screen_name_char long i, long k
 extern double cby_gui_canvas_text_width long canvas, str text
@@ -1352,6 +1356,90 @@ list str gui.screens {
 // system, a compositor without it, no window shown yet.
 images.picture gui.snapshot const str &Screen, int Width {
 	return images.picture{.Id = cby_gui_snapshot(Screen, Width)}
+}
+
+// ---- the look: what every window's drawn with (gui's own parts, and a
+// canvas drawn with "@accent" and the rest). gui's own, light or dark, then
+// what a look file says (~/.config/cabby/look: a desktop writes it, as
+// Cabpatch does), then what the program says (gui.set_look).
+struct gui_look {
+	str Background     // a window's background (behind its cards, if it has them)
+	str Card           // a card, or a panel
+	str Field          // a box to type in
+	str Border         // a line round something, a divider, something under the pointer
+	str Button
+	str Track          // a slider's track, a switch that's off
+	str Text
+	str Subtext        // less important text
+	str Faint          // what can't be used now
+	str Accent         // the one accent: what's chosen, what's on
+	str OnAccent       // text and icons on it
+	str Good
+	str NeedsYou
+	str Danger
+	str Warm
+	double Radius      // a button's, a box's corners
+	double CardRadius  // a card's
+	double Gap         // between cards
+	bool Cards         // a window's parts as cards, apart; or one window, with lines between
+	double SeeThrough  // how opaque a window's background is (1: solid)
+	bool Animations    // whether things move, or simply change
+}
+
+str gui.look_text const str &Name {
+	str Out
+	for i in cby_gui_look_length(Name) {
+		Out += cby_gui_look_char i
+	}
+	return Out
+}
+
+// the look as it is now
+gui_look gui.look {
+	gui_look L
+	L.Background = gui.look_text "background"
+	L.Card = gui.look_text "card"
+	L.Field = gui.look_text "field"
+	L.Border = gui.look_text "border"
+	L.Button = gui.look_text "button"
+	L.Track = gui.look_text "track"
+	L.Text = gui.look_text "text"
+	L.Subtext = gui.look_text "subtext"
+	L.Faint = gui.look_text "faint"
+	L.Accent = gui.look_text "accent"
+	L.OnAccent = gui.look_text "on_accent"
+	L.Good = gui.look_text "good"
+	L.NeedsYou = gui.look_text "needs_you"
+	L.Danger = gui.look_text "danger"
+	L.Warm = gui.look_text "warm"
+	L.Radius = gui.look_text("radius").to_double
+	L.CardRadius = gui.look_text("card_radius").to_double
+	L.Gap = gui.look_text("gap").to_double
+	L.Cards = gui.look_text("cards") != "0"
+	L.SeeThrough = gui.look_text("see_through").to_double
+	L.Animations = gui.look_text("animations") != "0"
+	return L
+}
+
+// one of the look's values, by its name in a look file ("accent",
+// "card_radius"), as text: "" for a name that isn't one
+str gui.look_value const str &Name {
+	return gui.look_text(Name)
+}
+
+// one of the look's values changed, for this program (a look file doesn't
+// change it back): false if the name, or the value, isn't one
+bool gui.set_look const str &Name, const str &Value {
+	return cby_gui_look_set(Name, Value)
+}
+
+// the look's names, a line each: its name, "color" or "number", and what it is
+str gui.look_names {
+	str Out
+	for i in cby_gui_look_names_length() {
+		Out += cby_gui_look_char i
+	}
+	return Out
 }
 
 // a key typed into whatever window has the keyboard, as if on a keyboard:

@@ -119,7 +119,7 @@ ifeq ($(strip $(GAME_LIBS)),)
 	@echo "note: SDL 3 was not found, so the gui and game libraries were not built (install sdl3 on Arch, libsdl3-dev on Debian, or 'brew install sdl3' on a Mac)"
 endif
 
-GUI_SRC := runtime/gui.c runtime/video_source.h runtime/accessibility.h version.h runtime/sdl_common.h runtime/svg_pictures.h runtime/third_party/nanosvg.h runtime/third_party/nanosvgrast.h runtime/text_layout.h runtime/gui_layer.h runtime/gui_drag.h runtime/gui_snap.h runtime/gui_keys.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
+GUI_SRC := runtime/gui.c runtime/video_source.h runtime/accessibility.h version.h runtime/sdl_common.h runtime/svg_pictures.h runtime/third_party/nanosvg.h runtime/third_party/nanosvgrast.h runtime/text_layout.h runtime/gui_layer.h runtime/gui_drag.h runtime/gui_snap.h runtime/gui_keys.h runtime/gui_look.h runtime/gui_files.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
 lib/libcabbygui.so: $(GUI_SRC)
 	$(CC) -std=c11 -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(GAME_CFLAGS) runtime/gui.c -o $@ $(GAME_LIBS) -lm -ldl
 

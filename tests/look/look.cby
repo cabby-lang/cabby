@@ -1,0 +1,58 @@
+use gui
+use images
+use files
+use time
+use shell
+
+// the look: gui's own, then a look file's ($CABBY_LOOK), then the program's;
+// "@accent" as a color; and the file changed while it runs
+object looking : gui.window {
+	gui.canvas C
+	int Ticks
+
+	void build {
+		set_title "look"
+		C = add_canvas 200, 100
+		C.on_draw draw
+		every time.milliseconds(500), tick
+	}
+
+	void draw {
+		C.fill_with "@card"
+	}
+
+	void tick {
+		Ticks++
+		if Ticks == 1 {
+			// (the file changed while it runs: read again within two seconds)
+			files.write shell.get("CABBY_LOOK"), "accent #ff0000\ncards no\n"
+		}
+		if Ticks == 7 {
+			println "after the file changed:", gui.look_value("accent"), gui.look.Cards, gui.look_value("card")
+			close
+		}
+	}
+}
+
+int main {
+	gui_look L = gui.look
+	println "accent:", L.Accent, "card:", L.Card, "on accent:", L.OnAccent
+	println "cards:", L.Cards, "card radius:", L.CardRadius, "gap:", L.Gap, "see-through:", L.SeeThrough
+	println "own text color, not in the file:", L.Text
+	println "a bad value, left as it was:", gui.look_value("radius")
+	// a program's own: kept, whatever the file says
+	println "set:", gui.set_look("card", "#123456"), "not a name:", gui.set_look("nonsense", "1"), "not a color:", gui.set_look("text", "plaid")
+	println "card now:", gui.look_value("card")
+	// a color of the look, wherever colors are taken
+	images.picture P = images.new 4, 4
+	P.set_color "@accent"
+	P.fill_rectangle 0, 0, 4, 4
+	println "@accent drawn:", P.red(1, 1), P.green(1, 1), P.blue(1, 1)
+	P.set_color "@warm/50"
+	P.fill_rectangle 0, 0, 4, 4
+	println "@warm/50, the light look's own:", P.red(1, 1), P.green(1, 1), P.blue(1, 1)
+	println "names:", gui.look_names.split("\n").length - 1
+	looking W
+	W.run
+	return 0
+}
