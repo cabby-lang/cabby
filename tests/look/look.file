@@ -1,0 +1,9 @@
+# a look, as a desktop writes it
+accent #89b4fa
+card #1e1e2e
+on_accent #11111b
+cards yes
+card_radius 12
+gap 10
+see_through 0.92
+radius plaid

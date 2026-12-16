@@ -32,63 +32,11 @@
 #define MARGIN 12             /* round a window's contents */
 #define FIELD_H 34            /* buttons, text boxes, drop-downs */
 #define ROW_H 30              /* a list's rows */
-#define RADIUS 6
+#define RADIUS look_radius   /* (the look's: gui_look.h) */
 #define TAB_H 36              /* the tabs along the top of a set of tabs */
 #define BAR_H 30              /* the menu bar */
 
-/* light, or dark when the desktop is (or CABBY_THEME=dark) */
-static SDL_FColor C_WINDOW, C_TEXT, C_DIM, C_FIELD, C_BORDER, C_BUTTON, C_BUTTON_HOVER, C_BUTTON_DOWN, C_ACCENT,
-	C_SELECTION, C_TRACK, C_SHADOW, C_BAR;
-static const SDL_FColor C_WHITE = { 1, 1, 1, 1 };
-static int dark = -1;
-
-static void set_look(int is_dark)
-{
-	dark = is_dark;
-	C_ACCENT = (SDL_FColor){ 0.21f, 0.52f, 0.89f, 1 };
-	if (!dark) {
-		C_WINDOW = (SDL_FColor){ 0.965f, 0.961f, 0.957f, 1 };
-		C_TEXT = (SDL_FColor){ 0.18f, 0.20f, 0.21f, 1 };
-		C_DIM = (SDL_FColor){ 0.57f, 0.58f, 0.58f, 1 };
-		C_FIELD = (SDL_FColor){ 1, 1, 1, 1 };
-		C_BORDER = (SDL_FColor){ 0.80f, 0.78f, 0.76f, 1 };
-		C_BUTTON = (SDL_FColor){ 0.93f, 0.92f, 0.91f, 1 };
-		C_BUTTON_HOVER = (SDL_FColor){ 0.97f, 0.96f, 0.96f, 1 };
-		C_BUTTON_DOWN = (SDL_FColor){ 0.85f, 0.84f, 0.83f, 1 };
-		C_SELECTION = (SDL_FColor){ 0.21f, 0.52f, 0.89f, 0.30f };
-		C_TRACK = (SDL_FColor){ 0.85f, 0.84f, 0.83f, 1 };
-		C_SHADOW = (SDL_FColor){ 0, 0, 0, 0.12f };
-		C_BAR = (SDL_FColor){ 0.92f, 0.91f, 0.90f, 1 };
-	} else {
-		C_WINDOW = (SDL_FColor){ 0.14f, 0.14f, 0.14f, 1 };
-		C_TEXT = (SDL_FColor){ 0.96f, 0.96f, 0.96f, 1 };
-		C_DIM = (SDL_FColor){ 0.55f, 0.55f, 0.55f, 1 };
-		C_FIELD = (SDL_FColor){ 0.19f, 0.19f, 0.19f, 1 };
-		C_BORDER = (SDL_FColor){ 0.32f, 0.32f, 0.32f, 1 };
-		C_BUTTON = (SDL_FColor){ 0.23f, 0.23f, 0.23f, 1 };
-		C_BUTTON_HOVER = (SDL_FColor){ 0.28f, 0.28f, 0.28f, 1 };
-		C_BUTTON_DOWN = (SDL_FColor){ 0.19f, 0.19f, 0.19f, 1 };
-		C_SELECTION = (SDL_FColor){ 0.21f, 0.52f, 0.89f, 0.45f };
-		C_TRACK = (SDL_FColor){ 0.30f, 0.30f, 0.30f, 1 };
-		C_SHADOW = (SDL_FColor){ 0, 0, 0, 0.40f };
-		C_BAR = (SDL_FColor){ 0.18f, 0.18f, 0.18f, 1 };
-	}
-}
-
-/* what the desktop says, unless CABBY_THEME says otherwise (a test script
- * is always light, so it looks the same everywhere) */
-static void choose_look(void)
-{
-	const char *t = getenv("CABBY_THEME");
-	if (t && !strcmp(t, "dark"))
-		set_look(1);
-	else if (t && !strcmp(t, "light"))
-		set_look(0);
-	else if (getenv("CABBY_GUI_SCRIPT"))
-		set_look(0);
-	else
-		set_look(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
-}
+#include "gui_look.h"
 
 static int ui_font = -1;
 
@@ -3589,7 +3537,7 @@ static void draw_item_now(int64_t id, int64_t win)
 			for (int c = 0; c < it->nopts; c++) {
 				double cx = it->x + 1 + c * cw;
 				clip((int)cx, (int)ry, (int)cw - 4, ROW_H);
-				draw_text(uifont(), UI_SIZE, cx + 10, ry + (ROW_H - lh()) / 2, cell(it, row, c), sel ? C_WHITE : text);
+				draw_text(uifont(), UI_SIZE, cx + 10, ry + (ROW_H - lh()) / 2, cell(it, row, c), sel ? C_ON_ACCENT : text);
 				unclip();
 			}
 		}
@@ -3668,7 +3616,7 @@ static void draw_item_now(int64_t id, int64_t win)
 		else
 			boxed(bx, by, 20, 20, 4, hover ? C_DIM : C_BORDER, C_FIELD, 1.5);
 		if (it->checked)
-			draw_check_mark(bx + 1, by + 1, C_WHITE);
+			draw_check_mark(bx + 1, by + 1, C_ON_ACCENT);
 		if (focused && focus_visible)
 			outline(bx - 3, by - 3, 26, 26, 6, C_ACCENT, 2);
 		draw_text(uifont(), UI_SIZE, it->x + 28, it->y + (it->h - lh()) / 2, it->text, text);
@@ -3740,7 +3688,7 @@ static void draw_item_now(int64_t id, int64_t win)
 			int sel = i == it->selected;
 			if (sel)
 				fill_rect(it->x + 1, ry, it->w - 2, ROW_H, ok ? C_ACCENT : C_DIM);
-			draw_text(uifont(), UI_SIZE, it->x + 10, ry + (ROW_H - lh()) / 2, it->opts[i], sel ? C_WHITE : text);
+			draw_text(uifont(), UI_SIZE, it->x + 10, ry + (ROW_H - lh()) / 2, it->opts[i], sel ? C_ON_ACCENT : text);
 		}
 		scroll_bar(it->x + it->w - 10, it->y + 4, it->h - 8, it->nopts * ROW_H + 8, it->scroll);
 		unclip();
@@ -3987,7 +3935,7 @@ static void draw_dialog(int64_t win)
 		int on = (wi->dialog == D_ASK ? b : 0) == wi->dialog_button;
 		boxed(bx[b], by, bw, FIELD_H, RADIUS, on ? C_ACCENT : C_BORDER, on ? C_ACCENT : C_BUTTON, 1);
 		draw_text(uifont(), UI_SIZE, bx[b] + (bw - tw(labels[b])) / 2, by + (FIELD_H - lh()) / 2, labels[b],
-			  on ? C_WHITE : C_TEXT);
+			  on ? C_ON_ACCENT : C_TEXT);
 	}
 }
 
@@ -5489,6 +5437,10 @@ void cby_gui_window_run(int64_t win)
 					handle(&e);
 			}
 			tend_windows();
+			if (look_file_changed())   /* (the look changed: every window drawn again with it) */
+				for (int64_t i = 1; i <= nitems; i++)
+					if (items[i - 1].kind == K_WINDOW)
+						items[i - 1].dirty = 1;
 			show_changed();
 		}
 	}
@@ -5882,6 +5834,7 @@ static void run_script_steps(int64_t win)
 		char *end = cmd + strlen(cmd);
 		while (end > cmd && end[-1] == ' ')
 			*--end = '\0';
+		look_file_changed();   /* (as the window's loop does) */
 		draw_window(win);   /* (laid out, as it would be on screen) */
 		const char *text;
 		if (strncmp(cmd, "click ", 6) == 0) {

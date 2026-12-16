@@ -216,6 +216,7 @@ a section of their own.
 | 1.90.0 | 15 December | A canvas's right click (`on_right_click`), its button let go (`on_release`), and files dropped on it from another program (`on_drop`, `dropped`, `on_drag_over`): for CabRider's menu and its dragging and dropping |
 | 1.91.0 | 15 December | Files dragged out of a window into another program (`drag_out`, `on_dragged_out`, `dragged_as`), on Wayland: gui starts the drag itself, on SDL's connection; a canvas pressed and dragged is told where the mouse is outside it too |
 | 1.92.0 | 16 December | What's on a screen, as a picture (`gui.snapshot`), by the compositor's screencopy; and keys typed for a person into the window with the keyboard (`gui.type_key`), by a virtual keyboard: for cabbar's workspace carousel and on-screen keyboard. And quicker: no drawing after a timer or a mouse move unless asked, waiting on Wayland's connection, fonts' files kept |
+| 1.93.0 | 16 December | The look: one set of colors, roundness and the rest that every window is drawn with, gui's own parts and a program's canvases alike (`"@accent"`), from a look file a desktop writes (`~/.config/cabby/look`), and a program's own (`gui.set_look`) |
 
 ---
 
@@ -3461,6 +3462,22 @@ tenth. fc-match's answers are kept (~/.cache/cabby/fonts) while
 fontconfig's settings are unchanged, so a program starting doesn't start it
 for each font; and the sound's level and whether it's muted are read with
 one wpctl, not two.
+
+*Version 1.93.0.* The look. gui had a light look and a dark one of its
+own; now its colors, and how round, how far apart and whether its parts
+are cards, are a look, with names: gui's own to start with, then what a
+look file says (`~/.config/cabby/look`, "accent #89b4fa", a line each),
+then what the program says (`gui.set_look`), which the file doesn't change
+back. A desktop writes the file for every Cabby program on it: Cabpatch's
+Cabby style one look, its minimal style another, so a program, and the
+buttons and boxes gui draws in it, look as the desktop does, and as gui's
+own anywhere else. A color can be one of the look's wherever a color's
+taken, `"@accent"`, `"@card/40"`, so a canvas drawn with them changes with
+it; the file's looked at again (a stat, every two seconds at most, while
+the program's doing something anyway), and the windows drawn again when
+it's changed. For cabbar, CabRider, Cabemu, Cabview and Cabsettings, which
+each had a copy of one look: now they share it, and look minimal in
+Cabpatch's minimal style.
 
 ## Along the way (dates not recorded)
 
