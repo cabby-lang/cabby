@@ -58,7 +58,9 @@ static const struct { const char *name; uint32_t rgb; } color_names[] = {
 
 /* the look's colors, by name ("@accent"): gui's (gui_look.h), if it's in
  * the program */
+#ifndef __APPLE__
 int cby_look_color(const char *spec, uint32_t *rgb, double *alpha) __attribute__((weak));
+#endif
 
 static int hex_digit(char c)
 {
@@ -105,7 +107,12 @@ static uint32_t color_of(const char *spec, double *alpha)
 	} else if (low[0] == '@') {
 		/* a color of the look's (gui's: "@accent", "@card/40"), when gui's here */
 		uint32_t rgb;
+#ifdef __APPLE__
+		/* (a Mac's linker won't leave a weak one missing: looked for, below) */
+		int (*look)(const char *, uint32_t *, double *) = NULL;
+#else
 		int (*look)(const char *, uint32_t *, double *) = cby_look_color;
+#endif
 #ifndef _WIN32
 		/* (a library opened on its own, as the interpreter opens them: gui's
 		 * looked for among what's loaded) */
