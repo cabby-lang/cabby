@@ -21,6 +21,7 @@
 #include <dlfcn.h>
 #include <unistd.h>
 #include <poll.h>
+#include <signal.h>
 #include "gui_layer.h"
 #include <sys/mman.h>
 #include "path_data.h"

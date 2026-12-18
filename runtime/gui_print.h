@@ -74,7 +74,8 @@ static void print_open(int64_t win, const char *path, Handler h)
 	pr.copies = 1;
 	snprintf(pr.path, sizeof pr.path, "%s", path ? path : "");
 	const char *slash = strrchr(pr.path, '/');
-	snprintf(pr.title, sizeof pr.title, "%s", slash ? slash + 1 : pr.path);
+	/* (a long name cut short: the title's only shown) */
+	snprintf(pr.title, sizeof pr.title, "%.*s", (int)sizeof pr.title - 1, slash ? slash + 1 : pr.path);
 	print_find_printers();
 	if (pr.nprinters == 0)
 		snprintf(pr.said, sizeof pr.said, "There's no printer here (CUPS has none)");

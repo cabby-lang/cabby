@@ -137,12 +137,19 @@ static void source_send(void *d, struct wl_proxy *s, const char *mime, int32_t f
 {
 	const char *what = mime && strncmp(mime, "text/plain", 10) == 0 ? dr.paths : dr.uris;
 	size_t n = what ? strlen(what) : 0, done = 0;
+	/* (the taker may have stopped reading: SDL's waits a few milliseconds
+	 * and closes its end. Writing then would kill this program, with
+	 * SIGPIPE; it's let go instead) */
+	struct sigaction ignore = { .sa_handler = SIG_IGN }, was;
+	sigemptyset(&ignore.sa_mask);
+	sigaction(SIGPIPE, &ignore, &was);
 	while (done < n) {
 		ssize_t w = write(fd, what + done, n - done);
 		if (w <= 0)
 			break;
 		done += (size_t)w;
 	}
+	sigaction(SIGPIPE, &was, NULL);
 	close(fd);
 }
 static void drag_over(int dropped);
