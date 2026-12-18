@@ -155,6 +155,7 @@ typedef struct Item {
 	int sized;            /* set_size was called */
 	int running;          /* run's loop is this window's (shown ones are handled by it) */
 	int is_layer;         /* drawn as a layer surface (Wayland), not a window */
+	int lock_refused;     /* a lock panel the compositor wouldn't lock with: not shown */
 	int margin;           /* windows: the room round their contents, as set (set_margin), plus 1 (0: the usual) */
 	int was_hidden;       /* shown, then hidden: its timers start again when it's shown */
 	int see_through;      /* its background can be seen through (set_background "transparent") */
@@ -905,9 +906,17 @@ void cby_gui_window_set_layer(int64_t win, const char *layer)
 		w->layer = LAYER_TOP;
 	else if (strcmp(layer, "overlay") == 0)
 		w->layer = LAYER_OVERLAY;
+	else if (strcmp(layer, "lock") == 0)
+		w->layer = LAYER_LOCK;
 	else
-		fail("set_layer: '%s' isn't a layer (background, bottom, top or overlay)", layer);
+		fail("set_layer: '%s' isn't a layer (background, bottom, top, overlay or lock)", layer);
 }
+
+/* the session locked by a lock panel (ext-session-lock): true while it's held */
+bool cby_gui_locked(void) { return session_locked(); }
+
+/* the session unlocked: the password was right */
+void cby_gui_unlock(void) { session_unlock(); }
 
 /* the space between it and the edges it's against */
 void cby_gui_window_set_margins(int64_t win, int top, int right, int bottom, int left)
@@ -5255,9 +5264,17 @@ static SDL_Window *panel_window(Item *w, int es, SDL_Renderer **r)
 /* a panel as a layer surface, on Wayland (nothing done: it can't be) */
 static void open_layer(int64_t win)
 {
-	if (scripted() || IN_BROWSER || !layer_shell())
+	if (scripted() || IN_BROWSER)
 		return;
+	int shell = layer_shell();
 	Item *w = &items[win - 1];
+	if (w->layer == LAYER_LOCK && !lock_manager_here()) {
+		fprintf(stderr, "gui: the screen can't be locked here (no Wayland compositor with ext-session-lock)\n");
+		w->lock_refused = 1;
+		return;
+	}
+	if (!shell && w->layer != LAYER_LOCK)
+		return;
 	SDL_Renderer *r = NULL;
 	SDL_Window *sw = panel_window(w, 1, &r);
 	if (!sw)
@@ -5275,6 +5292,12 @@ static void open_layer(int64_t win)
 	if (!layer_start(&w->ls, sw, w->title, w->screen, w->layer, w->edges, pw, ph, w->pmargin, room, w->pkeys)) {
 		SDL_DestroyRenderer(r);
 		SDL_DestroyWindow(sw);
+		if (w->layer == LAYER_LOCK) {
+			/* (a lock screen that can't lock isn't shown as a window: it
+			 * would look locked and not be) */
+			fprintf(stderr, "gui: the screen can't be locked here (another program has locked it, or the compositor has no ext-session-lock)\n");
+			w->lock_refused = 1;
+		}
 		return;
 	}
 	w->sw = sw;
@@ -5282,6 +5305,9 @@ static void open_layer(int64_t win)
 	w->is_layer = 1;
 	PICTURES_SAY("'%s' opened as a panel: renderer %p (%s)", w->title ? w->title : "(untitled)", (void *)r, SDL_GetRendererName(r));
 	SDL_SetWindowSize(sw, w->ls.width ? (int)w->ls.width : pw, w->ls.height ? (int)w->ls.height : ph);
+	/* (now, before anything's drawn: a lock surface's first picture must be
+	 * the size it was told, exactly) */
+	SDL_SyncWindow(sw);
 	w->ls.resized = 0;
 }
 
@@ -5320,6 +5346,10 @@ static void open_window(int64_t win)
 	if (!w->sw && w->panel)
 		open_layer(win);
 	w = &items[win - 1];
+	if (w->lock_refused) {
+		w->lock_refused = 0;
+		return;
+	}
 	if (!w->sw) {
 		SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
 		/* (a background that can be seen through: the window's made so) */

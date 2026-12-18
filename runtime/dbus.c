@@ -1533,6 +1533,16 @@ int64_t cby_dbus_system(void)
 	return bus_connect(a, "system");
 }
 
+/* (and the system bus's: a window manager in a container, or a computer
+ * without D-Bus, does without it) */
+int64_t cby_dbus_try_system(void)
+{
+	connect_quietly = true;
+	int64_t bus = cby_dbus_system();
+	connect_quietly = false;
+	return bus;
+}
+
 void cby_dbus_close(int64_t id)
 {
 	Bus *bus = bus_of(id);

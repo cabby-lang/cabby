@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A stand-in for each desktop's settings programs (run_desktop_tests.sh):
-# swaymsg, xrandr, kscreen-doctor, gsettings, xset, setxkbmap and xinput
-# are links to this, each there only when CABBY_HAVE names it. The
+# swaymsg, xrandr, kscreen-doctor, gsettings, xset, setxkbmap, xinput and
+# cabpatch (its msg mouse) are links to this, each there only when CABBY_HAVE names it. The
 # computer they pretend to be is $CABBY_TEST_STATE/computer.json, which
 # the test writes first and each change is made to; every run is logged
 # in admin.log, as the other stand-ins' are.
@@ -297,6 +297,25 @@ if me == "xinput":
             fail("property '%s' doesn't exist" % args[2])
         dev["props"][args[2]] = args[3]
         save()
+    sys.exit(0)
+
+if me == "cabpatch":
+    m = pc["cabpatch_mouse"]
+    if args == ["msg", "mouse"]:
+        for k, v in m.items():
+            print(k, v)
+    elif len(args) == 4 and args[:2] == ["msg", "mouse"] and args[2] in m:
+        name, value = args[2], args[3]
+        if name == "speed" and not -1.0 <= float(value) <= 1.0:
+            print("mouse speed SPEED (-1 slowest to 1 fastest): mouse speed 0.3")
+            sys.exit(0)
+        if name == "cursor_size" and not 8 <= int(value) <= 256:
+            print("mouse cursor_size PIXELS (8 to 256): mouse cursor_size 32")
+            sys.exit(0)
+        m[name] = value
+        save()
+    else:
+        print("unknown command")
     sys.exit(0)
 
 sys.exit(127)
