@@ -5305,6 +5305,9 @@ static void open_layer(int64_t win)
 	w->is_layer = 1;
 	PICTURES_SAY("'%s' opened as a panel: renderer %p (%s)", w->title ? w->title : "(untitled)", (void *)r, SDL_GetRendererName(r));
 	SDL_SetWindowSize(sw, w->ls.width ? (int)w->ls.width : pw, w->ls.height ? (int)w->ls.height : ph);
+	/* (now, before anything's drawn: a lock surface's first picture must be
+	 * the size it was told, exactly) */
+	SDL_SyncWindow(sw);
 	w->ls.resized = 0;
 }
 
