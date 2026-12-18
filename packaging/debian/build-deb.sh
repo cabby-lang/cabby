@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Cabby's Debian package (.deb) from this folder, for this
-# computer's processor, then: sudo apt install ./packaging/debian/out/cabby_*.deb
+# computer's processor, then: sudo apt install (the .deb it says)
 #     packaging/debian/build-deb.sh
 # It needs what building Cabby needs (build-essential, libffi-dev, clang,
 # pkg-config, and the -dev packages of SDL 3, GTK 4 and FFmpeg for what
@@ -60,7 +60,18 @@ Description: a natively compiled, C-like programming language
  the desktop and more.
 CONTROL
 
+# (only this one in out/: an older one beside it, picked by a wildcard,
+# would install that Cabby instead)
 mkdir -p "$ROOT/packaging/debian/out"
+rm -f "$ROOT"/packaging/debian/out/cabby_*.deb
 dpkg-deb --root-owner-group --build "$PKG" "$ROOT/packaging/debian/out/" > /dev/null
 echo "built: $ROOT/packaging/debian/out/cabby_${VERSION}_$ARCH.deb"
 echo "install it with: sudo apt install $ROOT/packaging/debian/out/cabby_${VERSION}_$ARCH.deb"
+# (a Cabby installed before by `sudo make install` is in /usr/local, which
+# comes first: `cabby` would still be that one, whatever the package is)
+if [ -e /usr/local/bin/cabby ]; then
+	echo
+	echo "note: /usr/local/bin/cabby ($(/usr/local/bin/cabby --version 2>/dev/null | head -1)) is from 'sudo make install',"
+	echo "and is found before the package's /usr/bin/cabby. Take it out first, from this folder:"
+	echo "    sudo make uninstall"
+fi

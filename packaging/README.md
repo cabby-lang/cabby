@@ -79,3 +79,8 @@ linked, so it says so instead.
 
 `sudo make install` still works on all three, into `/usr/local`, and
 `sudo make uninstall` takes it away (README §14).
+
+Moving from `sudo make install` to a package: run `sudo make uninstall`
+first. `/usr/local/bin` comes before `/usr/bin` on the path, so the Cabby
+installed by hand stays the one `cabby` runs, at its old version, however
+new the package is (`build-deb.sh` warns when it finds one).
