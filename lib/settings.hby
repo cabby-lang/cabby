@@ -1,0 +1,348 @@
+// settings.hby — a program's own settings, kept where Cabsettings can show
+// them and change them too, so they're learned once: each program's in
+// ~/.config/PROGRAM/settings, a line each ("zoom 125"), and what they are
+// described for Cabsettings in a file the program installs. And Cabby's
+// own, every program's: the icon theme (cabbar's, CabRider's, any that
+// shows programs' icons).
+//
+//     use settings
+//
+//     int Zoom = settings.number("cabrider", "zoom", 100)
+//     settings.set "cabrider", "zoom", "125"
+//     bool Hidden = settings.yes("cabrider", "hidden", false)
+//     str Theme = settings.icon_theme              "Papirus-Dark"
+//
+// A program's settings described, for Cabsettings' Programs page:
+// PREFIX/share/cabby/settings/PROGRAM.settings (as `make install` puts
+// it), or ~/.local/share/cabby/settings/. A line each:
+//
+//     name CabRider
+//     icon folder
+//     zoom | choice 75 100 125 150 200 250 | 100 | The tiles' size (%)
+//     hidden | switch | no | Hidden files shown
+//     start | folder | ~ | The folder it opens in
+//     font_size | number 8 32 | 13 | The text's size
+//     shell | text | | The shell it runs ("": yours)
+//
+// Each setting: its name, its kind (switch, number LEAST MOST, choice
+// A B C, text, folder), what it is till it's set, and its words.
+//
+// The full reference is settings.md, next to this file.
+
+use files
+use directories
+use shell
+
+// where a program's settings are: ~/.config/PROGRAM/settings
+str settings.file const str &Program {
+	str Config = shell.has("XDG_CONFIG_HOME") ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
+	return Config + "/" + Program + "/settings"
+}
+
+// a setting, or Default if it isn't set
+str settings.get const str &Program, const str &Name, const str &Default {
+	str File = settings.file Program
+	if files.exists File {
+		for Line in files.lines File {
+			if Line.starts_with Name + " " {
+				return Line[Name.length + 1 to].trim
+			}
+			if Line.trim == Name {
+				return ""
+			}
+		}
+	}
+	return Default.copy
+}
+
+// a number setting (Default if it isn't set, or isn't a number)
+int settings.number const str &Program, const str &Name, int Default {
+	str V = settings.get Program, Name, ""
+	return V.is_int ? V.to_int : Default
+}
+
+// a yes-or-no setting: "yes", "true", "on" or "1" are yes
+bool settings.yes const str &Program, const str &Name, bool Default {
+	str V = settings.get(Program, Name, "").lower
+	if V.length == 0 {
+		return Default
+	}
+	return V == "yes" || V == "true" || V == "on" || V == "1"
+}
+
+// a setting kept (the others as they were); false if it couldn't be
+bool settings.set const str &Program, const str &Name, const str &Value {
+	str File = settings.file Program
+	list str Lines
+	if files.exists File {
+		for Line in files.lines File {
+			if !Line.starts_with(Name + " ") && Line.trim != Name && Line.trim.length > 0 {
+				Lines.add Line.copy
+			}
+		}
+	}
+	Lines.add Name + " " + Value
+	str Folder = File[0 to File.length - 10]
+	if !directories.exists(Folder) {
+		directories.make Folder else {
+			return false
+		}
+	}
+	files.write File, Lines.join("\n") + "\n" else {
+		return false
+	}
+	return true
+}
+
+// a setting forgotten: as it is till it's set, again
+bool settings.forget const str &Program, const str &Name {
+	str File = settings.file Program
+	if !files.exists(File) {
+		return true
+	}
+	list str Lines
+	for Line in files.lines File {
+		if !Line.starts_with(Name + " ") && Line.trim != Name && Line.trim.length > 0 {
+			Lines.add Line.copy
+		}
+	}
+	files.write File, Lines.join("\n") + (Lines.length > 0 ? "\n" : "") else {
+		return false
+	}
+	return true
+}
+
+// ---- Cabby's own, every program's: the icon theme
+
+// the icon theme programs show icons from: Cabby's own setting (Cabsettings'
+// Programs page), else the desktop's (GNOME's gsettings), else "hicolor"
+str settings.icon_theme {
+	str Mine = settings.get "cabby", "icons", ""
+	if Mine.length > 0 {
+		return Mine
+	}
+	list str Ask = {"gsettings", "get", "org.gnome.desktop.interface", "icon-theme"}
+	str Said = shell.run_program(Ask).trim.replace "'", ""
+	return Said.length > 0 ? Said : "hicolor"
+}
+
+bool settings.set_icon_theme const str &Name {
+	return settings.set "cabby", "icons", Name
+}
+
+// the folders icon themes are in
+list str settings.icon_folders {
+	list str Out
+	str Data = shell.has("XDG_DATA_HOME") ? shell.get("XDG_DATA_HOME") : directories.home + "/.local/share"
+	Out.add directories.home + "/.icons"
+	Out.add Data + "/icons"
+	str Dirs = shell.has("XDG_DATA_DIRS") ? shell.get("XDG_DATA_DIRS") : "/usr/local/share:/usr/share"
+	for D in Dirs.split ":" {
+		if D.length > 0 {
+			Out.add D + "/icons"
+		}
+	}
+	return Out
+}
+
+// the icon themes installed that have programs' icons (not cursors
+// alone): their folders' names, sorted, each once
+list str settings.icon_themes {
+	list str Out
+	for Folder in settings.icon_folders {
+		if !directories.exists(Folder) {
+			continue
+		}
+		for Name in directories.list Folder {
+			str Index = Folder + "/" + Name + "/index.theme"
+			if !files.exists(Index) || Out.contains(Name) || Name == "default" {
+				continue
+			}
+			str Text = files.read Index
+			// (a cursor theme alone has no Directories)
+			if Text.contains "Directories=" {
+				Out.add Name.copy
+			}
+		}
+	}
+	Out.sort
+	return Out
+}
+
+// ---- programs' settings described, for Cabsettings
+
+// A setting as a program describes it: its name ("zoom"), its kind
+// ("switch", "number", "choice", "text" or "folder"), a number's least and
+// most, a choice's choices, what it is till it's set, and its words.
+object settings.item {
+	inner str Name
+	inner str Kind
+	inner int Least
+	inner int Most
+	inner list str Choices
+	inner str Default
+	inner str Words
+
+	// (made by settings.programs, from its line)
+	bool fill const str &Line {
+		list str P = Line.split "|"
+		if P.length < 4 {
+			return false
+		}
+		Name = P[0].trim
+		list str K
+		for W in P[1].trim.split " " {
+			if W.length > 0 {
+				K.add W.copy
+			}
+		}
+		if Name.length == 0 || K.length == 0 {
+			return false
+		}
+		Kind = K[0].copy
+		if Kind == "number" && K.length >= 3 {
+			Least = K[1].to_int
+			Most = K[2].to_int
+		} else if Kind == "choice" {
+			for i in 1 to K.length - 1 {
+				Choices.add K[i].copy
+			}
+		} else if Kind != "switch" && Kind != "text" && Kind != "folder" {
+			return false
+		}
+		Default = P[2].trim
+		Words = P[3].trim
+		return true
+	}
+
+	str name const {
+		return Name.copy
+	}
+
+	str kind const {
+		return Kind.copy
+	}
+
+	int least const {
+		return Least
+	}
+
+	int most const {
+		return Most
+	}
+
+	list str choices const {
+		return Choices.copy
+	}
+
+	str first const {
+		return Default.copy
+	}
+
+	str words const {
+		return Words.copy
+	}
+}
+
+// A program that describes its settings: its id (its settings' folder,
+// "cabrider"), its name ("CabRider"), its icon, and its settings.
+object settings.program {
+	inner str Id
+	inner str Name
+	inner str Icon
+	inner list settings.item Items
+
+	// (made by settings.programs, from its file)
+	void fill const str &Program, const str &Text {
+		Id = Program.copy
+		Name = Program.copy
+		for Line in Text.split "\n" {
+			str T = Line.trim
+			if T.length == 0 || T.starts_with("//") || T.starts_with("#") {
+				continue
+			}
+			if T.starts_with "name " {
+				Name = T[5 to].trim
+			} else if T.starts_with "icon " {
+				Icon = T[5 to].trim
+			} else {
+				settings.item I
+				if I.fill T {
+					Items.add I
+				}
+			}
+		}
+	}
+
+	str id const {
+		return Id.copy
+	}
+
+	str name const {
+		return Name.copy
+	}
+
+	str icon const {
+		return Icon.copy
+	}
+
+	list settings.item items const {
+		return Items.copy
+	}
+
+	// a setting, as it is now (what it is till it's set, if it isn't)
+	str value const str &Setting const {
+		for I in Items {
+			if I.name == Setting {
+				return settings.get Id, Setting, I.first
+			}
+		}
+		return settings.get Id, Setting, ""
+	}
+}
+
+// the folders programs' descriptions are in (CABBY_SETTINGS_DIRS, ":"
+// between them, for tests; else the usual ones)
+list str settings.description_folders {
+	list str Out
+	if shell.has "CABBY_SETTINGS_DIRS" {
+		for D in shell.get("CABBY_SETTINGS_DIRS").split ":" {
+			if D.length > 0 {
+				Out.add D.copy
+			}
+		}
+		return Out
+	}
+	str Data = shell.has("XDG_DATA_HOME") ? shell.get("XDG_DATA_HOME") : directories.home + "/.local/share"
+	Out.add Data + "/cabby/settings"
+	Out.add "/usr/local/share/cabby/settings"
+	Out.add "/usr/share/cabby/settings"
+	return Out
+}
+
+// the programs installed that describe their settings, by name
+list settings.program settings.programs {
+	list settings.program Out
+	list str Seen
+	for Folder in settings.description_folders {
+		if !directories.exists(Folder) {
+			continue
+		}
+		list str Names = directories.list Folder
+		Names.sort
+		for File in Names {
+			if !File.ends_with(".settings") {
+				continue
+			}
+			str Id = File[0 to File.length - 10]
+			if Seen.contains Id {
+				continue
+			}
+			Seen.add Id.copy
+			settings.program P
+			P.fill Id, files.read(Folder + "/" + File)
+			Out.add P
+		}
+	}
+	return Out
+}

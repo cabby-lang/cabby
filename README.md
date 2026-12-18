@@ -1773,6 +1773,14 @@ each by name, are Cabby's own (`~/.config/cabby/camera`): Cabsettings'
 Camera page chooses them. On Linux, by Video4Linux; `CABBY_CAMERA_TEST=1`
 adds a pretend camera. The reference page is `lib/camera.md`.
 
+**Programs' settings.** `use settings` keeps a program's own settings in
+`~/.config/PROGRAM/settings` (`settings.get`, `number`, `yes`, `set`), and
+reads the descriptions programs install of theirs
+(`share/cabby/settings/PROGRAM.settings`) for Cabsettings' Programs page,
+which shows and changes them, the same for every program. Cabby's own icon
+theme (`settings.icon_theme`) is every program's. The reference page is
+`lib/settings.md`.
+
 ---
 
 ## 14. Building and testing

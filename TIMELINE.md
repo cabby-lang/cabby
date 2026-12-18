@@ -222,7 +222,7 @@ a section of their own.
 | 1.96.0 | 18 December | Windows no longer keep the screen from locking or turning off (`gui.keep_screen_on` asks for it, while a film plays) |
 | 1.97.0 | 18 December | The keyboard library knows Cabpatch; `gui.layout_keys` and `gui.type_key_in`, for an on-screen keyboard in any layout |
 | 1.98.0 | 18 December | `use camera`: cameras, their settings, pictures and live views; the camera chosen, and settings kept |
-| 1.99.0 | 18 December | A print dialog of gui's own (`ask_print`): the printer, copies, pages, both sides, black and white, sideways |
+| 1.99.0 | 18 December | A print dialog of gui's own (`ask_print`); `use settings`: programs' own settings, described for Cabsettings, and Cabby's icon theme |
 
 ---
 
@@ -3554,6 +3554,16 @@ dialog, drawn over the window, `ask_print Path, printed`. The printers
 sideways; Print sends it to `lp` and calls `printed`, with `print_job` the
 job's name, for the printing library's `done` and `cancel`. A program
 needn't start another to print.
+
+`use settings` keeps a program's own settings where Cabsettings can show
+and change them too, so they're learned once: `~/.config/PROGRAM/settings`,
+a line each, read with `settings.get`, `number` and `yes` and kept with
+`settings.set`. A program installs a description of them
+(`share/cabby/settings/PROGRAM.settings`: each setting's kind, what it is
+till it's set, and its words), which `settings.programs` reads for
+Cabsettings' Programs page. And Cabby's own icon theme
+(`settings.icon_theme`), for cabbar, CabRider and any program showing
+programs' icons, chosen once for them all.
 
 ## Along the way (dates not recorded)
 
