@@ -218,6 +218,7 @@ a section of their own.
 | 1.92.0 | 16 December | What's on a screen, as a picture (`gui.snapshot`), by the compositor's screencopy; and keys typed for a person into the window with the keyboard (`gui.type_key`), by a virtual keyboard: for cabbar's workspace carousel and on-screen keyboard. And quicker: no drawing after a timer or a mouse move unless asked, waiting on Wayland's connection, fonts' files kept |
 | 1.93.0 | 16 December | Choosing a file, gui's own (drawn over the window, at once). The look: one set of colors, roundness and the rest that every window is drawn with, gui's own parts and a program's canvases alike (`"@accent"`), from a look file a desktop writes (`~/.config/cabby/look`), and a program's own (`gui.set_look`) |
 | 1.94.0 | 18 December | A lock screen: a panel on the `"lock"` layer locks the session (ext-session-lock), `gui.locked` and `gui.unlock`; the login's own password checked as logging in checks it (`secrets.login_password_right`, PAM's), for cablock. Cabpatch's mouse settings (`mouse.can_change` there), and `dbus.try_system` |
+| 1.95.0 | 18 December | A D-Bus call answered later (`Bus.answer_later`, `reply_later`, `fail_later`), once the person's answered: for cabbar's polkit agent |
 
 ---
 
@@ -3505,6 +3506,13 @@ mouse` does, for the speed, natural scrolling, tapping, the buttons and
 the cursor's theme and size. `dbus.try_system` is the system bus without
 a panic when there's none, for Cabpatch's locking before the computer
 sleeps (logind's PrepareForSleep, and a wait held till it's locked).
+
+*Version 1.95.0.* A call to a program's D-Bus object was answered as its
+handler returned (with nothing, if it said nothing). An answer that waits
+on the person (polkit's BeginAuthentication: a password typed) can now be
+kept: `Bus.answer_later` gives the call a number, and `reply_later` or
+`fail_later` answers it from another handler, a button's or a timer's.
+cabbar's polkit agent is made with it.
 
 ## Along the way (dates not recorded)
 

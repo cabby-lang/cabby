@@ -1910,6 +1910,76 @@ void cby_dbus_fail(int64_t id, const char *name, const char *text)
 	bus->answered = true;
 }
 
+/* calls answered later, after the handler's returned (a password asked
+ * for first): who called and the call's number, kept */
+#define MOST_HELD 64
+static struct {
+	int64_t bus;
+	char sender[256];
+	uint32_t serial;
+	bool no_reply;
+	bool used;
+} held[MOST_HELD];
+
+/* the call being handled, answered later: its number, for reply_later or
+ * fail_later (0: too many are waiting) */
+int64_t cby_dbus_answer_later(int64_t id)
+{
+	Bus *bus = bus_of(id);
+	Msg *m = being_handled(bus, "answer_later");
+	for (int i = 0; i < MOST_HELD; i++)
+		if (!held[i].used) {
+			held[i].used = true;
+			held[i].bus = id;
+			snprintf(held[i].sender, sizeof held[i].sender, "%s", m->sender ? m->sender : "");
+			held[i].serial = m->serial;
+			held[i].no_reply = m->no_reply;
+			bus->answered = true;   /* (not answered with nothing, as the handler returns) */
+			return i + 1;
+		}
+	return 0;
+}
+
+static int held_of(int64_t id, int64_t later)
+{
+	if (later < 1 || later > MOST_HELD || !held[later - 1].used || held[later - 1].bus != id)
+		rt_panic(NULL, 0, 0, "that call's been answered already, or wasn't one answer_later kept");
+	return (int)(later - 1);
+}
+
+void cby_dbus_reply_later(int64_t id, int64_t later, int64_t msg)
+{
+	Bus *bus = bus_of(id);
+	Out *o = out_of(msg);
+	int i = held_of(id, later);
+	if (o->type != M_RETURN)
+		rt_panic(NULL, 0, 0, "'reply_later' sends an answer, made with dbus.answer, not a call or a signal");
+	Msg m = { 0 };
+	m.sender = held[i].sender;
+	m.serial = held[i].serial;
+	m.no_reply = held[i].no_reply;
+	ensure_closed(o);
+	out_fds = o->fds;
+	nout_fds = o->nfds;
+	answer_with(bus, &m, o->sig, &o->body);
+	nout_fds = 0;
+	held[i].used = false;
+}
+
+void cby_dbus_fail_later(int64_t id, int64_t later, const char *name, const char *text)
+{
+	Bus *bus = bus_of(id);
+	int i = held_of(id, later);
+	if (!strchr(name, '.'))
+		rt_panic(NULL, 0, 0, "a D-Bus error's name has dots in it (\"org.example.Error.NotFound\"), not \"%s\"", name);
+	Msg m = { 0 };
+	m.sender = held[i].sender;
+	m.serial = held[i].serial;
+	m.no_reply = held[i].no_reply;
+	answer_error(bus, &m, name, text);
+	held[i].used = false;
+}
+
 /* a signal, sent at once (no answer comes) */
 void cby_dbus_send(int64_t id, int64_t msg)
 {

@@ -23,6 +23,9 @@ extern long cby_dbus_session void
 extern long cby_dbus_system void
 extern long cby_dbus_try_session void
 extern long cby_dbus_try_system void
+extern long cby_dbus_answer_later long bus
+extern void cby_dbus_reply_later long bus, long later, long msg
+extern void cby_dbus_fail_later long bus, long later, str name, str why
 extern void cby_dbus_close long bus
 extern long cby_dbus_message_new str dest, str path, str iface, str member
 extern void cby_dbus_message_free long msg
@@ -469,6 +472,22 @@ object dbus.bus {
 	// ("org.example.Error.NotFound") and why, for the caller.
 	void fail const str &Name, const str &Why {
 		cby_dbus_fail Id, Name, Why
+	}
+
+	// The call being handled, answered later, once the handler's returned
+	// (when the answer takes the person: a password asked for): its number,
+	// for reply_later or fail_later, from another handler. 0: too many
+	// calls are waiting already (64).
+	long answer_later {
+		return cby_dbus_answer_later(Id)
+	}
+
+	void reply_later long Later, const dbus.message &Answer {
+		cby_dbus_reply_later Id, Later, Answer.id
+	}
+
+	void fail_later long Later, const str &Name, const str &Why {
+		cby_dbus_fail_later Id, Later, Name, Why
 	}
 
 	// Sends a signal (made with dbus.signal_message) to everyone listening.
