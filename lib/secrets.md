@@ -11,6 +11,7 @@ What a program needs to keep things secret:
 * text, bytes and files **locked** with a password
 * **signatures** that show a message hasn't been changed
 * **public keys**: a private key signs, and anyone can check
+* **the login's own password**, checked as logging in checks it (a lock screen)
 
 None of it is cryptography of Cabby's own, which is too easy to get
 subtly wrong: random numbers come from the system, and the rest from a
@@ -24,6 +25,7 @@ OpenSSL, if CommonCrypto lacks something).
 * [Locking](#locking)
 * [Signatures](#signatures)
 * [Public keys](#public-keys)
+* [The login's own password](#the-logins-own-password)
 * [What's used](#whats-used)
 
 ## Random
@@ -172,6 +174,35 @@ false
 They're Ed25519 keys, as SSH's newest are. They need OpenSSL (1.1.1 or
 later): on a Mac, Homebrew's (`brew install openssl`), since CommonCrypto
 hasn't Ed25519.
+
+## The login's own password
+
+A lock screen asks whether what's typed is the user's own password, as
+logging in checks it: PAM's, the system's (Linux-PAM; a Mac's OpenPAM).
+
+| Call | What it does |
+|---|---|
+| `secrets.login_password_right Service, Password` | `true` if it's the user's password. A wrong one can take a few seconds (PAM waits, to slow guessing). |
+| `secrets.begin_login_check Service, Password` | The same, without waiting: begun now (`false` if one's still being checked). |
+| `secrets.login_check` | How the one begun went: `-1` still checking, `1` right, `0` wrong. |
+
+`Service` is the program's PAM service: `"cablock"` uses
+`/etc/pam.d/cablock`, which a lock screen installs (`auth include login`,
+as swaylock's does), and `"login"`'s rules are used if there's no file of
+that name. The check runs in a process of its own, so a window keeps
+drawing (a spinner, the time) while it waits; look at `login_check` from a
+timer. The password's never written anywhere, nor kept.
+
+```cabby
+if secrets.begin_login_check("cablock", Typed) {
+	Checking = true
+}
+// later, from a timer:
+int Said = secrets.login_check
+if Said == 1 {
+	gui.unlock
+}
+```
 
 ## What's used
 

@@ -49,6 +49,8 @@ extern int cby_gui_window_width long win
 extern int cby_gui_window_height long win
 extern void cby_gui_window_set_panel long win, str edges
 extern void cby_gui_window_set_layer long win, str layer
+extern bool cby_gui_locked void
+extern void cby_gui_unlock void
 extern void cby_gui_window_set_margins long win, int top, int right, int bottom, int left
 extern void cby_gui_window_set_room long win, int pixels
 extern void cby_gui_window_set_keyboard long win, str how
@@ -1165,7 +1167,8 @@ object gui.window : gui.container {
 	}
 
 	// "background", "bottom" (under windows), "top" (over them: the one a
-	// panel starts in), "overlay" (over fullscreen ones too)
+	// panel starts in), "overlay" (over fullscreen ones too), or "lock": a
+	// lock screen's (the session locked: gui.locked, gui.unlock)
 	void set_layer const str &Layer {
 		open
 		cby_gui_window_set_layer Win, Layer
@@ -1449,6 +1452,16 @@ str gui.look_names {
 // compositor's virtual keyboard (Sway, Cabpatch and most others have it);
 // false where it can't be (another system, a compositor without it, no
 // window shown yet) or the key's not one it knows.
+// the session locked by a lock screen's panel (set_layer "lock"), and held
+bool gui.locked {
+	return cby_gui_locked()
+}
+
+// the lock let go of: the session unlocked (the password was right)
+void gui.unlock {
+	cby_gui_unlock
+}
+
 bool gui.type_key const str &Key {
 	return cby_gui_type_key(Key, "us")
 }

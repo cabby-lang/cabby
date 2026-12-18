@@ -942,3 +942,104 @@ static int check_argon2(const char *pw, const char *kept)
 	free(copy);
 	return ok;
 }
+
+/* ------------------------------------------------ the login's own password
+ *
+ * Whether a password is the user's own, as logging in checks it: PAM's
+ * (Linux-PAM, loaded when it's first needed; a Mac's OpenPAM), for a lock
+ * screen. The program names its PAM service ("cablock": /etc/pam.d/cablock,
+ * which says "auth include login"), and "login" is used if there's no file
+ * of that name. The check runs in a child process, as PAM may wait seconds
+ * after a wrong password: the program asks, and keeps drawing, and is told
+ * later. The password is never written anywhere. */
+
+#if !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+#include <pwd.h>
+#include <signal.h>
+#include <sys/wait.h>
+
+struct pam_message { int msg_style; const char *msg; };
+struct pam_response { char *resp; int resp_retcode; };
+struct pam_conv {
+	int (*conv)(int, const struct pam_message **, struct pam_response **, void *);
+	void *appdata_ptr;
+};
+#define PAM_PROMPT_ECHO_OFF 1
+#define PAM_PROMPT_ECHO_ON 2
+
+/* PAM's questions: the password for each it asks (nothing for what it says) */
+static int login_conversation(int n, const struct pam_message **msg, struct pam_response **resp, void *data)
+{
+	struct pam_response *r = calloc((size_t)n, sizeof *r);
+	if (!r)
+		return 5;   /* PAM_BUF_ERR */
+	for (int i = 0; i < n; i++)
+		if (msg[i]->msg_style == PAM_PROMPT_ECHO_OFF || msg[i]->msg_style == PAM_PROMPT_ECHO_ON)
+			r[i].resp = strdup((const char *)data);
+	*resp = r;
+	return 0;
+}
+
+/* 1 if it's right (in the child) */
+static int login_password_right(const char *service, const char *password)
+{
+	const char *names[] = { "libpam.so.0", "libpam.so", "/usr/lib/libpam.2.dylib", "libpam.2.dylib", NULL };
+	void *lib = NULL;
+	for (int i = 0; names[i] && !lib; i++)
+		lib = dlopen(names[i], RTLD_NOW | RTLD_LOCAL);
+	if (!lib)
+		return 0;
+	int (*start)(const char *, const char *, const struct pam_conv *, void **) = (int (*)(const char *, const char *, const struct pam_conv *, void **))dlsym(lib, "pam_start");
+	int (*authenticate)(void *, int) = (int (*)(void *, int))dlsym(lib, "pam_authenticate");
+	int (*end)(void *, int) = (int (*)(void *, int))dlsym(lib, "pam_end");
+	if (!start || !authenticate || !end)
+		return 0;
+	struct passwd *me = getpwuid(getuid());
+	if (!me)
+		return 0;
+	char path[256];
+	snprintf(path, sizeof path, "/etc/pam.d/%s", service && *service ? service : "login");
+	const char *use = service && *service && access(path, R_OK) == 0 ? service : "login";
+	struct pam_conv conv = { login_conversation, (void *)password };
+	void *h = NULL;
+	if (start(use, me->pw_name, &conv, &h) != 0)
+		return 0;
+	int r = authenticate(h, 0);
+	end(h, r);
+	return r == 0;
+}
+
+static pid_t login_child;
+
+/* a check begun (false: it can't be: a check's still going, or no fork) */
+int cby_secrets_login_check_begin(const char *service, const char *password)
+{
+	if (login_child > 0)
+		return 0;
+	pid_t pid = fork();
+	if (pid < 0)
+		return 0;
+	if (pid == 0) {
+		signal(SIGINT, SIG_DFL);
+		_exit(login_password_right(service, password) ? 0 : 1);
+	}
+	login_child = pid;
+	return 1;
+}
+
+/* -1: still checking; 1: right; 0: wrong (or none asked) */
+int cby_secrets_login_check_result(int wait)
+{
+	if (login_child <= 0)
+		return 0;
+	int status = 0;
+	pid_t got = waitpid(login_child, &status, wait ? 0 : WNOHANG);
+	if (got == 0)
+		return -1;
+	login_child = 0;
+	return got > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 1 : 0;
+}
+#else
+int cby_secrets_login_check_begin(const char *service, const char *password) { return 0; }
+int cby_secrets_login_check_result(int wait) { return 0; }
+#endif

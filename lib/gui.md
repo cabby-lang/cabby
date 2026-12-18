@@ -994,7 +994,7 @@ those edges as well as a window can be.
 | Member | What it does |
 |---|---|
 | `void set_panel const str &Edges` | The edges it's against: `"top"`, `"bottom left right"`, `"top right"` (a corner), `"all"` (the whole screen), or `""` (the middle). |
-| `void set_layer const str &Layer` | `"background"` (behind everything: a wallpaper), `"bottom"` (under windows), `"top"` (over them: where a panel starts), `"overlay"` (over fullscreen windows too). |
+| `void set_layer const str &Layer` | `"background"` (behind everything: a wallpaper), `"bottom"` (under windows), `"top"` (over them: where a panel starts), `"overlay"` (over fullscreen windows too), or `"lock"`: a lock screen's (below). |
 | `void set_margins int Top, int Right, int Bottom, int Left` | The space between it and the edges it's against: a popup under a bar is `set_panel "top right"` with a top margin. |
 | `void set_room int Pixels` | The room it keeps at its edge, which windows stay out of. A panel along one edge keeps its own height (or width) unless told; `0` keeps none, and `-1` goes over the room other panels keep too (a launcher over the whole screen). |
 | `void set_keyboard const str &How` | `"none"` (a bar: the windows keep the keys), `"always"` while it's shown (a launcher you type into), or `"on_click"`. Set again once the panel is made, it changes from when it's next shown. |
@@ -1011,6 +1011,24 @@ say how big the screen made it; a canvas added at `0, 0` fills it.
 
 `gui.screens` is the screens' names, as a `list str`: Wayland's
 (`"HDMI-A-1"`, `"eDP-1"`) where panels are layer surfaces.
+
+### A lock screen
+
+A panel on the `"lock"` layer locks the session, as swaylock does (the
+compositor's ext-session-lock: Sway, Cabpatch, Hyprland, niri and most
+others have it). The first one shown asks the compositor to lock; each is
+then the lock screen on its screen (`set_screen`; one a screen for every
+screen), over everything, with the keys going to it. `gui.locked` is
+`true` while the lock's held, and `gui.unlock` lets it go, once the
+password's right ([password](password.md) checks it): the program then
+closes its windows and ends. If it dies first, the session stays locked,
+and another lock program can take over.
+
+A lock screen that can't lock (another program has, or there's no Wayland
+compositor with the protocol: X11, a Mac) isn't shown at all, never as an
+ordinary window that would look locked and not be: `gui.locked` stays
+`false`, and the window's `run` comes straight back. A test's script shows
+it as an ordinary window, to be drawn and clicked.
 
 `gui.snapshot(Screen, Width)` is what's on a screen now, as an
 `images.picture` `Width` wide (`0`: the screen's own size), its shape
