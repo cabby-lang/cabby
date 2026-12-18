@@ -121,8 +121,8 @@ str settings.icon_theme {
 	if Mine.length > 0 {
 		return Mine
 	}
-	list str Ask = {"gsettings", "get", "org.gnome.desktop.interface", "icon-theme"}
-	str Said = shell.run_program(Ask).trim.replace "'", ""
+	// (gsettings not there, or with no schemas: none)
+	str Said = shell.run("gsettings get org.gnome.desktop.interface icon-theme 2>/dev/null || true").trim.replace "'", ""
 	return Said.length > 0 ? Said : "hicolor"
 }
 
