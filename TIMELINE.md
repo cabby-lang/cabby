@@ -222,6 +222,7 @@ a section of their own.
 | 1.96.0 | 18 December | Windows no longer keep the screen from locking or turning off (`gui.keep_screen_on` asks for it, while a film plays) |
 | 1.97.0 | 18 December | The keyboard library knows Cabpatch; `gui.layout_keys` and `gui.type_key_in`, for an on-screen keyboard in any layout |
 | 1.98.0 | 18 December | `use camera`: cameras, their settings, pictures and live views; the camera chosen, and settings kept |
+| 1.99.0 | 18 December | A print dialog of gui's own (`ask_print`): the printer, copies, pages, both sides, black and white, sideways |
 
 ---
 
@@ -3546,6 +3547,13 @@ view. The camera chosen to use, and settings kept for each by name (a
 camera forgets them when it's unplugged), are Cabby's own, for
 Cabsettings' Camera page; `camera.apply_kept` sets them again.
 `CABBY_CAMERA_TEST=1` adds a pretend camera, coloured bars that move.
+
+*Version 1.99.0.* Printing a file asked as a file to open is: gui's own
+dialog, drawn over the window, `ask_print Path, printed`. The printers
+(CUPS's), copies, all the pages or some, both sides, black and white and
+sideways; Print sends it to `lp` and calls `printed`, with `print_job` the
+job's name, for the printing library's `done` and `cancel`. A program
+needn't start another to print.
 
 ## Along the way (dates not recorded)
 

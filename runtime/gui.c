@@ -1688,6 +1688,7 @@ static void file_answered(void)
 }
 
 #include "gui_files.h"
+#include "gui_print.h"
 
 void cby_gui_ask_open_file(int64_t win, void *obj, void *fn) { file_dialog(win, D_OPEN, NULL, obj, fn); }
 void cby_gui_ask_save_file(int64_t win, const char *suggested, void *obj, void *fn)
@@ -4026,6 +4027,8 @@ static void draw_window(int64_t win)
 		draw_popup(win);
 	if (w->dialog == D_FILES)
 		files_draw(win);
+	else if (w->dialog == D_PRINT)
+		print_draw(win);
 	else if (w->dialog)
 		draw_dialog(win);
 	w->dirty = 0;
@@ -4155,6 +4158,11 @@ static void mouse_down(int64_t win, double mx, double my)
 	focus_visible = 0;
 	if (w->dialog == D_FILES) {
 		files_click(win, mx, my, clicks);
+		w->dirty = 1;
+		return;
+	}
+	if (w->dialog == D_PRINT) {
+		print_click(win, mx, my);
 		w->dirty = 1;
 		return;
 	}
@@ -4328,6 +4336,8 @@ static void wheel(int64_t win, double mx, double my, double dy)
 		items[win - 1].dirty = 1;
 		return;
 	}
+	if (items[win - 1].dialog == D_PRINT)
+		return;
 	if (items[win - 1].dialog)
 		return;
 	int64_t id = at(items[win - 1].box, mx, my);
@@ -4448,6 +4458,10 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 	w->dirty = 1;
 	if (w->dialog == D_FILES) {
 		files_key(win, k, mods);
+		return;
+	}
+	if (w->dialog == D_PRINT) {
+		print_key(win, k, mods);
 		return;
 	}
 	if (w->dialog) {
@@ -4606,6 +4620,11 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 
 static void text_typed(int64_t win, const char *text)
 {
+	if (items[win - 1].dialog == D_PRINT) {
+		print_text(text);
+		items[win - 1].dirty = 1;
+		return;
+	}
 	if (items[win - 1].dialog == D_FILES) {
 		files_text(text);
 		items[win - 1].dirty = 1;
