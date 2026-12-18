@@ -268,9 +268,13 @@ from the program's loop, as `on_signal`'s does. In it:
 | `Bus.call_interface`, `Bus.call_path`, `Bus.call_sender` | which interface, which object, and who called (`":1.17"`) |
 | `Bus.reply A` | the answer: `dbus.answer` makes one, given its values as a call is |
 | `Bus.fail Name, Why` | it didn't work: an error's name (`"org.example.Error.NotFound"`) and why, for the caller |
+| `Bus.answer_later` | answered later, once the handler's returned: a number for `Bus.reply_later Later, A` or `Bus.fail_later Later, Name, Why` from another handler (a button's, a timer's) |
 
 A call that's neither replied to nor failed is answered with nothing (a
-method that gives nothing back). `Ping` (org.freedesktop.DBus.Peer) is
+method that gives nothing back). One whose answer takes the person (a
+password asked for, as a polkit agent's `BeginAuthentication`) is kept
+with `answer_later`, and answered when they've given it; the caller waits
+till then. `Ping` (org.freedesktop.DBus.Peer) is
 answered by itself, and so is `Introspect`, with what `Bus.describe
 Path, Xml` says the object has: its `<interface>` elements, in D-Bus's
 XML, for tools (d-feet, `busctl introspect`) and libraries that look
