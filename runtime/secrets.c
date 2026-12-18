@@ -984,14 +984,21 @@ static int login_conversation(int n, const struct pam_message **msg, struct pam_
 static int login_password_right(const char *service, const char *password)
 {
 	const char *names[] = { "libpam.so.0", "libpam.so", "/usr/lib/libpam.2.dylib", "libpam.2.dylib", NULL };
-	void *lib = NULL;
-	for (int i = 0; names[i] && !lib; i++)
-		lib = dlopen(names[i], RTLD_NOW | RTLD_LOCAL);
-	if (!lib)
+	void *pam = NULL;
+	for (int i = 0; names[i] && !pam; i++)
+		pam = dlopen(names[i], RTLD_NOW | RTLD_LOCAL);
+	if (!pam)
 		return 0;
-	int (*start)(const char *, const char *, const struct pam_conv *, void **) = (int (*)(const char *, const char *, const struct pam_conv *, void **))dlsym(lib, "pam_start");
-	int (*authenticate)(void *, int) = (int (*)(void *, int))dlsym(lib, "pam_authenticate");
-	int (*end)(void *, int) = (int (*)(void *, int))dlsym(lib, "pam_end");
+	/* (as FN does: a data pointer copied into a function pointer, which ISO C won't cast) */
+	int (*start)(const char *, const char *, const struct pam_conv *, void **);
+	int (*authenticate)(void *, int);
+	int (*end)(void *, int);
+	void *p_ = dlsym(pam, "pam_start");
+	memcpy(&start, &p_, sizeof p_);
+	p_ = dlsym(pam, "pam_authenticate");
+	memcpy(&authenticate, &p_, sizeof p_);
+	p_ = dlsym(pam, "pam_end");
+	memcpy(&end, &p_, sizeof p_);
 	if (!start || !authenticate || !end)
 		return 0;
 	struct passwd *me = getpwuid(getuid());
