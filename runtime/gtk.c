@@ -2363,6 +2363,45 @@ void cby_gtk_ask_save_file(int64_t win, const char *suggested, void *obj, void *
 	file_dialog(win, D_SAVE, suggested, obj, fn);
 }
 
+/* Printing a file: GTK's own print dialog (GTK 4.14 has it), which
+ * sends the file to the printer itself. There's no CUPS job name to hand
+ * back, so print_job is "" here; h is called once it's sent. Before 4.14,
+ * and in test scripts, it's as Cancel: nothing is called. */
+#if GTK_CHECK_VERSION(4, 14, 0)
+static void on_print(GObject *source, GAsyncResult *res, gpointer data)
+{
+	Dialog *dl = data;
+	GError *err = NULL;
+	gboolean ok = gtk_print_dialog_print_file_finish(GTK_PRINT_DIALOG(source), res, &err);
+	if (err)
+		g_error_free(err);
+	if (ok && window_alive(dl->h.win)) {
+		set_chosen(dl->h.win, "");
+		invoke(&dl->h);
+	}
+	free(dl);
+}
+#endif
+
+void cby_gtk_ask_print(int64_t win, const char *path, void *obj, void *fn)
+{
+	Item *w = item(win, K_WINDOW);
+#if GTK_CHECK_VERSION(4, 14, 0)
+	if (scripted() || !path || !*path)
+		return;
+	GtkPrintDialog *d = gtk_print_dialog_new();
+	GFile *f = g_file_new_for_path(path);
+	gtk_print_dialog_print_file(d, GTK_WINDOW(w->w), NULL, f, NULL, on_print, new_dialog(win, D_NONE, obj, fn));
+	g_object_unref(f);
+	g_object_unref(d);
+#else
+	(void)w;
+	(void)path;
+	(void)obj;
+	(void)fn;
+#endif
+}
+
 int64_t cby_gtk_chosen_length(int64_t win)
 {
 	Item *w = item(win, K_WINDOW);

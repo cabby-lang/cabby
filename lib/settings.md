@@ -19,8 +19,8 @@ and any program that shows programs' icons use.
 use settings
 
 int main {
-	int Zoom = settings.number("cabrider", "zoom", 100)
-	bool Hidden = settings.yes("cabrider", "hidden", false)
+	int Zoom = settings.number "cabrider", "zoom", 100
+	bool Hidden = settings.yes "cabrider", "hidden", false
 	settings.set "cabrider", "zoom", "125"
 	println "icons from", settings.icon_theme
 	for P in settings.programs {
