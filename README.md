@@ -18,7 +18,7 @@ cabby --style     prog.cby              list names and calls that don't follow S
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
 cabby bind header.h... [-o lib.hby]     a C library's headers, as Cabby declarations
-cabby --version                         which Cabby this is: "Cabby 1.97.0 (2026-12-18)"
+cabby --version                         which Cabby this is: "Cabby 1.98.0 (2026-12-18)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -1361,7 +1361,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.97.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.98.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1763,6 +1763,15 @@ by Mutter and gsettings, KDE Plasma by kscreen-doctor (screens), X11 by
 xrandr, xinput, setxkbmap and xset, and a Mac by CoreGraphics (screens).
 The reference pages are `lib/screens.md`, `lib/mouse.md` and
 `lib/keyboard.md`; manual chapter 107 teaches them.
+
+**Cameras.** `use camera` lists the cameras (`camera.cameras`: each one's
+name, where it is and the sizes its pictures come at), reads and changes
+their settings (brightness, contrast, exposure, focus...), takes a
+picture (`camera.take_picture`), and gives one after another for a live
+view (`camera.stream`). The camera chosen to use, and settings kept for
+each by name, are Cabby's own (`~/.config/cabby/camera`): Cabsettings'
+Camera page chooses them. On Linux, by Video4Linux; `CABBY_CAMERA_TEST=1`
+adds a pretend camera. The reference page is `lib/camera.md`.
 
 ---
 

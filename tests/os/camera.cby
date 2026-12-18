@@ -1,0 +1,54 @@
+// the camera library, with the pretend camera (CABBY_CAMERA_TEST=1, as
+// run_os_tests.sh runs it): listed, its sizes and settings, one set and
+// one out of range, one kept and set again, chosen, and pictures taken
+use camera
+use images
+use shell
+use directories
+
+int main {
+	shell.set "XDG_CONFIG_HOME", directories.current + "/config"
+	list camera.device All = camera.cameras
+	camera.device T
+	for C in All {
+		if C.path == "test" {
+			T = C.copy
+		}
+	}
+	println T.name, T.sizes
+	for K in T.controls {
+		println K.name, K.kind, K.least, K.most, K.first, K.value
+	}
+	println "set:", T.set("brightness", 20), T.get("brightness"), T.set("brightness", 500), T.set("nonsense", 1)
+	println "kept:", camera.keep("Test pattern", "contrast", 70), camera.kept("Test pattern", "contrast"), camera.kept("Test pattern", "hue")
+	T.set "contrast", 50
+	println "applied:", camera.apply_kept, T.get("contrast")
+	println "chose:", camera.choose("Test pattern"), camera.chosen.name
+	camera.stream S
+	println "open:", S.open("test", 320, 240), S.width, S.height
+	images.picture P = S.next 50
+	println "a picture:", P.width, P.height
+	S.close
+	println "closed:", S.is_open, S.next(10).is_empty
+	println "not a camera:", S.open("/nowhere", 320, 240)
+	images.picture Taken = camera.take_picture "test"
+	println "taken:", Taken.width, Taken.height
+	println "forgot:", camera.forget("Test pattern"), camera.kept("Test pattern", "contrast")
+	return 0
+}
+
+//> Test pattern [1280x720, 640x480, 320x240]
+//> brightness number -64 64 0 0
+//> contrast number 0 100 50 50
+//> saturation number 0 100 60 60
+//> auto_exposure switch 0 1 1 1
+//> set: true 20 false false
+//> kept: true 70 -1
+//> applied: 1 70
+//> chose: true Test pattern
+//> open: true 320 240
+//> a picture: 320 240
+//> closed: false true
+//> not a camera: false
+//> taken: 1280 720
+//> forgot: true -1
