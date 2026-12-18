@@ -1071,6 +1071,16 @@ compositor's virtual keyboard (Sway, Cabpatch and most others have it),
 with a US keymap; `false` where it can't type, or for a key it doesn't
 know.
 
+`gui.type_key_in(Key, Layout)` types with another layout's keymap
+(`"gr(polytonic)"`, `"de"`, `"cabby(greek)"`): `"code:16"` is the key where
+a US keyboard's q is (its evdev number), typing whatever the layout puts
+there, its dead keys working as on a keyboard, and `"altgr+"` holds AltGr.
+`gui.layout_keys(Layout)` says what each of a layout's keys types, for an
+on-screen keyboard to show: a line a key, its number, then what it types
+alone, with Shift, with AltGr, and with both, apart by tabs
+(`"30\tα\tΑ\t\t"`; a dead key as its mark, `"´"`). Both need
+libxkbcommon, which SDL has on Linux.
+
 ```cabby
 void pressed_key {
 	gui.type_key Shifted ? Label.upper : Label

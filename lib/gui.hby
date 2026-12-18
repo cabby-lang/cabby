@@ -60,6 +60,8 @@ extern void cby_gui_window_set_screen long win, str name
 extern long cby_gui_screen_count void
 extern long cby_gui_snapshot str screen, long width
 extern bool cby_gui_type_key str key, str layout
+extern long cby_gui_layout_keys_length str layout
+extern char cby_gui_layout_keys_char long i
 extern long cby_gui_look_length str name
 extern char cby_gui_look_char long i
 extern bool cby_gui_look_set str name, str value
@@ -1478,6 +1480,35 @@ bool gui.screen_kept_on {
 
 bool gui.type_key const str &Key {
 	return cby_gui_type_key(Key, "us")
+}
+
+// a key typed as type_key types one, with a layout's keymap ("us",
+// "gr(polytonic)", "cabby(greek)"): "code:16" is the key where a US
+// keyboard's q is, typing what the layout puts there (dead keys working
+// as they do), and "altgr+" holds AltGr for its third level
+bool gui.type_key_in const str &Key, const str &Layout {
+	return cby_gui_type_key(Key, Layout)
+}
+
+// a layout's keys, for an on-screen keyboard to show: a line for each key
+// that types a character on a US keyboard, its evdev number and then what
+// it types alone, with Shift, with AltGr and with AltGr and Shift, apart
+// by tabs ("16\tq\tQ\t@\tΩ"; "" where it types nothing; a dead key as
+// its mark, "´"). Empty where there's no libxkbcommon, or no such layout.
+list str gui.layout_keys const str &Layout {
+	list str Lines
+	long Length = cby_gui_layout_keys_length Layout
+	str Line = ""
+	for i in Length {
+		char C = cby_gui_layout_keys_char i
+		if C == '\n' {
+			Lines.add Line.copy
+			Line = ""
+		} else {
+			Line = Line + C
+		}
+	}
+	return Lines
 }
 
 // whether a file is a picture that can be shown (PNG, JPEG, BMP, GIF or SVG):

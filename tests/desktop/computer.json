@@ -17,6 +17,7 @@
    "xkb_layout_names": ["English (US)", "German"], "xkb_active_layout_index": 0, "xkb_active_layout_name": "English (US)"}
  ],
  "layout_names": {"us": "English (US)", "de": "German", "fr": "French", "us(dvorak)": "English (Dvorak)"},
+ "cabpatch_keyboard": {"layout": "us,de", "variant": "-", "options": "grp:ctrl_space_toggle", "active": 0, "delay": 600, "rate": 25},
  "cabpatch_mouse": {"speed": "0.2", "natural_scrolling": "yes", "left_handed": "no", "tap": "yes",
   "cursor_theme": "Adwaita", "cursor_size": "32", "mice": "1", "touchpads": "1"},
  "sway_config": "seat seat0 xcursor_theme Adwaita 32\n",

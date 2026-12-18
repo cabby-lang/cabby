@@ -55,30 +55,89 @@ struct vk_rule_names {
 	const char *rules, *model, *layout, *variant, *options;
 };
 
-static char *vk_keymap_text(const char *layout)
+static struct {
+	int looked;
+	void *(*context_new)(int);
+	void *(*keymap_new)(void *, const struct vk_rule_names *, int);
+	char *(*as_string)(void *, int);
+	void (*keymap_unref)(void *);
+	void (*context_unref)(void *);
+	int (*syms_by_level)(void *, uint32_t, uint32_t, uint32_t, const uint32_t **);
+	int (*to_utf8)(uint32_t, char *, size_t);
+	int (*sym_name)(uint32_t, char *, size_t);
+} xk;
+
+#define XK_FN(field, name) do { void *p_ = dlsym(lib, name); memcpy(&xk.field, &p_, sizeof p_); } while (0)
+
+/* libxkbcommon (SDL has it loaded already): 1 if it's there */
+static int xk_ready(void)
 {
+	if (xk.looked)
+		return xk.context_new != NULL;
+	xk.looked = 1;
 	void *lib = dlopen("libxkbcommon.so.0", RTLD_NOW | RTLD_NOLOAD);
 	if (!lib)
 		lib = dlopen("libxkbcommon.so.0", RTLD_NOW);
 	if (!lib)
+		return 0;
+	XK_FN(context_new, "xkb_context_new");
+	XK_FN(keymap_new, "xkb_keymap_new_from_names");
+	XK_FN(as_string, "xkb_keymap_get_as_string");
+	XK_FN(keymap_unref, "xkb_keymap_unref");
+	XK_FN(context_unref, "xkb_context_unref");
+	XK_FN(syms_by_level, "xkb_keymap_key_get_syms_by_level");
+	XK_FN(to_utf8, "xkb_keysym_to_utf8");
+	XK_FN(sym_name, "xkb_keysym_get_name");
+	if (!xk.context_new || !xk.keymap_new || !xk.as_string || !xk.keymap_unref || !xk.context_unref || !xk.syms_by_level ||
+	    !xk.to_utf8 || !xk.sym_name) {
+		xk.context_new = NULL;
+		return 0;
+	}
+	return 1;
+}
+
+/* a layout's keymap ("us", "gr(polytonic)", "cabby(greek)": a variant in
+ * parentheses), and its context, to let go of with xk_done (NULL: none) */
+static void *xk_keymap(const char *layout, void **context)
+{
+	*context = NULL;
+	if (!xk_ready())
 		return NULL;
-	void *(*context_new)(int) = (void *(*)(int))dlsym(lib, "xkb_context_new");
-	void *(*keymap_new)(void *, const struct vk_rule_names *, int) =
-		(void *(*)(void *, const struct vk_rule_names *, int))dlsym(lib, "xkb_keymap_new_from_names");
-	char *(*as_string)(void *, int) = (char *(*)(void *, int))dlsym(lib, "xkb_keymap_get_as_string");
-	void (*keymap_unref)(void *) = (void (*)(void *))dlsym(lib, "xkb_keymap_unref");
-	void (*context_unref)(void *) = (void (*)(void *))dlsym(lib, "xkb_context_unref");
-	if (!context_new || !keymap_new || !as_string || !keymap_unref || !context_unref)
+	*context = xk.context_new(0);
+	if (!*context)
 		return NULL;
-	void *context = context_new(0);
-	if (!context)
-		return NULL;
-	struct vk_rule_names names = { NULL, NULL, layout && *layout ? layout : "us", NULL, NULL };
-	void *keymap = keymap_new(context, &names, 0);
-	char *text = keymap ? as_string(keymap, 1) : NULL;   /* (1: XKB_KEYMAP_FORMAT_TEXT_V1) */
+	char name[64] = "us", variant[64] = "";
+	if (layout && *layout) {
+		snprintf(name, sizeof name, "%s", layout);
+		char *open = strchr(name, '(');
+		if (open) {
+			*open = '\0';
+			snprintf(variant, sizeof variant, "%s", open + 1);
+			char *close = strchr(variant, ')');
+			if (close)
+				*close = '\0';
+		}
+	}
+	/* (AltGr as the third level, as most layouts have it already: Latin's,
+	 * Old English's own say so too) */
+	struct vk_rule_names names = { NULL, NULL, name, variant, "lv3:ralt_switch" };
+	return xk.keymap_new(*context, &names, 0);
+}
+
+static void xk_done(void *keymap, void *context)
+{
 	if (keymap)
-		keymap_unref(keymap);
-	context_unref(context);
+		xk.keymap_unref(keymap);
+	if (context)
+		xk.context_unref(context);
+}
+
+static char *vk_keymap_text(const char *layout)
+{
+	void *context;
+	void *keymap = xk_keymap(layout, &context);
+	char *text = keymap ? xk.as_string(keymap, 1) : NULL;   /* (1: XKB_KEYMAP_FORMAT_TEXT_V1) */
+	xk_done(keymap, context);
 	return text;
 }
 
@@ -156,6 +215,12 @@ static int vk_code(const char *key, int *shifted)
 		{ "pagedown", 109 }, { "insert", 110 }, { "delete", 111 }, { "menu", 127 },
 	};
 	*shifted = 0;
+	/* a key by where it is: code:N, its evdev number (code:16 is where a US
+	 * keyboard's q is), whatever the layout puts there */
+	if (strncmp(key, "code:", 5) == 0) {
+		int n = atoi(key + 5);
+		return n > 0 && n < 248 ? n : 0;
+	}
 	if (strlen(key) > 1) {
 		for (size_t i = 0; i < sizeof named / sizeof named[0]; i++)
 			if (strcmp(key, named[i].name) == 0)
@@ -205,6 +270,8 @@ static int vk_type(const char *key, const char *layout)
 			mods |= 8;
 		else if (n == 5 && strncmp(k, "super", 5) == 0)
 			mods |= 64;
+		else if (n == 5 && strncmp(k, "altgr", 5) == 0)
+			mods |= 128;   /* (Mod5: the third level, AltGr's) */
 		else
 			break;
 		k = plus + 1;
@@ -227,9 +294,84 @@ static int vk_type(const char *key, const char *layout)
 	return 1;
 }
 
+/* ---- a layout's keys, for an on-screen keyboard to show: a line for each
+ * key a US keyboard types a character with (its evdev number, then what
+ * it types alone, with Shift, with AltGr, and with AltGr and Shift, apart
+ * by tabs). A dead key's shown as its mark (´ for dead_acute). Read from
+ * the layout's keymap, by libxkbcommon. */
+
+static const int layout_codes[] = { 2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 16, 17, 18, 19,
+				    20, 21, 22, 23, 24, 25, 26, 27, 30, 31, 32, 33, 34, 35, 36, 37,
+				    38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53 };
+
+/* a dead key's mark (NULL: not a dead key) */
+static const char *dead_mark(const char *name)
+{
+	static const char *const marks[][2] = {
+		{ "dead_grave", "`" }, { "dead_acute", "\u00b4" }, { "dead_circumflex", "^" }, { "dead_tilde", "~" },
+		{ "dead_perispomeni", "\u1fc0" }, { "dead_macron", "\u00af" }, { "dead_breve", "\u02d8" },
+		{ "dead_abovedot", "\u02d9" }, { "dead_diaeresis", "\u00a8" }, { "dead_abovering", "\u02da" },
+		{ "dead_doubleacute", "\u02dd" }, { "dead_caron", "\u02c7" }, { "dead_cedilla", "\u00b8" },
+		{ "dead_ogonek", "\u02db" }, { "dead_iota", "\u037a" }, { "dead_psili", "\u1fbf" },
+		{ "dead_dasia", "\u1ffe" }, { "dead_stroke", "/" }, { "dead_belowdot", "." }, { "dead_hook", "\u02c0" },
+		{ "dead_horn", "\u031b" }, { "dead_greek", "\u00b5" },
+	};
+	for (size_t i = 0; i < sizeof marks / sizeof marks[0]; i++)
+		if (strcmp(name, marks[i][0]) == 0)
+			return marks[i][1];
+	return NULL;
+}
+
+static char *layout_keys_text;
+static size_t layout_keys_size;
+
+int64_t cby_gui_layout_keys_length(const char *layout)
+{
+	free(layout_keys_text);
+	layout_keys_text = NULL;
+	layout_keys_size = 0;
+	void *context;
+	void *keymap = xk_keymap(layout, &context);
+	if (!keymap) {
+		xk_done(keymap, context);
+		return 0;
+	}
+	size_t room = 64 * sizeof layout_codes / sizeof layout_codes[0] * 4;
+	layout_keys_text = malloc(room);
+	if (!layout_keys_text) {
+		xk_done(keymap, context);
+		return 0;
+	}
+	size_t at = 0;
+	for (size_t i = 0; i < sizeof layout_codes / sizeof layout_codes[0]; i++) {
+		at += (size_t)snprintf(layout_keys_text + at, room - at, "%d", layout_codes[i]);
+		for (uint32_t level = 0; level < 4; level++) {
+			const uint32_t *syms = NULL;
+			char got[64] = "";
+			if (xk.syms_by_level(keymap, (uint32_t)layout_codes[i] + 8, 0, level, &syms) > 0) {
+				char name[64];
+				const char *mark = xk.sym_name(syms[0], name, sizeof name) > 0 ? dead_mark(name) : NULL;
+				if (mark)
+					snprintf(got, sizeof got, "%s", mark);
+				else if (xk.to_utf8(syms[0], got, sizeof got) <= 0 || (unsigned char)got[0] < 32 || got[0] == 127)
+					got[0] = '\0';
+			}
+			at += (size_t)snprintf(layout_keys_text + at, room - at, "\t%s", got);
+		}
+		at += (size_t)snprintf(layout_keys_text + at, room - at, "\n");
+	}
+	xk_done(keymap, context);
+	layout_keys_size = at;
+	return (int64_t)at;
+}
+
+char cby_gui_layout_keys_char(int64_t i) { return layout_keys_text && i >= 0 && (size_t)i < layout_keys_size ? layout_keys_text[i] : 0; }
+
 #else
 
 static int vk_type(const char *key, const char *layout) { return 0; }
+int64_t cby_gui_layout_keys_length(const char *layout) { return 0; }
+char cby_gui_layout_keys_char(int64_t i) { return 0; }
 
 #endif
 

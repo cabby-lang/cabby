@@ -220,6 +220,7 @@ a section of their own.
 | 1.94.0 | 18 December | A lock screen: a panel on the `"lock"` layer locks the session (ext-session-lock), `gui.locked` and `gui.unlock`; the login's own password checked as logging in checks it (`secrets.login_password_right`, PAM's), for cablock. Cabpatch's mouse settings (`mouse.can_change` there), and `dbus.try_system` |
 | 1.95.0 | 18 December | A D-Bus call answered later (`Bus.answer_later`, `reply_later`, `fail_later`), once the person's answered: for cabbar's polkit agent |
 | 1.96.0 | 18 December | Windows no longer keep the screen from locking or turning off (`gui.keep_screen_on` asks for it, while a film plays) |
+| 1.97.0 | 18 December | The keyboard library knows Cabpatch; `gui.layout_keys` and `gui.type_key_in`, for an on-screen keyboard in any layout |
 
 ---
 
@@ -3522,6 +3523,17 @@ swayidle under Sway) from ever locking the screen or turning it off. Now
 a window lets the screen idle, and `gui.keep_screen_on true` keeps it on
 while a film plays, or a game's played with a gamepad, which the
 compositor doesn't see.
+
+*Version 1.97.0.* `keyboard.can_change` was `false` under Cabpatch, as
+the mouse's had been: now `cabpatch msg keyboard?` says the layouts, the
+one typed with, and how a held key repeats, and `cabpatch msg keyboard`
+and `repeat` change them; `keyboard.next_layout` types with the next, as
+Ctrl+Space would. For cabbar's on-screen keyboard in Greek, Latin, German
+or Old English (Cabpatch's own keyboards among them), `gui.layout_keys`
+reads a layout's keys from its keymap (what each types alone, with Shift
+and with AltGr, a dead key as its mark), and `gui.type_key_in` types one
+by where it is (`"code:16"`, `"altgr+code:30"`) with that layout's keymap,
+so its dead keys work as they do on the keyboard.
 
 ## Along the way (dates not recorded)
 

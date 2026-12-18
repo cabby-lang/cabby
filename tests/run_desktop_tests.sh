@@ -392,6 +392,7 @@ settings DISPLAY=:0 xset,setxkbmap keyboard x11
 settings XDG_CURRENT_DESKTOP=KDE kscreen-doctor screens kde
 settings XDG_CURRENT_DESKTOP=GNOME gsettings mouse gnome
 settings XDG_CURRENT_DESKTOP=cabpatch cabpatch mouse cabpatch
+settings XDG_CURRENT_DESKTOP=cabpatch cabpatch keyboard cabpatch
 settings XDG_CURRENT_DESKTOP=GNOME gsettings keyboard gnome
 if command -v dbus-daemon > /dev/null; then
 	mkdir -p "$TMP/bus"
