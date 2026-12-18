@@ -12,6 +12,7 @@
 // "fr", and a variant in parentheses: "us(dvorak)", "de(neo)". Each
 // desktop keeps these settings its own way: Sway's are changed by
 // swaymsg (until Sway starts again: its config keeps them for good);
+// Cabpatch's by cabpatch msg (till it starts again: config.cby keeps them);
 // GNOME's are gsettings', kept as its Settings app keeps them; any other
 // desktop on X11 has setxkbmap and xset (until X starts again). KDE
 // Plasma's and a Mac's aren't here yet, though the lock keys are read on
@@ -109,6 +110,44 @@ static list str keyboard_names const str &Layouts, const str &Variants {
 		I++
 	}
 	return Names
+}
+
+// ---- Cabpatch's: cabpatch msg keyboard?, a line a layout ("us active",
+// "cabby(greek)"), then "options ..." and "repeat DELAY RATE"
+
+static list str keyboard_cabpatch {
+	list str Lines
+	str Said = keyboard_run "cabpatch\x1fmsg\x1fkeyboard?"
+	if Said == "\x1e" {
+		return Lines
+	}
+	for Line in Said.split "\n" {
+		if Line.trim != "" {
+			Lines.add Line.trim
+		}
+	}
+	return Lines
+}
+
+// what follows Name in its line ("options", "repeat"; "" if none)
+static str keyboard_cabpatch_part const list str &Lines, const str &Name {
+	for Line in Lines {
+		if Line.starts_with Name + " " {
+			return Line[Name.length + 1 to].trim
+		}
+	}
+	return ""
+}
+
+// a layout's line: not the options or the repeating
+static bool keyboard_cabpatch_layout const str &Line {
+	return !Line.starts_with("options ") && !Line.starts_with("repeat ")
+}
+
+// (Cabpatch says nothing back when it's taken it)
+static bool keyboard_cabpatch_do const str &Line {
+	str Said = keyboard_run Line
+	return Said != "\x1e" && Said.trim == ""
 }
 
 // ---- Sway's: swaymsg's list of inputs
@@ -258,6 +297,12 @@ list str keyboard.layouts {
 		return keyboard_gnome_layouts
 	} else if Kind == 4 {
 		return keyboard_names keyboard_x11_query("layout"), keyboard_x11_query("variant")
+	} else if Kind == 6 {
+		for Line in keyboard_cabpatch {
+			if keyboard_cabpatch_layout Line {
+				Names.add keyboard_words(Line)[0].copy
+			}
+		}
 	}
 	return Names
 }
@@ -271,6 +316,16 @@ str keyboard.layout {
 	long At = 0
 	if cby_desktop_kind == 1 {
 		At = keyboard_sway["xkb_active_layout_index"].long_or 0
+	} else if cby_desktop_kind == 6 {
+		long I = 0
+		for Line in keyboard_cabpatch {
+			if keyboard_cabpatch_layout Line {
+				if Line.ends_with " active" {
+					At = I
+				}
+				I++
+			}
+		}
 	}
 	if At < 0 || At >= All.length {
 		At = 0
@@ -320,6 +375,31 @@ bool keyboard.set_layouts const list str &Names {
 	if Kind == 4 {
 		return keyboard_do "setxkbmap\x1f-layout\x1f" + Layouts + "\x1f-variant\x1f" + Variants
 	}
+	if Kind == 6 {
+		// (its options kept; with two or more and none, Ctrl+Space changes between them)
+		list str Was = keyboard_cabpatch
+		if Was.length == 0 {
+			return false
+		}
+		str Options = keyboard_cabpatch_part Was, "options"
+		if (Options == "" || Options == "-") && Names.length > 1 {
+			Options = "grp:ctrl_space_toggle"
+		}
+		str V = Variants.replace(",", "").length == 0 ? "-" : Variants.copy
+		return keyboard_cabpatch_do "cabpatch\x1fmsg\x1fkeyboard\x1f" + Layouts + "\x1f" + V + "\x1f" + (Options == "" ? "-" : Options)
+	}
+	return false
+}
+
+// the next layout typed with, as Ctrl+Space would (Cabpatch and Sway)
+bool keyboard.next_layout {
+	long Kind = cby_desktop_kind
+	if Kind == 6 {
+		return keyboard_cabpatch_do "cabpatch\x1fmsg\x1fkeyboard\x1fnext"
+	}
+	if Kind == 1 {
+		return keyboard_do "swaymsg\x1finput\x1ftype:keyboard\x1fxkb_switch_layout\x1fnext"
+	}
 	return false
 }
 
@@ -338,6 +418,10 @@ long keyboard.repeat_delay {
 	if Kind == 1 {
 		return keyboard_sway["repeat_delay"].long_or -1
 	}
+	if Kind == 6 {
+		list str Words = keyboard_words keyboard_cabpatch_part(keyboard_cabpatch, "repeat")
+		return Words.length == 2 && Words[0].is_long ? Words[0].to_long : -1
+	}
 	if Kind == 2 {
 		return keyboard_gnome_number "delay"
 	}
@@ -353,6 +437,10 @@ long keyboard.repeat_rate {
 	long Kind = cby_desktop_kind
 	if Kind == 1 {
 		return keyboard_sway["repeat_rate"].long_or -1
+	}
+	if Kind == 6 {
+		list str Words = keyboard_words keyboard_cabpatch_part(keyboard_cabpatch, "repeat")
+		return Words.length == 2 && Words[1].is_long ? Words[1].to_long : -1
 	}
 	if Kind == 2 {
 		// GNOME keeps the time between repeats
@@ -376,6 +464,10 @@ bool keyboard.set_repeat_delay long Milliseconds {
 	if Kind == 1 {
 		return !keyboard_sway.is_null && keyboard_do("swaymsg\x1finput\x1ftype:keyboard\x1frepeat_delay\x1f" + Milliseconds.text)
 	}
+	if Kind == 6 {
+		long Rate = keyboard.repeat_rate
+		return Rate > 0 && keyboard_cabpatch_do("cabpatch\x1fmsg\x1frepeat\x1f" + Milliseconds.text + "\x1f" + Rate.text)
+	}
 	if Kind == 2 {
 		return keyboard_gsettings_set "org.gnome.desktop.peripherals.keyboard", "delay", Milliseconds.text
 	}
@@ -396,6 +488,10 @@ bool keyboard.set_repeat_rate long PerSecond {
 	long Kind = cby_desktop_kind
 	if Kind == 1 {
 		return !keyboard_sway.is_null && keyboard_do("swaymsg\x1finput\x1ftype:keyboard\x1frepeat_rate\x1f" + PerSecond.text)
+	}
+	if Kind == 6 {
+		long Delay = keyboard.repeat_delay
+		return Delay > 0 && keyboard_cabpatch_do("cabpatch\x1fmsg\x1frepeat\x1f" + Delay.text + "\x1f" + PerSecond.text)
 	}
 	if Kind == 2 {
 		long Between = (1000 + PerSecond / 2) / PerSecond
@@ -439,6 +535,9 @@ bool keyboard.can_change {
 	}
 	if Kind == 4 {
 		return keyboard_x11_repeat(0) >= 0
+	}
+	if Kind == 6 {
+		return keyboard_cabpatch.length > 0
 	}
 	return false
 }

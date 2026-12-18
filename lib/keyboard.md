@@ -12,6 +12,7 @@ someone learning to type in another language.
 | Desktop | Asked and changed by | Kept |
 |---|---|---|
 | Sway | `swaymsg` | until Sway starts again (its config keeps them for good) |
+| Cabpatch | `cabpatch msg` | until Cabpatch starts again (`config.cby` keeps them for good) |
 | GNOME | `gsettings`, as GNOME's Settings app keeps them | for good |
 | another desktop on X11 | `setxkbmap` and `xset` | until X starts again |
 
@@ -41,6 +42,9 @@ int main {
 A layout is named as X11's keyboard files name it, which Sway, GNOME and
 X11 all use: `"us"`, `"gb"`, `"de"`, `"fr"`, `"es"`, `"gr"` (Greek), and a
 variant in parentheses: `"us(dvorak)"`, `"de(neo)"`, `"gb(extd)"`.
+Cabpatch brings four of its own (in `/etc/xkb/symbols/cabby`, where any
+program finds them): `"cabby(greek)"` (polytonic), `"cabby(latin)"`
+(macrons), `"cabby(german)"` and `"cabby(oldenglish)"`.
 `localectl list-x11-keymap-layouts` lists them all, and
 `localectl list-x11-keymap-variants de` a layout's variants.
 
@@ -50,6 +54,10 @@ variant in parentheses: `"us(dvorak)"`, `"de(neo)"`, `"gb(extd)"`.
 | `keyboard.layout` | the one typed with now (on GNOME and X11, the first) |
 | `keyboard.set_layouts Names` | sets the layouts to choose between; the first is typed with now |
 | `keyboard.set_layout Name` | sets just one |
+| `keyboard.next_layout` | types with the next one, as Ctrl+Space would (Cabpatch and Sway) |
+
+On Cabpatch, setting two or more layouts with no key to change between
+them yet gives them Ctrl+Space (`grp:ctrl_space_toggle`).
 
 ## Repeating
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # A stand-in for each desktop's settings programs (run_desktop_tests.sh):
 # swaymsg, xrandr, kscreen-doctor, gsettings, xset, setxkbmap, xinput and
-# cabpatch (its msg mouse) are links to this, each there only when CABBY_HAVE names it. The
+# cabpatch (its msg mouse, keyboard? and keyboard) are links to this, each there only when CABBY_HAVE names it. The
 # computer they pretend to be is $CABBY_TEST_STATE/computer.json, which
 # the test writes first and each change is made to; every run is logged
 # in admin.log, as the other stand-ins' are.
@@ -301,7 +301,30 @@ if me == "xinput":
 
 if me == "cabpatch":
     m = pc["cabpatch_mouse"]
-    if args == ["msg", "mouse"]:
+    k = pc["cabpatch_keyboard"]
+    if args == ["msg", "keyboard?"]:
+        names = []
+        vs = (k["variant"] if k["variant"] != "-" else "").split(",")
+        for i, l in enumerate(k["layout"].split(",")):
+            v = vs[i] if i < len(vs) else ""
+            names.append(l + ("(" + v + ")" if v else ""))
+        for i, n in enumerate(names):
+            print(n + (" active" if i == k["active"] else ""))
+        print("options", k["options"])
+        print("repeat", k["delay"], k["rate"])
+    elif len(args) == 5 and args[:2] == ["msg", "keyboard"]:
+        k["layout"], k["variant"], k["options"], k["active"] = args[2], args[3], args[4], 0
+        save()
+    elif args == ["msg", "keyboard", "next"]:
+        k["active"] = (k["active"] + 1) % len(k["layout"].split(","))
+        save()
+    elif len(args) == 4 and args[:2] == ["msg", "repeat"]:
+        if not (100 <= int(args[2]) <= 2000 and 1 <= int(args[3]) <= 100):
+            print("repeat DELAY RATE: after 100 to 2000 ms, 1 to 100 a second (repeat 600 25)")
+            sys.exit(0)
+        k["delay"], k["rate"] = int(args[2]), int(args[3])
+        save()
+    elif args == ["msg", "mouse"]:
         for k, v in m.items():
             print(k, v)
     elif len(args) == 4 and args[:2] == ["msg", "mouse"] and args[2] in m:
