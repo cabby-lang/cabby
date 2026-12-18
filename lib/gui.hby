@@ -51,6 +51,8 @@ extern void cby_gui_window_set_panel long win, str edges
 extern void cby_gui_window_set_layer long win, str layer
 extern bool cby_gui_locked void
 extern void cby_gui_unlock void
+extern void cby_gui_keep_screen_on bool On
+extern bool cby_gui_screen_kept_on void
 extern void cby_gui_window_set_margins long win, int top, int right, int bottom, int left
 extern void cby_gui_window_set_room long win, int pixels
 extern void cby_gui_window_set_keyboard long win, str how
@@ -1460,6 +1462,18 @@ bool gui.locked {
 // the lock let go of: the session unlocked (the password was right)
 void gui.unlock {
 	cby_gui_unlock
+}
+
+// the screen kept on, not locked or turned off by the compositor's idling,
+// while a window's open: a film playing, a game played with a gamepad
+// (which the compositor doesn't see); false, as a program starts, lets it
+void gui.keep_screen_on bool On {
+	cby_gui_keep_screen_on On
+}
+
+// whether it's kept on
+bool gui.screen_kept_on {
+	return cby_gui_screen_kept_on()
 }
 
 bool gui.type_key const str &Key {

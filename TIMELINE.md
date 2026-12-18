@@ -219,6 +219,7 @@ a section of their own.
 | 1.93.0 | 16 December | Choosing a file, gui's own (drawn over the window, at once). The look: one set of colors, roundness and the rest that every window is drawn with, gui's own parts and a program's canvases alike (`"@accent"`), from a look file a desktop writes (`~/.config/cabby/look`), and a program's own (`gui.set_look`) |
 | 1.94.0 | 18 December | A lock screen: a panel on the `"lock"` layer locks the session (ext-session-lock), `gui.locked` and `gui.unlock`; the login's own password checked as logging in checks it (`secrets.login_password_right`, PAM's), for cablock. Cabpatch's mouse settings (`mouse.can_change` there), and `dbus.try_system` |
 | 1.95.0 | 18 December | A D-Bus call answered later (`Bus.answer_later`, `reply_later`, `fail_later`), once the person's answered: for cabbar's polkit agent |
+| 1.96.0 | 18 December | Windows no longer keep the screen from locking or turning off (`gui.keep_screen_on` asks for it, while a film plays) |
 
 ---
 
@@ -3513,6 +3514,14 @@ on the person (polkit's BeginAuthentication: a password typed) can now be
 kept: `Bus.answer_later` gives the call a number, and `reply_later` or
 `fail_later` answers it from another handler, a button's or a timer's.
 cabbar's polkit agent is made with it.
+
+*Version 1.96.0.* SDL's own choice is a game's: the screen kept on while a
+window's open, which on Wayland is an idle inhibitor for every window. So
+a bar, open for as long as you're logged in, kept Cabpatch's idling (and
+swayidle under Sway) from ever locking the screen or turning it off. Now
+a window lets the screen idle, and `gui.keep_screen_on true` keeps it on
+while a film plays, or a game's played with a gamepad, which the
+compositor doesn't see.
 
 ## Along the way (dates not recorded)
 

@@ -1030,6 +1030,21 @@ ordinary window that would look locked and not be: `gui.locked` stays
 `false`, and the window's `run` comes straight back. A test's script shows
 it as an ordinary window, to be drawn and clicked.
 
+The compositor may lock the screen, or turn it off, while a program's
+windows are open: no key pressed or mouse moved for a while (Cabpatch's
+`cabpatch.idle`, or swayidle). `gui.keep_screen_on true` holds that off
+while a film plays, or a game's played with a gamepad, which the
+compositor doesn't see; `gui.keep_screen_on false` lets it idle again, and
+`gui.screen_kept_on` says which. (On Wayland, the compositor's idle
+inhibitor.)
+
+```cabby
+void play {
+	gui.keep_screen_on true
+	...
+}
+```
+
 `gui.snapshot(Screen, Width)` is what's on a screen now, as an
 `images.picture` `Width` wide (`0`: the screen's own size), its shape
 kept: a bar's workspace chooser shows one of each workspace. `""` is the
