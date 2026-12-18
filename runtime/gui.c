@@ -912,6 +912,23 @@ void cby_gui_window_set_layer(int64_t win, const char *layer)
 		fail("set_layer: '%s' isn't a layer (background, bottom, top, overlay or lock)", layer);
 }
 
+/* the screen kept on (not locked, not off) while a window's open: a film
+ * playing, a game played with a gamepad; false, as it starts, lets it idle */
+static int keep_screen_on;
+
+void cby_gui_keep_screen_on(bool on)
+{
+	keep_screen_on = on;
+	if (!SDL_WasInit(SDL_INIT_VIDEO))
+		return;
+	if (on)
+		SDL_DisableScreenSaver();
+	else
+		SDL_EnableScreenSaver();
+}
+
+bool cby_gui_screen_kept_on(void) { return keep_screen_on; }
+
 /* the session locked by a lock panel (ext-session-lock): true while it's held */
 bool cby_gui_locked(void) { return session_locked(); }
 
@@ -4781,11 +4798,18 @@ static void start_sdl(void)
 	}
 #endif
 	SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");   /* text being composed is drawn in the text box */
+	/* (the screen may lock, or go off, while a window's open: SDL's own
+	 * choice is a game's, kept on, which on Wayland holds every window's
+	 * compositor back from idling: a bar open for good, and nothing ever
+	 * locked. gui.keep_screen_on asks for it, while a film plays.) */
+	SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		fprintf(stderr, "gui: can't open a window: %s\n", SDL_GetError());
 		ssh_instead("gui", "tui");
 		exit(1);
 	}
+	if (keep_screen_on)
+		SDL_DisableScreenSaver();
 	ssh_note("gui", "tui");
 	started = 1;
 	/* (our own pointer, on Wayland, from the start: a press that may begin
