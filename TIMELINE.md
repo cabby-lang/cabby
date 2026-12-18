@@ -217,6 +217,7 @@ a section of their own.
 | 1.91.0 | 15 December | Files dragged out of a window into another program (`drag_out`, `on_dragged_out`, `dragged_as`), on Wayland: gui starts the drag itself, on SDL's connection; a canvas pressed and dragged is told where the mouse is outside it too |
 | 1.92.0 | 16 December | What's on a screen, as a picture (`gui.snapshot`), by the compositor's screencopy; and keys typed for a person into the window with the keyboard (`gui.type_key`), by a virtual keyboard: for cabbar's workspace carousel and on-screen keyboard. And quicker: no drawing after a timer or a mouse move unless asked, waiting on Wayland's connection, fonts' files kept |
 | 1.93.0 | 16 December | Choosing a file, gui's own (drawn over the window, at once). The look: one set of colors, roundness and the rest that every window is drawn with, gui's own parts and a program's canvases alike (`"@accent"`), from a look file a desktop writes (`~/.config/cabby/look`), and a program's own (`gui.set_look`) |
+| 1.94.0 | 18 December | A lock screen: a panel on the `"lock"` layer locks the session (ext-session-lock), `gui.locked` and `gui.unlock`; the login's own password checked as logging in checks it (`secrets.login_password_right`, PAM's), for cablock. Cabpatch's mouse settings (`mouse.can_change` there), and `dbus.try_system` |
 
 ---
 
@@ -3485,6 +3486,25 @@ own, which took seconds on a slow computer); now a sheet's drawn over the
 window, in the look, laid out as CabRider is (places, then the folder's
 files, folders first), and chosen with the mouse or the keys: typing finds,
 a path typed goes there, Backspace goes up, saving over a file asks first.
+
+*Version 1.94.0.* A lock screen of Cabby's own. A panel on a new layer,
+`"lock"`, locks the session as swaylock does: the compositor's
+ext-session-lock, written out in gui as the layer shell is, so the first
+lock panel shown asks to lock and each is then the lock screen on its
+screen, over everything, with the keys. `gui.unlock` lets it go. A lock
+screen that can't lock is never shown as a window instead, which would
+look locked and not be. Whether what's typed is the user's own password
+is PAM's question, as logging in asks it (`secrets.login_password_right`,
+and `begin_login_check` to ask without waiting, as a wrong one can take
+seconds): checked in a process of its own, the password written nowhere.
+cabbar's cablock is made of the two.
+
+And the mouse library knows Cabpatch: `mouse.can_change` was `false`
+there, as nothing said how to change its settings; now `cabpatch msg
+mouse` does, for the speed, natural scrolling, tapping, the buttons and
+the cursor's theme and size. `dbus.try_system` is the system bus without
+a panic when there's none, for Cabpatch's locking before the computer
+sleeps (logind's PrepareForSleep, and a wait held till it's locked).
 
 ## Along the way (dates not recorded)
 
