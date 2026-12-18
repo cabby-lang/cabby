@@ -107,6 +107,8 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `void ask_open_file handler h` | Lets the person choose a file to open; calls `h` once one is chosen. |
 | `void ask_save_file const str &Suggested, handler h` | Lets the person choose where to save, suggesting a file name; calls `h` once chosen. |
 | `str chosen_file const` | The full path of the file the last file dialog chose. |
+| `void ask_print const str &Path, handler h` | Asks how to print a file (the printer, copies, pages, both sides, black and white, sideways); prints it and calls `h` once it's sent. |
+| `str print_job const` | The job `ask_print` sent: `"Office-12"` (the printing library's `printing.done` and `cancel` take it). |
 | `gui.menu add_menu const str &Title` | A menu on the window's menu bar. See [Menus and shortcuts](#menus-and-shortcuts). |
 | `void add_shortcut const str &Keys, handler h` | Calls `h` when these keys are pressed: `"Ctrl+S"`, `"F5"`. |
 | `void on_key handler h` | Calls `h` for a key nothing in the window uses: not typed into a text box, not a shortcut, not Tab. The arrow keys come here too, once there's an `on_key` (Tab still moves between things, unless there's nothing to move between: then it comes here too). See [Keys of the window's own](#keys-of-the-windows-own). |
@@ -902,6 +904,15 @@ void opened {
 	str Path = chosen_file                // the full path of the chosen file
 }
 ```
+
+`ask_print Path, printed` asks how to print a file (a PDF, a picture,
+text), drawn over the window as the file dialog is: the printers there
+are (CUPS's, the default one chosen), how many copies (− and +), all the
+pages or some (typed: `1-3, 7`), both sides of the paper, black and white,
+sideways. Print sends it to the printer (`lp`) and calls `printed`, with
+`print_job` its job's name; Cancel or Escape, nothing. Up and Down choose
+the printer, + and − the copies, Enter prints. With no printer, it says
+so, and Print does nothing. A program needn't start another to print.
 
 On Linux the file dialog is gui's own, drawn over the window as its
 questions are, in the look (the desktop's, if it has one): it's there at

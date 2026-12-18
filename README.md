@@ -18,7 +18,7 @@ cabby --style     prog.cby              list names and calls that don't follow S
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
 cabby bind header.h... [-o lib.hby]     a C library's headers, as Cabby declarations
-cabby --version                         which Cabby this is: "Cabby 1.98.0 (2026-12-18)"
+cabby --version                         which Cabby this is: "Cabby 1.99.0 (2026-12-18)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -1361,7 +1361,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.98.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.99.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1772,6 +1772,14 @@ view (`camera.stream`). The camera chosen to use, and settings kept for
 each by name, are Cabby's own (`~/.config/cabby/camera`): Cabsettings'
 Camera page chooses them. On Linux, by Video4Linux; `CABBY_CAMERA_TEST=1`
 adds a pretend camera. The reference page is `lib/camera.md`.
+
+**Programs' settings.** `use settings` keeps a program's own settings in
+`~/.config/PROGRAM/settings` (`settings.get`, `number`, `yes`, `set`), and
+reads the descriptions programs install of theirs
+(`share/cabby/settings/PROGRAM.settings`) for Cabsettings' Programs page,
+which shows and changes them, the same for every program. Cabby's own icon
+theme (`settings.icon_theme`) is every program's. The reference page is
+`lib/settings.md`.
 
 ---
 

@@ -1,0 +1,17 @@
+use gui
+object w : gui.window {
+	void build {
+		set_title "printing"
+		set_size 800, 560
+		add_label "A document"
+		ask_print "/tmp/My Song.pdf", printed
+	}
+	void printed {
+		println "job:", print_job
+	}
+}
+int main {
+	w W
+	W.run
+	return 0
+}

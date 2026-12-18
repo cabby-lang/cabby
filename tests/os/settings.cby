@@ -1,0 +1,38 @@
+// the settings library: a program's own settings kept and read, and the
+// programs that describe theirs (a description written here, found by
+// CABBY_SETTINGS_DIRS), as Cabsettings reads them
+use settings
+use shell
+use files
+use directories
+
+int main {
+	str Here = directories.current
+	shell.set "XDG_CONFIG_HOME", Here + "/config"
+	directories.make Here + "/described"
+	shell.set "CABBY_SETTINGS_DIRS", Here + "/described"
+	files.write Here + "/described/cabrider.settings", "// CabRider's\nname CabRider\nicon folder\nzoom | choice 75 100 125 | 100 | The tiles' size (%)\nhidden | switch | no | Hidden files shown\nnot a setting\nsize | number 8 32 | 13 | The text's size\nstart | folder | ~ | Where it opens\n"
+	println settings.number("cabrider", "zoom", 100), settings.yes("cabrider", "hidden", false), settings.get("cabrider", "start", "~")
+	println settings.set("cabrider", "zoom", "125"), settings.set("cabrider", "hidden", "yes"), settings.number("cabrider", "zoom", 100), settings.yes("cabrider", "hidden", false)
+	println settings.set("cabrider", "zoom", "75"), files.read(Here + "/config/cabrider/settings").trim.replace("\n", "; ")
+	println settings.forget("cabrider", "hidden"), settings.yes("cabrider", "hidden", false)
+	for P in settings.programs {
+		println P.id, P.name, P.icon, P.items.length, P.value("zoom"), P.value("size")
+		for I in P.items {
+			println " ", I.name, I.kind, I.least, I.most, I.choices, I.first, I.words
+		}
+	}
+	println settings.set_icon_theme("Papirus-Dark"), settings.icon_theme
+	return 0
+}
+
+//> 100 false ~
+//> true true 125 true
+//> true hidden yes; zoom 75
+//> true false
+//> cabrider CabRider folder 4 75 13
+//>   zoom choice 0 0 [75, 100, 125] 100 The tiles' size (%)
+//>   hidden switch 0 0 [] no Hidden files shown
+//>   size number 8 32 [] 13 The text's size
+//>   start folder 0 0 [] ~ Where it opens
+//> true Papirus-Dark
