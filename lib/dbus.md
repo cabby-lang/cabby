@@ -442,6 +442,7 @@ D-Bus unless you've installed it (`brew install dbus`).
 it gives one that isn't open (`Bus.is_open` is `false`), and its
 `try_call`s don't work, without a panic (`Bus.error` is
 `"no session bus"`). The `media` library finds players this way.
+`dbus.try_system` is the same for the system bus.
 
 `Bus.name` is the program's own unique name on the bus (`":1.42"`).
 

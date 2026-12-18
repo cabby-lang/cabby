@@ -22,6 +22,7 @@ use json
 extern long cby_dbus_session void
 extern long cby_dbus_system void
 extern long cby_dbus_try_session void
+extern long cby_dbus_try_system void
 extern void cby_dbus_close long bus
 extern long cby_dbus_message_new str dest, str path, str iface, str member
 extern void cby_dbus_message_free long msg
@@ -496,6 +497,13 @@ dbus.bus dbus.try_session {
 dbus.bus dbus.system {
 	dbus.bus B
 	B.open cby_dbus_system
+	return B
+}
+
+// The system bus, or none when there isn't one: as dbus.try_session.
+dbus.bus dbus.try_system {
+	dbus.bus B
+	B.open cby_dbus_try_system
 	return B
 }
 
