@@ -221,6 +221,7 @@ a section of their own.
 | 1.95.0 | 18 December | A D-Bus call answered later (`Bus.answer_later`, `reply_later`, `fail_later`), once the person's answered: for cabbar's polkit agent |
 | 1.96.0 | 18 December | Windows no longer keep the screen from locking or turning off (`gui.keep_screen_on` asks for it, while a film plays) |
 | 1.97.0 | 18 December | The keyboard library knows Cabpatch; `gui.layout_keys` and `gui.type_key_in`, for an on-screen keyboard in any layout |
+| 1.98.0 | 18 December | `use camera`: cameras, their settings, pictures and live views; the camera chosen, and settings kept |
 
 ---
 
@@ -3534,6 +3535,17 @@ reads a layout's keys from its keymap (what each types alone, with Shift
 and with AltGr, a dead key as its mark), and `gui.type_key_in` types one
 by where it is (`"code:16"`, `"altgr+code:30"`) with that layout's keymap,
 so its dead keys work as they do on the keyboard.
+
+*Version 1.98.0.* Cameras, by Video4Linux: `camera.cameras` lists them
+(each one's name, where it is and the sizes its pictures come at), a
+camera's settings (brightness, contrast, exposure, focus, as it names
+them) are read and changed, `camera.take_picture` takes one, and
+`camera.stream` gives one after another, YUYV or MJPEG (read by
+libjpeg-turbo: `images` reads a JPEG from memory now, for it), for a live
+view. The camera chosen to use, and settings kept for each by name (a
+camera forgets them when it's unplugged), are Cabby's own, for
+Cabsettings' Camera page; `camera.apply_kept` sets them again.
+`CABBY_CAMERA_TEST=1` adds a pretend camera, coloured bars that move.
 
 ## Along the way (dates not recorded)
 

@@ -1,0 +1,413 @@
+// camera.hby — cameras: which there are, the sizes their pictures come
+// at, their settings (brightness, contrast, exposure, focus...), and
+// pictures from them, one at a time or one after another (a stream, to
+// show live in a window). And the one chosen to use (Cabsettings' Camera
+// page chooses it), with the settings kept for it.
+//
+//     use camera
+//
+//     for C in camera.cameras {
+//         println C.name, C.path, C.sizes
+//     }
+//     camera.device Mine = camera.chosen
+//     Mine.set "brightness", 20
+//     images.picture P = camera.take_picture(Mine.path)
+//     P.save "me.png"
+//
+//     camera.stream S
+//     S.open Mine.path, 1280, 720
+//     images.picture Now = S.next 100   (waits up to 100 ms; empty if none came)
+//
+// On Linux a camera is a Video4Linux device ("/dev/video0"). A Mac's
+// aren't here yet. CABBY_CAMERA_TEST=1 adds a pretend one, "test", for
+// trying a program with no camera.
+//
+// The full reference is camera.md, next to this file.
+
+use images
+use files
+use directories
+use shell
+
+// ---- the C side (runtime/camera.c); use what's below instead
+
+extern long cby_camera_list_length void
+extern long cby_camera_sizes_length str path
+extern long cby_camera_controls_length str path
+extern char cby_camera_said_char long i
+extern int cby_camera_set_control str path, str name, long value
+extern long cby_camera_open str path, long w, long h
+extern long cby_camera_width long id
+extern long cby_camera_height long id
+extern long cby_camera_next long id, long wait
+extern void cby_camera_close long id
+
+// what the C side said: Length characters, as lines
+static list str camera_lines long Length {
+	str All = ""
+	for i in Length {
+		All = All + cby_camera_said_char(i)
+	}
+	list str Lines
+	for Line in All.split "\n" {
+		if Line.length > 0 {
+			Lines.add Line.copy
+		}
+	}
+	return Lines
+}
+
+// A camera setting: its name ("brightness", "auto_exposure",
+// "focus_absolute"), its kind ("number", "switch" or "choice"), its range
+// and step, what it starts as, what it is now, and, for a choice, its
+// choices' names and values.
+object camera.control {
+	inner str Name
+	inner str Kind
+	inner long Least
+	inner long Most
+	inner long Step
+	inner long Default
+	inner long Value
+	inner list str Choices
+	inner list long ChoiceValues
+
+	// (made by controls, from a line of the C side's)
+	void fill const list str &P {
+		Name = P[0].copy
+		Kind = P[1] == "2" ? "switch" : (P[1] == "3" ? "choice" : "number")
+		Least = P[2].to_long
+		Most = P[3].to_long
+		Step = P[4].to_long
+		Default = P[5].to_long
+		Value = P[6].to_long
+	}
+
+	void add_choice const str &Choice, long Its {
+		Choices.add Choice.copy
+		ChoiceValues.add Its
+	}
+
+	str name const {
+		return Name.copy
+	}
+
+	str kind const {
+		return Kind.copy
+	}
+
+	long least const {
+		return Least
+	}
+
+	long most const {
+		return Most
+	}
+
+	long step const {
+		return Step
+	}
+
+	long first const {
+		return Default
+	}
+
+	long value const {
+		return Value
+	}
+
+	list str choices const {
+		return Choices.copy
+	}
+
+	list long choice_values const {
+		return ChoiceValues.copy
+	}
+}
+
+// A camera: where it is ("/dev/video0") and its name ("Integrated Camera").
+object camera.device {
+	inner str Path
+	inner str Name
+
+	// (made by camera.cameras)
+	void fill const str &Where, const str &Called {
+		Path = Where.copy
+		Name = Called.copy
+	}
+
+	str path const {
+		return Path.copy
+	}
+
+	str name const {
+		return Name.copy
+	}
+
+	// the sizes its pictures come at, biggest first: {"1920x1080", "1280x720"}
+	list str sizes const {
+		return camera_lines cby_camera_sizes_length(Path)
+	}
+
+	// its settings, as they are now
+	list camera.control controls const {
+		list camera.control Out
+		for Line in camera_lines cby_camera_controls_length(Path) {
+			list str P = Line.split "\t"
+			if Line.starts_with("\t") && P.length >= 3 && Out.length > 0 {
+				// (a choice of the one before: its name and value)
+				Out[Out.length - 1].add_choice P[1], P[2].to_long
+				continue
+			}
+			if P.length < 7 {
+				continue
+			}
+			camera.control C
+			C.fill P
+			Out.add C
+		}
+		return Out
+	}
+
+	// a setting as it is now (-1 if it hasn't one by that name)
+	long get const str &Setting const {
+		for C in controls {
+			if C.name == Setting {
+				return C.value
+			}
+		}
+		return -1
+	}
+
+	// a setting changed (false if it hasn't one by that name, or the value
+	// is out of its range); kept only while the camera's plugged in: keep
+	// it with camera.keep for good
+	bool set const str &Setting, long Value const {
+		return cby_camera_set_control(Path, Setting, Value) != 0
+	}
+}
+
+// the cameras there are now
+list camera.device camera.cameras {
+	list camera.device Out
+	for Line in camera_lines cby_camera_list_length {
+		long Tab = Line.find "\t"
+		if Tab > 0 {
+			camera.device D
+			str Where = Line[0 to Tab - 1]
+			str Called = Line[Tab + 1 to]
+			D.fill Where, Called
+			Out.add D
+		}
+	}
+	return Out
+}
+
+// ---- the camera chosen, and settings kept: ~/.config/cabby/camera, a
+// line each ("chosen Integrated Camera", "keep Integrated Camera\tbrightness\t20"),
+// by the camera's name, which stays when its /dev/video number changes
+
+str camera.settings_file {
+	str Config = shell.has("XDG_CONFIG_HOME") ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
+	return Config + "/cabby/camera"
+}
+
+static list str camera_kept {
+	list str Lines
+	str File = camera.settings_file
+	if files.exists File {
+		for Line in files.lines File {
+			if Line.trim.length > 0 {
+				Lines.add Line.copy
+			}
+		}
+	}
+	return Lines
+}
+
+static bool camera_write const list str &Lines {
+	str File = camera.settings_file
+	str Folder = File[0 to File.length - 8]
+	if !directories.exists(Folder) {
+		directories.make Folder else {
+			return false
+		}
+	}
+	files.write File, Lines.join("\n") + "\n" else {
+		return false
+	}
+	return true
+}
+
+// the camera chosen to use: the one chosen by name, if it's here; else
+// the first there is (empty, path "", if there's none)
+camera.device camera.chosen {
+	list camera.device All = camera.cameras
+	str Name = ""
+	for Line in camera_kept {
+		if Line.starts_with "chosen " {
+			Name = Line[7 to]
+		}
+	}
+	for C in All {
+		if C.name == Name {
+			return C.copy
+		}
+	}
+	if All.length > 0 {
+		return All[0].copy
+	}
+	camera.device None
+	return None
+}
+
+// the camera to use, by its name, kept for good
+bool camera.choose const str &Name {
+	list str Lines
+	for Line in camera_kept {
+		if !Line.starts_with "chosen " {
+			Lines.add Line.copy
+		}
+	}
+	Lines.add "chosen " + Name
+	return camera_write Lines
+}
+
+// a setting kept for a camera, by its name: set now (if it's here) and
+// again by camera.apply_kept (as the desktop starts, or it's plugged in)
+bool camera.keep const str &Name, const str &Setting, long Value {
+	list str Lines
+	str Key = "keep " + Name + "\t" + Setting + "\t"
+	for Line in camera_kept {
+		if !Line.starts_with Key {
+			Lines.add Line.copy
+		}
+	}
+	Lines.add Key + Value.text
+	for C in camera.cameras {
+		if C.name == Name {
+			C.set Setting, Value
+		}
+	}
+	return camera_write Lines
+}
+
+// a setting kept for a camera, or -1 if none is
+long camera.kept const str &Name, const str &Setting {
+	str Key = "keep " + Name + "\t" + Setting + "\t"
+	for Line in camera_kept {
+		if Line.starts_with Key {
+			str V = Line[Key.length to]
+			return V.is_long ? V.to_long : -1
+		}
+	}
+	return -1
+}
+
+// a camera's kept settings forgotten (they're as it starts, next time)
+bool camera.forget const str &Name {
+	list str Lines
+	for Line in camera_kept {
+		if !Line.starts_with "keep " + Name + "\t" {
+			Lines.add Line.copy
+		}
+	}
+	return camera_write Lines
+}
+
+// every kept setting set on the cameras here now (how many were)
+int camera.apply_kept {
+	int Done = 0
+	list camera.device All = camera.cameras
+	for Line in camera_kept {
+		if !Line.starts_with "keep " {
+			continue
+		}
+		list str P = Line[5 to].split "\t"
+		if P.length != 3 || !P[2].is_long {
+			continue
+		}
+		for C in All {
+			if C.name == P[0] && C.set(P[1], P[2].to_long) {
+				Done++
+			}
+		}
+	}
+	return Done
+}
+
+// ---- pictures
+
+// A camera open: its pictures one after another (a live view: ask for the
+// next as often as it's drawn). Closed when it goes, or with close.
+object camera.stream {
+	inner long Id
+
+	// open about Width by Height (the nearest size it has: width and height
+	// say which); false if it couldn't be (not a camera, or in use)
+	bool open const str &Path, int Width, int Height {
+		close
+		Id = cby_camera_open Path, Width, Height
+		return Id != 0
+	}
+
+	bool is_open const {
+		return Id != 0
+	}
+
+	int width const {
+		return (int)cby_camera_width(Id)
+	}
+
+	int height const {
+		return (int)cby_camera_height(Id)
+	}
+
+	// the next picture, waiting up to Milliseconds for it (0: only if one's
+	// come already); empty (is_empty) if none came
+	images.picture next int Milliseconds {
+		if Id == 0 {
+			images.picture None
+			return None
+		}
+		return images.picture{.Id = cby_camera_next(Id, Milliseconds)}
+	}
+
+	void close {
+		if Id != 0 {
+			cby_camera_close Id
+			Id = 0
+		}
+	}
+
+	~stream {
+		close
+	}
+}
+
+// a picture taken: the camera opened at its biggest size, a few pictures
+// let go by while it settles (its exposure), then one kept. Empty if it
+// couldn't be.
+images.picture camera.take_picture const str &Path {
+	camera.device D
+	D.fill Path, ""
+	list str Sizes = D.sizes
+	int W = 0
+	int H = 0
+	if Sizes.length > 0 {
+		list str WH = Sizes[0].split "x"
+		if WH.length == 2 {
+			W = WH[0].to_int
+			H = WH[1].to_int
+		}
+	}
+	camera.stream S
+	if !S.open(Path, W, H) {
+		images.picture None
+		return None
+	}
+	for k in 5 {
+		images.picture Skipped = S.next 1000
+	}
+	return S.next 2000
+}

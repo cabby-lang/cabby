@@ -18,6 +18,7 @@ for f in "$DIR"/*.cby; do
 	name=$(basename "$f" .cby)
 	ways=("")
 	[[ "$name" == watch ]] && ways=("CABBY_WATCH_BY_LOOKING=0" "CABBY_WATCH_BY_LOOKING=1")
+	[[ "$name" == camera ]] && ways=("CABBY_CAMERA_TEST=1")
 	if [[ "$MODE" == compile ]] && ! "$CLI" -c "$f" -o "$TMP/$name" > "$TMP/err" 2>&1; then
 		fail=$((fail+1)); echo "FAIL os/$name (compile)"; head -10 "$TMP/err" | sed 's/^/  | /'; continue
 	fi

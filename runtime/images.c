@@ -337,6 +337,39 @@ int64_t cby_image_load_near(const char *path, int64_t w, int64_t h)
 	return add(p);
 }
 
+/* a picture from a JPEG in memory (a camera's MJPEG frame): by TurboJPEG
+ * (which has the usual Huffman tables, that a webcam's frames leave out),
+ * else stb_image. 0 if it can't be read */
+int64_t cby_image_from_jpeg(const uint8_t *data, int64_t n)
+{
+	if (n < 4)
+		return 0;
+	if (have_turbo()) {
+		void *t = tj.init();
+		int w, h, sub, space;
+		if (t && tj.header(t, data, (unsigned long)n, &w, &h, &sub, &space) == 0 && w > 0 && h > 0 && w <= 32768 && h <= 32768) {
+			Picture *p = make(w, h);
+			int ok = tj.decompress(t, data, (unsigned long)n, p->px, w, 0, h, 7, 0) == 0;
+			tj.destroy(t);
+			if (ok)
+				return add(p);
+			free(p->px);
+			free(p);
+		} else if (t)
+			tj.destroy(t);
+	}
+	int w, h, ch;
+	unsigned char *rgba = stbi_load_from_memory(data, (int)n, &w, &h, &ch, 4);
+	if (!rgba)
+		return 0;
+	Picture *p = calloc(1, sizeof *p);
+	p->w = w;
+	p->h = h;
+	p->px = rgba;
+	p->pen[3] = 255;
+	return add(p);
+}
+
 /* a picture from RGBA pixels (w * h * 4), copied: for other libraries'
  * C (a video's frame, from the videos library) */
 int64_t cby_image_from_rgba(int64_t w, int64_t h, const uint8_t *px)
