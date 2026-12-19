@@ -225,6 +225,7 @@ a section of their own.
 | 1.99.0 | 18 December | A print dialog of gui's own (`ask_print`); `use settings`: programs' own settings, described for Cabsettings, and Cabby's icon theme |
 | 1.99.1 | 19 December | Under Cabpatch, gui's windows without libdecor: in its minimal style they never came; a process's terminal output read without waiting (`read_output_now`) |
 | 1.100.0 | 19 December | `use web`: web pages in gtk windows (WebKitGTK), private sessions, proxies, screen sharing; the look in gtk; `use vpn`; secrets locked with a key, and kept in the keyring |
+| 1.100.1 | 20 December | A library that wasn't built (WebKitGTK or FFmpeg missing when Cabby was) says what to install, compiling or running, and `make` says so last |
 
 ---
 
@@ -3611,6 +3612,14 @@ program's own secrets, and keeps that key in the desktop's **keyring**
 (`keep_in_keyring`, `from_keyring`: the Secret Service, through
 libsecret), unlocked as one logs in. `shell.try_program` runs a program
 and gives what it said, errors too, whatever happened.
+
+*Version 1.100.1.* A library with C of its own that wasn't built, because
+what it's built with wasn't installed when Cabby was (WebKitGTK for the
+web library, FFmpeg for videos), now says so, and what to install, when a
+program uses it: compiled or run. Before, running went on to a puzzling
+error later, and compiling said only to build Cabby again, which without
+the package changed nothing. `make` says which were left out last, where
+it's seen.
 
 ## Along the way (dates not recorded)
 
