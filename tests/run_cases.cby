@@ -2607,9 +2607,12 @@ int main {
 //> a character cut in two waits: é
 //> made bigger: 30 100
 //> typed into: echo typed
+//> read without waiting: nothing yet
+//> and once it's come: later
 //> ended: 0
 //> a shell left running is stopped as it's dropped
 use processes
+use time
 
 // (a type of the program's own called output, as Cabpatch has for a
 // screen: the library's names mustn't take it)
@@ -2652,6 +2655,21 @@ object term {
 		list str Lines = All.replace("\r", "").split "\n"
 		println "made bigger:", Lines.contains("30 100") ? "30 100" : All
 		println "typed into:", Lines[Lines.length - 2]
+		// (without waiting: nothing, then what's come)
+		process R
+		R.in_terminal 40, 12
+		R.start "sleep 0.3; echo later"
+		str Now = R.read_output_now
+		println "read without waiting:", Now.length == 0 ? "nothing yet" : Now
+		str Came
+		for i in 100 {
+			Came += R.read_output_now
+			if Came.contains "later" {
+				break
+			}
+			time.sleep time.milliseconds(20)
+		}
+		println "and once it's come:", Came.trim
 		println "ended:", S
 	}
 

@@ -244,6 +244,7 @@ never cut in two between pieces. `TERM` is `xterm-256color`, and
 | `void on_output handler h` | Calls `h` as it prints, with what's come since (`printed`). |
 | `str printed const` | What the output handler was called for. |
 | `str read_output` | What it's printed since last asked (without an output handler); waits for some. At the end it gives `""`. |
+| `str read_output_now` | The same, without waiting: `""` if nothing's come yet. For a loop of its own reading several processes (a terminal multiplexer's panes). |
 
 A shell in a terminal ends when its terminal does, not when its input
 ends, so when it's dropped (or `stop`ped), its terminal is closed: the

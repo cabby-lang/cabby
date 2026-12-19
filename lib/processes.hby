@@ -62,6 +62,7 @@ extern char cby_process_line_char_of long id, int errors, long i
 extern void cby_process_no_line_of long id, int errors
 extern void cby_process_in_terminal long id, long cols, long rows
 extern void cby_process_resize long id, long cols, long rows
+extern int cby_process_output_waiting long id
 extern int cby_process_take_output long id
 extern long cby_process_output_length long id
 extern int cby_process_output_ready long id
@@ -238,6 +239,18 @@ object process {
 	str read_output {
 		open
 		if cby_process_output_ready(Id) == 0 || cby_process_take_output(Id) == 0 {
+			str None
+			return None
+		}
+		return printed
+	}
+
+	// What it's printed since last asked, as read_output, but without
+	// waiting: "" if nothing's come yet (for a loop of its own that reads
+	// several processes, and does other things between)
+	str read_output_now {
+		open
+		if cby_process_output_waiting(Id) == 0 || cby_process_take_output(Id) == 0 {
 			str None
 			return None
 		}
