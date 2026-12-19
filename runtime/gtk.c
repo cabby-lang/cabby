@@ -28,6 +28,7 @@
 #include <math.h>
 #include <poll.h>
 #include "path_data.h"
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -88,7 +89,7 @@ static void free_handler(gpointer data, void *closure)
 enum {
 	K_WINDOW = 1, K_BOX, K_LABEL, K_BUTTON, K_ENTRY,
 	K_CHECK, K_CHOICE, K_TEXT_AREA, K_LIST, K_SLIDER, K_PROGRESS, K_IMAGE, K_SEPARATOR, K_CANVAS,
-	K_MENU, K_MENU_ITEM, K_SHORTCUT, K_TABS, K_TABLE, K_NUMBER, K_COLOR, K_FONT
+	K_MENU, K_MENU_ITEM, K_SHORTCUT, K_TABS, K_TABLE, K_NUMBER, K_COLOR, K_FONT, K_WIDGET
 };
 
 typedef struct Item {
@@ -111,6 +112,7 @@ typedef struct Item {
 	Handler draw;        /* on_draw (fn NULL: none) */
 	int width, height;   /* the size it was added with (one added at 0 by 0: as it is drawn) */
 	int fills;           /* added at 0 by 0: as big as the room it is given */
+	int fills_across;    /* added 0 wide (and some height): as wide as the room */
 	int mouse_x, mouse_y;
 	char key[32];        /* the last key pressed in it (or, for a window, its own keys) */
 	Handler clicked, moved, keyed;   /* on_click, on_mouse_move, on_key (fn NULL: none); a window's on_key */
@@ -224,6 +226,7 @@ static void clear_strings(Item *it)
 }
 
 static int started;
+static gboolean look_tick_start(gpointer data);
 
 static void start(void)
 {
@@ -234,6 +237,8 @@ static void start(void)
 		exit(1);
 	}
 	started = 1;
+	if (!getenv("CABBY_GUI_SCRIPT"))
+		g_timeout_add_seconds(2, look_tick_start, NULL);
 }
 
 static void pump(void)
@@ -425,6 +430,33 @@ static int64_t place(int64_t box, GtkWidget *w, GtkWidget *outer, int kind)
 	int64_t id = add_item(w, kind, win);
 	items[id - 1].outer = outer;
 	return id;
+}
+
+/* For the libraries that add widgets of their own to gtk's windows (use
+ * web: a page): one is put in a window, row or column as gtk's own are,
+ * and given an id as they are, so the widget methods (set_visible,
+ * set_minimum_size) work on it; it fills the room it's given. Those
+ * libraries find these by name (dlsym), so neither needs the other to be
+ * linked first. */
+int64_t cby_gtk_add_widget(int64_t box, void *widget)
+{
+	GtkWidget *w = widget;
+	gtk_widget_set_hexpand(w, TRUE);
+	gtk_widget_set_vexpand(w, TRUE);
+	return place(box, w, w, K_WIDGET);
+}
+
+/* the window it's in (0: none) */
+int64_t cby_gtk_window_of(int64_t id)
+{
+	return id >= 1 && id <= nitems ? items[id - 1].win : 0;
+}
+
+/* a Cabby handler called, as gtk's own are (not once its window's gone) */
+void cby_gtk_call(void *obj, void *fn, int64_t win)
+{
+	Handler h = { obj, fn, win };
+	invoke(&h);
 }
 
 int64_t cby_gtk_add_label(int64_t box, const char *text)
@@ -866,6 +898,50 @@ static _Noreturn void fail(const char *fmt, const char *a)
 	exit(101);
 }
 
+/* ---- the look: gui's (gui_look.h), so a gtk window's canvases take the
+ * same colors ("@accent", "@card/40") and gtk.look says the same as
+ * gui.look, from the same look file (Cabpatch writes it). What gui_look.h
+ * has from SDL is GTK's here; its gui names are gtk's. */
+typedef struct { float r, g, b, a; } SDL_FColor;
+typedef uint64_t Uint64;
+#define SDL_GetTicks() ((Uint64)(g_get_monotonic_time() / 1000))
+#define SDL_SYSTEM_THEME_DARK 1
+static int SDL_GetSystemTheme(void)
+{
+	/* (dark if GTK's been told to prefer it, or its theme says it's dark) */
+	GtkSettings *s = gtk_settings_get_default();
+	gboolean prefer = FALSE;
+	char *theme = NULL;
+	if (!s)
+		return 0;
+	g_object_get(s, "gtk-application-prefer-dark-theme", &prefer, "gtk-theme-name", &theme, NULL);
+	int is_dark = prefer || (theme && strstr(theme, "dark")) || (theme && strstr(theme, "Dark"));
+	g_free(theme);
+	return is_dark ? SDL_SYSTEM_THEME_DARK : 0;
+}
+#define color_of look_color_of
+#define cby_gui_look_get cby_gtk_look_get
+#define cby_gui_look_set cby_gtk_look_set
+#define cby_gui_look_length cby_gtk_look_length
+#define cby_gui_look_char cby_gtk_look_char
+#define cby_gui_look_names cby_gtk_look_names
+#define cby_gui_look_names_length cby_gtk_look_names_length
+#include "colors.h"
+#include "gui_look.h"
+#undef color_of
+
+/* the look file looked at every two seconds: changed, every canvas is
+ * drawn again in the new look */
+static void redraw_canvases(void);
+static gboolean look_tick(gpointer data)
+{
+	(void)data;
+	(void)C_WHITE;
+	if (look_file_changed())
+		redraw_canvases();
+	return G_SOURCE_CONTINUE;
+}
+
 static cairo_t *drawing;       /* while an on_draw handler runs */
 static int64_t drawing_id;
 static double font_size = 14;
@@ -905,6 +981,8 @@ static void on_canvas_draw(GtkDrawingArea *area, cairo_t *cr, int width, int hei
 	if (id >= 1 && id <= nitems && items[id - 1].fills) {   /* (added at 0 by 0: as big as its room) */
 		items[id - 1].width = width;
 		items[id - 1].height = height;
+	} else if (id >= 1 && id <= nitems && items[id - 1].fills_across) {   /* (0 wide: as wide as its room) */
+		items[id - 1].width = width;
 	}
 	if (id >= 1 && id <= nitems && window_alive(items[id - 1].win))
 		draw_canvas(id, cr, width, height);
@@ -923,6 +1001,7 @@ int64_t cby_gtk_add_canvas(int64_t box, int width, int height)
 {
 	GtkWidget *a = gtk_drawing_area_new();
 	int fills = width <= 0 && height <= 0;
+	int across = width <= 0 && height > 0;   /* (0 wide, so tall: as wide as its room, that tall: a bar) */
 	if (width < 1)
 		width = 1;
 	if (height < 1)
@@ -933,6 +1012,9 @@ int64_t cby_gtk_add_canvas(int64_t box, int width, int height)
 	if (fills) {
 		gtk_widget_set_hexpand(a, TRUE);
 		gtk_widget_set_vexpand(a, TRUE);
+	} else if (across) {
+		gtk_widget_set_hexpand(a, TRUE);
+		gtk_widget_set_valign(a, GTK_ALIGN_START);
 	} else {
 		gtk_widget_set_halign(a, GTK_ALIGN_START);   /* its own size, not stretched to fit */
 		gtk_widget_set_valign(a, GTK_ALIGN_START);
@@ -941,6 +1023,7 @@ int64_t cby_gtk_add_canvas(int64_t box, int width, int height)
 	items[id - 1].width = width;
 	items[id - 1].height = height;
 	items[id - 1].fills = fills;
+	items[id - 1].fills_across = across;
 	gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(a), on_canvas_draw, (gpointer)(intptr_t)id, NULL);
 	return id;
 }
@@ -968,7 +1051,8 @@ void cby_gtk_canvas_part_detail(int64_t id, int64_t i, const char *detail) { (vo
 void cby_gtk_canvas_part_checked(int64_t id, int64_t i, int on) { (void)i; (void)on; item(id, K_CANVAS); }
 void cby_gtk_canvas_part_selected(int64_t id, int64_t i, int on) { (void)i; (void)on; item(id, K_CANVAS); }
 void cby_gtk_canvas_part_value(int64_t id, int64_t i, double v) { (void)i; (void)v; item(id, K_CANVAS); }
-void cby_gtk_canvas_focus_part(int64_t id, int64_t i) { (void)i; item(id, K_CANVAS); }
+/* (GTK's reader isn't told of parts yet; the canvas takes the keys) */
+void cby_gtk_canvas_focus_part(int64_t id, int64_t i) { (void)i; gtk_widget_grab_focus(item(id, K_CANVAS)->w); }
 int64_t cby_gtk_canvas_parts(int64_t id) { return item(id, K_CANVAS)->nparts; }
 
 static GdkRGBA color_of(const char *spec)
@@ -976,6 +1060,14 @@ static GdkRGBA color_of(const char *spec)
 	GdkRGBA c;
 	if (strcmp(spec, "transparent") == 0)   /* (as gui says it: nothing there) */
 		return (GdkRGBA){ 0, 0, 0, 0 };
+	if (spec[0] == '@') {
+		/* a color of the look: "@accent", "@card/40" */
+		uint32_t rgb;
+		double a;
+		if (!cby_look_color(spec + 1, &rgb, &a))
+			fail("'%s' isn't a color of the look (the look's colors are gtk.look_names' colors)", spec);
+		return (GdkRGBA){ ((rgb >> 16) & 255) / 255.0f, ((rgb >> 8) & 255) / 255.0f, (rgb & 255) / 255.0f, (float)a };
+	}
 	if (!gdk_rgba_parse(&c, spec))
 		fail("'%s' isn't a color (write a name, such as \"red\" or \"steelblue\", or \"#3366cc\")", spec);
 	return c;
@@ -1118,6 +1210,13 @@ void cby_gtk_canvas_polygon(int64_t id, int filled, int64_t numbers)
 	finish(cr, filled);
 }
 
+/* (text cairo can take: a byte that isn't UTF-8 (a word cut in the middle
+ * of a letter) puts its drawing in an error, and nothing more is drawn) */
+static char *valid_text(const char *text)
+{
+	return g_utf8_make_valid(text, -1);
+}
+
 /* Text with its top left corner at x, y */
 void cby_gtk_canvas_text(int64_t id, double x, double y, const char *text)
 {
@@ -1126,7 +1225,9 @@ void cby_gtk_canvas_text(int64_t id, double x, double y, const char *text)
 	cairo_font_extents(cr, &fe);
 	cairo_new_path(cr);
 	cairo_move_to(cr, x, y + fe.ascent);
-	cairo_show_text(cr, text);
+	char *t = valid_text(text);
+	cairo_show_text(cr, t);
+	g_free(t);
 	cairo_new_path(cr);
 }
 
@@ -1134,15 +1235,18 @@ double cby_gtk_canvas_text_width(int64_t id, const char *text)
 {
 	item(id, K_CANVAS);
 	cairo_text_extents_t e;
+	char *t = valid_text(text);
 	if (drawing && drawing_id == id) {
-		cairo_text_extents(drawing, text, &e);
+		cairo_text_extents(drawing, t, &e);
+		g_free(t);
 		return e.x_advance;
 	}
 	cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
 	cairo_t *cr = cairo_create(s);
 	cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
 	cairo_set_font_size(cr, 14);
-	cairo_text_extents(cr, text, &e);
+	cairo_text_extents(cr, t, &e);
+	g_free(t);
 	cairo_destroy(cr);
 	cairo_surface_destroy(s);
 	return e.x_advance;
@@ -1209,10 +1313,19 @@ int cby_gtk_canvas_dragged_as(int64_t id) { item(id, K_CANVAS); return 0; }
 int cby_gtk_window_has_focus(int64_t win) { return gtk_window_is_active(GTK_WINDOW(item(win, K_WINDOW)->w)); }
 void cby_gtk_window_on_focus(int64_t win, void *obj, void *fn) { (void)obj; (void)fn; item(win, K_WINDOW); }
 
-int cby_gtk_ctrl_held(void) { return 0; }
+/* the keyboard's Ctrl and Shift, held now */
+static GdkModifierType modifiers(void)
+{
+	GdkDisplay *d = started ? gdk_display_get_default() : NULL;
+	GdkSeat *seat = d ? gdk_display_get_default_seat(d) : NULL;
+	GdkDevice *k = seat ? gdk_seat_get_keyboard(seat) : NULL;
+	return k ? gdk_device_get_modifier_state(k) : 0;
+}
+
+int cby_gtk_ctrl_held(void) { return (modifiers() & GDK_CONTROL_MASK) != 0; }
 int cby_gtk_mouse_held(void) { return 0; }
 int64_t cby_gtk_now_ms(void) { return g_get_monotonic_time() / 1000; }
-int cby_gtk_shift_held(void) { return 0; }
+int cby_gtk_shift_held(void) { return (modifiers() & GDK_SHIFT_MASK) != 0; }
 
 /* a picture's file, by its name (gtk reads it with cairo, which takes PNGs) */
 int cby_gtk_is_picture(const char *path)
@@ -2816,9 +2929,73 @@ void cby_gtk_video_on_end(int64_t id, void *obj, void *fn) { (void)id; (void)obj
 void cby_gtk_window_on_text(int64_t win, void *obj, void *fn) { (void)win; (void)obj; (void)fn; }
 int64_t cby_gtk_window_text_length(int64_t win) { (void)win; return 0; }
 char cby_gtk_window_text_char(int64_t win, int64_t i) { (void)win; (void)i; return 0; }
-int64_t cby_gtk_clipboard_length(void) { return 0; }
-char cby_gtk_clipboard_char(int64_t i) { (void)i; return 0; }
-void cby_gtk_set_clipboard(const char *text) { (void)text; }
-/* (a canvas's clipping: not here yet, everything's drawn) */
-void cby_gtk_canvas_clip(int64_t id, double x, double y, double w, double h) { (void)id; (void)x; (void)y; (void)w; (void)h; }
-void cby_gtk_canvas_unclip(int64_t id) { (void)id; }
+
+/* the clipboard's text: GTK reads it in its own time, so this waits (a
+ * second at most) while GTK's loop turns */
+static char *clip_text;
+static int clip_done;
+
+static void clip_read(GObject *o, GAsyncResult *r, gpointer data)
+{
+	(void)data;
+	char *t = gdk_clipboard_read_text_finish(GDK_CLIPBOARD(o), r, NULL);
+	free(clip_text);
+	clip_text = strdup(t ? t : "");
+	g_free(t);
+	clip_done = 1;
+}
+
+int64_t cby_gtk_clipboard_length(void)
+{
+	start();
+	free(clip_text);
+	clip_text = strdup("");
+	GdkDisplay *d = gdk_display_get_default();
+	if (!d)
+		return 0;
+	clip_done = 0;
+	gdk_clipboard_read_text_async(gdk_display_get_clipboard(d), NULL, clip_read, NULL);
+	gint64 until = g_get_monotonic_time() + 1000000;
+	while (!clip_done && g_get_monotonic_time() < until)
+		if (!g_main_context_iteration(NULL, FALSE))
+			g_usleep(1000);
+	return (int64_t)strlen(clip_text);
+}
+
+char cby_gtk_clipboard_char(int64_t i) { return clip_text ? clip_text[i] : 0; }
+
+void cby_gtk_set_clipboard(const char *text)
+{
+	start();
+	GdkDisplay *d = gdk_display_get_default();
+	if (d)
+		gdk_clipboard_set_text(gdk_display_get_clipboard(d), text);
+}
+
+/* a canvas's clipping: what's drawn after shows only inside the rectangle,
+ * until unclip */
+void cby_gtk_canvas_clip(int64_t id, double x, double y, double w, double h)
+{
+	cairo_t *cr = pen(id);
+	cairo_save(cr);
+	cairo_new_path(cr);
+	cairo_rectangle(cr, x, y, w, h);
+	cairo_clip(cr);
+	cairo_new_path(cr);
+}
+
+void cby_gtk_canvas_unclip(int64_t id)
+{
+	cairo_t *cr = pen(id);
+	cairo_restore(cr);
+}
+
+/* (start's timer: the look's, from gui_look.h, defined after it's included) */
+static gboolean look_tick_start(gpointer data) { return look_tick(data); }
+
+static void redraw_canvases(void)
+{
+	for (int i = 0; i < nitems; i++)
+		if (items[i].kind == K_CANVAS && window_alive(items[i].win))
+			gtk_widget_queue_draw(items[i].w);
+}

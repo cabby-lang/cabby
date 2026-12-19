@@ -3,7 +3,8 @@
 # against standard examples (PBKDF2's RFC 7914, AES-GCM's NIST cases,
 # HMAC's RFC 4231), then each of its functions; it must print its //>
 # lines, then panic as its // panic: line says. keys.cby is public keys
-# (RFC 8032's examples), and argon2.cby Argon2id passwords.
+# (RFC 8032's examples), argon2.cby Argon2id passwords, keylock.cby
+# locking with a key, and keyring.cby the desktop's keyring.
 #
 # Usage: run_secrets_tests.sh ./cabby [run|compile]
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -23,6 +24,10 @@ for f in "$DIR"/*.cby; do
 		echo "(secrets/argon2 skipped: this OpenSSL is older than 3.2)"
 		continue
 	fi
+	if [[ $name == keyring ]] && ! { command -v gnome-keyring-daemon && command -v dbus-run-session; } > /dev/null; then
+		echo "(secrets/keyring skipped: no gnome-keyring-daemon to test with)"
+		continue
+	fi
 	prog=("$CLI" "$f")
 	if [[ "$MODE" == compile ]]; then
 		if ! "$CLI" -c "$f" -o "$TMP/$name" > "$TMP/err" 2>&1; then
@@ -32,8 +37,17 @@ for f in "$DIR"/*.cby; do
 	fi
 	sed -n 's/^\/\/> \{0,1\}//p' "$f" > "$TMP/want"
 	want_panic=$(sed -n 's/^\/\/ panic: //p' "$f" | head -1)
-	(cd "$TMP" && timeout 120 "${prog[@]}") > "$TMP/got" 2> "$TMP/err"
-	rc=$?
+	if [[ $name == keyring ]]; then
+		# (a keyring of its own, unlocked, in a D-Bus session of its own)
+		(cd "$TMP" && HOME="$TMP" timeout 120 dbus-run-session -- sh -c \
+			'echo -n test | gnome-keyring-daemon --unlock --components=secrets > /dev/null; exec "$@"' sh "${prog[@]}") \
+			> "$TMP/got" 2> "$TMP/err.raw"
+		rc=$?
+		grep -v 'dbus-daemon' "$TMP/err.raw" > "$TMP/err"
+	else
+		(cd "$TMP" && timeout 120 "${prog[@]}") > "$TMP/got" 2> "$TMP/err"
+		rc=$?
+	fi
 	ok=1
 	cmp -s "$TMP/want" "$TMP/got" || ok=0
 	if [[ -n "$want_panic" ]]; then

@@ -1,0 +1,46 @@
+// A page asking for something (the location): the program says no, and
+// the page hears it was refused; then a download, saved in Downloads.
+use gtk
+use web
+use files
+
+object tester : gtk.window {
+	web.view Page
+	web.view Other
+	bool Told
+	void build {
+		set_size 600, 400
+		Page = web.add_view self
+		Other = web.add_view self
+		Page.on_ask asked
+		Page.on_change changed
+		web.on_download downloaded
+		Page.go "@SITE@/geo.html"
+	}
+	void asked {
+		println "asked for", Page.asked, "by", Page.asked_by
+		Page.answer false
+	}
+	void changed {
+		if Page.title.starts_with("geo") && !Told {
+			Told = true
+			println "the page heard:", Page.title
+			Other.go "@SITE@/data.bin"
+		}
+	}
+	void downloaded {
+		int I = web.downloads - 1
+		if web.download_done I {
+			println "downloaded", web.download_name(I), files.exists(web.download_path(I))
+			close
+		}
+	}
+}
+
+int main {
+	tester t
+	t.run
+}
+//> asked for location by localhost
+//> the page heard: geo 1
+//> downloaded data.bin true

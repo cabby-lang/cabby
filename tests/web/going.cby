@@ -1,0 +1,70 @@
+// Going between pages, back and forward, a link that wants a tab, a
+// page's script sending a message, finding words, and a private session.
+use gtk
+use web
+
+// the file an address names: "two.html"
+str file_of const str &Address {
+	list str Parts = Address.split "/"
+	return Parts.take_last
+}
+
+object tester : gtk.window {
+	web.view Page
+	int Step
+	void build {
+		set_size 600, 400
+		Page = web.add_view_in self, web.private_session
+		Page.on_loaded loaded
+		Page.on_open opened
+		Page.on_message heard
+		Page.add_script "window.webkit.messageHandlers.cabby.postMessage('script in ' + location.pathname.split('/').pop())"
+		Page.go "@SITE@/one.html"
+	}
+	void loaded {
+		Step += 1
+		println "loaded", file_of(Page.address), "back", Page.can_go_back, "forward", Page.can_go_forward
+		if Step == 1 {
+			println "private", Page.is_private, "secure", Page.is_secure
+			Page.run_script "document.getElementById('tab').click()"
+			Page.run_script "document.getElementById('next').click()"
+		} else if Step == 2 {
+			Page.back
+		} else if Step == 3 {
+			Page.go "@SITE@/find.html"
+		} else if Step == 4 {
+			Page.find "cabby"
+			Page.on_change counted
+		}
+	}
+	void counted {
+		if Page.found > 0 {
+			println "found", Page.found
+			Page.on_change nothing
+			close
+		}
+	}
+	void nothing {
+	}
+	void opened {
+		println "wants a tab:", file_of(Page.wanted)
+	}
+	void heard {
+		println Page.message
+	}
+}
+
+int main {
+	tester t
+	t.run
+}
+//> script in one.html
+//> loaded one.html back false forward false
+//> private true secure false
+//> wants a tab: three.html
+//> script in two.html
+//> loaded two.html back true forward false
+//> loaded one.html back false forward true
+//> script in find.html
+//> loaded find.html back true forward false
+//> found 3

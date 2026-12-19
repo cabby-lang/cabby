@@ -1,0 +1,218 @@
+// vpn.hby — VPNs: the computer's connections to a VPN (WireGuard,
+// OpenVPN), listed, turned on and off, added from a provider's file.
+//
+//     use vpn
+//
+//     for C in vpn.connections {
+//         println C.Name, C.Kind, C.On ? "on" : "off"
+//     }
+//     vpn.result R = vpn.turn_on "Home"
+//     if !R.Worked {
+//         println "couldn't:", R.Problem
+//     }
+//
+// It's NetworkManager's (every desktop Linux has it): what's turned on
+// here is turned on for the whole computer, as the desktop's own VPN
+// switch does it, and NetworkManager does the encrypting, not Cabby. The
+// full reference is vpn.md, next to this file.
+
+use shell
+
+// One of the computer's VPN connections.
+object vpn.connection {
+	str Name     // as it was named: "Home", "Mullvad Sydney"
+	str Id       // NetworkManager's own (its UUID)
+	str Kind     // "WireGuard", "OpenVPN", ...
+	bool On      // whether it's connected now (or connecting)
+}
+
+// What turning one on or off, adding or removing one did.
+object vpn.result {
+	bool Worked
+	str Name      // the connection's (add_file: the one added)
+	str Problem   // why not, when it didn't: NetworkManager's words
+}
+
+// (nmcli's terse lines: fields between colons, a colon or backslash in
+// one escaped with a backslash)
+list str vpn_fields const str &Line {
+	list str Fields
+	str Field
+	bool Escaped
+	for I in Line.length {
+		char C = Line[I]
+		if Escaped {
+			Field += C
+			Escaped = false
+		} else if C == '\\' {
+			Escaped = true
+		} else if C == ':' {
+			Fields.add Field.copy
+			Field = ""
+		} else {
+			Field += C
+		}
+	}
+	Fields.add Field.copy
+	return Fields
+}
+
+// (what nmcli said went wrong: its first line, without "Error: ")
+str vpn_why const str &Said {
+	list str Lines = Said.trim.split "\n"
+	str First = Lines.length > 0 ? Lines[0].copy : ""
+	if First.starts_with "Error: " {
+		return First[7 to First.length - 1]
+	}
+	if First == "" {
+		return "NetworkManager said no"
+	}
+	return First
+}
+
+// (a VPN plugin's service, as people call it)
+str vpn_kind const str &Service {
+	list str Parts = Service.split "."
+	str Plugin = Parts.length > 0 ? Parts.take_last : ""
+	if Plugin == "openvpn" {
+		return "OpenVPN"
+	} else if Plugin == "openconnect" {
+		return "OpenConnect"
+	} else if Plugin == "strongswan" {
+		return "IPsec (strongSwan)"
+	} else if Plugin == "libreswan" {
+		return "IPsec (Libreswan)"
+	} else if Plugin == "l2tp" {
+		return "L2TP"
+	} else if Plugin == "pptp" {
+		return "PPTP"
+	} else if Plugin == "vpnc" {
+		return "Cisco (vpnc)"
+	} else if Plugin == "fortisslvpn" {
+		return "Fortinet"
+	}
+	return Plugin == "" ? "VPN" : Plugin
+}
+
+// Whether NetworkManager is here, and running.
+bool vpn.can_use {
+	str Said = shell.try_program {"nmcli", "-t", "-f", "RUNNING", "general"}
+	return shell.last_status == 0 && Said.trim == "running"
+}
+
+// The computer's VPN connections, as NetworkManager has them.
+list vpn.connection vpn.connections {
+	list vpn.connection Out
+	str Said = shell.try_program {"nmcli", "-t", "-f", "NAME,UUID,TYPE,ACTIVE", "connection", "show"}
+	if shell.last_status != 0 {
+		return Out
+	}
+	for Line in Said.split "\n" {
+		list str F = vpn_fields Line
+		if F.length < 4 {
+			continue
+		}
+		if F[2] != "wireguard" && F[2] != "vpn" {
+			continue
+		}
+		vpn.connection C
+		C.Name = F[0].copy
+		C.Id = F[1].copy
+		C.On = F[3] == "yes"
+		if F[2] == "wireguard" {
+			C.Kind = "WireGuard"
+		} else {
+			str Service = shell.try_program {"nmcli", "-g", "vpn.service-type", "connection", "show", "uuid", C.Id.copy}
+			C.Kind = vpn_kind Service.trim
+		}
+		Out.add C
+	}
+	return Out
+}
+
+// (the connection called Name, or with Name as its Id: Id "" if there's none)
+vpn.connection vpn_find const str &Name {
+	vpn.connection Found
+	for C in vpn.connections {
+		if Found.Id == "" && (C.Name == Name || C.Id == Name) {
+			Found.Name = C.Name.copy
+			Found.Id = C.Id.copy
+			Found.Kind = C.Kind.copy
+			Found.On = C.On
+		}
+	}
+	return Found
+}
+
+// (nmcli asked to do something to the connection called Name)
+vpn.result vpn_do const str &Name, const str &What {
+	vpn.result R
+	R.Name = Name.copy
+	vpn.connection C = vpn_find Name
+	if C.Id == "" {
+		R.Problem = "there's no VPN called " + Name
+		return R
+	}
+	str Said = shell.try_program {"nmcli", "connection", What.copy, "uuid", C.Id.copy}
+	R.Worked = shell.last_status == 0
+	if !R.Worked {
+		R.Problem = vpn_why Said
+	}
+	return R
+}
+
+// Connects it (by its name, or Id): the whole computer's traffic goes
+// through it, as the VPN says. It waits until it's connected, or isn't.
+vpn.result vpn.turn_on const str &Name {
+	return vpn_do Name, "up"
+}
+
+vpn.result vpn.turn_off const str &Name {
+	return vpn_do Name, "down"
+}
+
+// The one on now ("" for none): the first, if there are more.
+str vpn.on_now {
+	for C in vpn.connections {
+		if C.On {
+			return C.Name.copy
+		}
+	}
+	return ""
+}
+
+// A VPN added from its provider's file: a WireGuard one (".conf") or an
+// OpenVPN one (".ovpn"). It's named as the file is ("mullvad-au-syd"),
+// and it's off until it's turned on.
+vpn.result vpn.add_file const str &Path {
+	vpn.result R
+	str Kind = Path.ends_with(".ovpn") ? "openvpn" : "wireguard"
+	str Said = shell.try_program {"nmcli", "connection", "import", "type", Kind, "file", Path.copy}
+	if shell.last_status != 0 {
+		R.Problem = vpn_why Said
+		return R
+	}
+	// "Connection 'mullvad-au-syd' (8f1e...) successfully added."
+	list str Parts = Said.split "'"
+	if Parts.length >= 3 {
+		R.Name = Parts[1].copy
+	}
+	list str Ids = Said.split "("
+	str Id
+	if Ids.length >= 2 {
+		list str Rest = Ids[1].split ")"
+		Id = Rest[0].copy
+	}
+	if Id != "" {
+		// (off until it's turned on, and not again by itself at login)
+		shell.try_program {"nmcli", "connection", "down", "uuid", Id.copy}
+		shell.try_program {"nmcli", "connection", "modify", "uuid", Id.copy, "connection.autoconnect", "no"}
+	}
+	R.Worked = true
+	return R
+}
+
+// Removes it from the computer altogether.
+vpn.result vpn.remove const str &Name {
+	return vpn_do Name, "delete"
+}
