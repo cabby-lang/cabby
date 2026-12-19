@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "codegen.h"
 #include "version.h"
+#include "lib_needs.h"
 
 #include <inttypes.h>
 #include <stdarg.h>
@@ -4794,17 +4795,12 @@ int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 				/* (most libraries' C is in the runtime; these have their own,
 				 * and without it every one of their functions is missing, as
 				 * the linker says at length) */
-				static const char *own[] = { "gui", "gtk", "tui", "game", "tgame", "world", "videos", "sound", "processes", "web", NULL };
-				for (const char *const *o = own; *o; o++)
-					if (strcmp(*o, nl->name) == 0) {
-						fprintf(stderr, "cabby: the %s library's native code for building programs isn't here: no %s.\n"
-							"cabby: build Cabby (make) and install it again (sudo make install), so the "
-							"libraries are this cabby's own. If more than one cabby is installed, "
-							"`which -a cabby` says which runs first: this one is %s.\n",
-							nl->name, path, CABBY_VERSION);
-						unlink(ll);
-						return 1;
-					}
+				const char *needs = NULL;
+				if (lib_has_own_c(nl->name, &needs)) {
+					lib_not_built(nl->name, path, needs, CABBY_VERSION);
+					unlink(ll);
+					return 1;
+				}
 				continue;
 			}
 			argv[argc++] = strdup(path);

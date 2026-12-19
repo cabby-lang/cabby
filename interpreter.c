@@ -21,6 +21,8 @@
 
 #include "diag.h"
 #include "runtime/rt.h"
+#include "version.h"
+#include "lib_needs.h"
 #ifdef __wasi__
 /* (WebAssembly: C functions are found among wasm/calls.c's wrappers) */
 #define dlsym(h, name) ((void *)cby_wasm_find(name))
@@ -4648,6 +4650,11 @@ static void load_natives(Program *prog)
 		else
 			snprintf(path, sizeof path, "%s/libcabby%s.so", nl->dir, nl->name);
 		FILE *f = fopen(path, "r");
+		const char *needs = NULL;
+		if (!f && !nl->source && lib_has_own_c(nl->name, &needs)) {
+			lib_not_built(nl->name, path, needs, CABBY_VERSION);
+			exit(1);
+		}
 		if (!f)
 			continue;   /* a header of plain declarations */
 		fclose(f);

@@ -110,6 +110,10 @@ WORLD_TARGETS := lib/libcabbyworld.so lib/libcabbyworld.a lib/world.link
 endif
 
 all: cabby lib/libcabbyrt.a $(BUILD)/lexdump $(BUILD)/astdump gui gtk game world videos web $(TUI_TARGETS) $(PROC_TARGETS) $(SOUND_TARGETS)
+	@# (the libraries left out, said last, where it's seen: their notes
+	@# above scroll past)
+	@if [ "$$(uname)" != Darwin ] && [ ! -f lib/libcabbyweb.so ]; then echo "note: the web library (use web) wasn't built: install WebKitGTK 6.0 (webkitgtk-6.0 on Arch, libwebkitgtk-6.0-dev on Debian) and make again"; fi
+	@if [ ! -f lib/libcabbyvideos.so ]; then echo "note: the videos library (use videos) wasn't built: install FFmpeg (ffmpeg on Arch; libavformat-dev libavcodec-dev libswscale-dev libswresample-dev on Debian) and make again"; fi
 
 # the gui library (`use gui`): windows, drawn by Cabby itself with SDL 3. A
 # shared library for the interpreter, a static one to link into compiled
