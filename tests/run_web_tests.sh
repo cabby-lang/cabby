@@ -24,8 +24,11 @@ for i in $(seq 50); do
 	sleep 0.1
 done
 mkdir -p "$TMP/home"
+# (WebKit's sandbox for each page, bubblewrap, can't be made inside a
+# container, as CI's are: the tests' pages are their own, so it's off)
 web_env=(xvfb-run -a env HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config" XDG_DATA_HOME="$TMP/home/.local/share"
 	XDG_CACHE_HOME="$TMP/home/.cache" GSK_RENDERER=cairo GDK_DISABLE=gl GDK_DEBUG=gl-disable GTK_A11Y=none NO_AT_BRIDGE=1
+	WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1
 	CABBY_GUI_SCRIPT="wait 20000; close")
 pass=0; fail=0
 for f in "$ROOT"/tests/web/*.cby; do
