@@ -596,8 +596,9 @@ int cby_process_output_waiting(int64_t id)
 	Proc *p = proc(id);
 	if (!p->pid)
 		return 0;
-	if (p->out.part_len == 0)
-		read_some(p, &p->out, false);
+	/* (read whatever's come, even with some kept: a character cut in two,
+	 * kept back from the last, waits for the rest of it) */
+	read_some(p, &p->out, false);
 	p = proc(id);
 	return p->out.part_len > 0;
 }

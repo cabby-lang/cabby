@@ -2609,6 +2609,7 @@ int main {
 //> typed into: echo typed
 //> read without waiting: nothing yet
 //> and once it's come: later
+//> lines drawn, each character three bytes, all read: 9000
 //> ended: 0
 //> a shell left running is stopped as it's dropped
 use processes
@@ -2670,6 +2671,19 @@ object term {
 			time.sleep time.milliseconds(20)
 		}
 		println "and once it's come:", Came.trim
+		// (a character cut in two between reads: the rest comes, and it's all read)
+		process U
+		U.in_terminal 40, 12
+		U.start "i=0; while [ $i -lt 3000 ]; do printf '\\342\\224\\200'; i=$((i + 1)); done"
+		long Bytes
+		for i in 300 {
+			Bytes += U.read_output_now.length
+			if Bytes >= 9000 {
+				break
+			}
+			time.sleep time.milliseconds(10)
+		}
+		println "lines drawn, each character three bytes, all read:", Bytes
 		println "ended:", S
 	}
 
