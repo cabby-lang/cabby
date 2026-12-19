@@ -20,6 +20,8 @@ in, is in [directories](directories.md) (`directories.current`,
 | `shell.run_with Command, Input` | `shell.run`, giving the command `Input` (what it reads, its stdin). |
 | `shell.run_program Arguments` | Runs a program with its arguments as a `list str`, with no shell in between: `{"ls", "-l", Folder}`. What it printed, as `shell.run` gives it; a panic if it fails. |
 | `shell.run_program_with Arguments, Input` | The same, giving it `Input`. |
+| `shell.try_program Arguments` | Runs a program as `run_program` does, and gives what it printed, its errors (stderr) too, whether it worked or not: never a panic. `shell.last_status` says whether it worked. |
+| `shell.last_status` | The exit status of the program `try_program` last ran: 0 if it worked, 127 if there's no such program. |
 | `shell.program_status Arguments` | The program's exit status, as `shell.status` gives it (127 if there's no such program). What it prints goes straight to the screen. |
 
 Every command, name and value is a `str`.

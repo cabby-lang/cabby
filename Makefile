@@ -65,7 +65,7 @@ CORE_O  := $(CORE:%.c=$(BUILD)/%.o)
 
 
 .PHONY: wasm wasm-site
-.PHONY: install-vim install-extras install-icons uninstall-icons uninstall-vim uninstall all debug test clean install gui gtk game world videos
+.PHONY: install-vim install-extras install-icons uninstall-icons uninstall-vim uninstall all debug test clean install gui gtk game world videos web
 
 # The gtk library (`use gtk`, the gui library drawn by GTK, an option)
 # needs GTK 4: found with pkg-config, or (without GTK's development
@@ -109,7 +109,7 @@ GUI_TARGETS := lib/libcabbygui.so lib/libcabbygui.a lib/gui.link
 WORLD_TARGETS := lib/libcabbyworld.so lib/libcabbyworld.a lib/world.link
 endif
 
-all: cabby lib/libcabbyrt.a $(BUILD)/lexdump $(BUILD)/astdump gui gtk game world videos $(TUI_TARGETS) $(PROC_TARGETS) $(SOUND_TARGETS)
+all: cabby lib/libcabbyrt.a $(BUILD)/lexdump $(BUILD)/astdump gui gtk game world videos web $(TUI_TARGETS) $(PROC_TARGETS) $(SOUND_TARGETS)
 
 # the gui library (`use gui`): windows, drawn by Cabby itself with SDL 3. A
 # shared library for the interpreter, a static one to link into compiled
@@ -246,6 +246,29 @@ lib/libcabbyvideos.a: $(VIDEOS_SRC) | $(BUILD)
 lib/videos.link: Makefile
 	echo "$(VIDEOS_LIBS) -lpthread -lm" > $@
 
+# the web library (`use web`): web pages in gtk windows, drawn by
+# WebKitGTK 6.0 (webkitgtk-6.0 on Arch, libwebkitgtk-6.0-dev on Debian);
+# built only where it's found
+WEB_LIBS := $(shell $(PKG_CONFIG) --libs webkitgtk-6.0 2>/dev/null)
+WEB_CFLAGS := $(shell $(PKG_CONFIG) --cflags webkitgtk-6.0 2>/dev/null)
+ifneq ($(strip $(WEB_LIBS)),)
+WEB_TARGETS := lib/libcabbyweb.so lib/libcabbyweb.a lib/web.link
+endif
+web: $(WEB_TARGETS)
+ifeq ($(strip $(WEB_LIBS)),)
+	@echo "note: WebKitGTK 6.0 was not found, so the web library was not built (install webkitgtk-6.0 on Arch, libwebkitgtk-6.0-dev on Debian)"
+endif
+
+lib/libcabbyweb.so: runtime/webview.c
+	$(CC) -std=c11 -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(WEB_CFLAGS) runtime/webview.c -o $@ $(WEB_LIBS) -ldl
+
+lib/libcabbyweb.a: runtime/webview.c | $(BUILD)
+	$(CC) -std=c11 -O2 -fPIC $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(WEB_CFLAGS) -c runtime/webview.c -o $(BUILD)/web_lib.o
+	ar rcs $@ $(BUILD)/web_lib.o
+
+lib/web.link: Makefile
+	echo "$(WEB_LIBS) -ldl" > $@
+
 # the sound library: sound files, notes and MIDI files (miniaudio and
 # TinySoundFont are built into it; it needs nothing installed)
 SOUND_SRC := runtime/sound.c runtime/midi.c runtime/third_party/miniaudio.h runtime/third_party/tsf.h runtime/third_party/tml.h
@@ -343,7 +366,7 @@ install: all
 	@# (and sdlgui, which became gui); then native code from before, so none is left over
 	rm -f $(addprefix $(DESTDIR)$(PREFIX)/lib/cabby/,sdlgui.hby libcabbysdlgui.so libcabbysdlgui.a sdlgui.link)
 	rm -f $(DESTDIR)$(PREFIX)/lib/cabby/libcabby*.so $(DESTDIR)$(PREFIX)/lib/cabby/*.link
-	for f in $(GUI_TARGETS) $(GTK_TARGETS) $(TGAME_TARGETS) lib/libcabbytui.so lib/libcabbytui.a lib/tui.link lib/libcabbyprocesses.so lib/libcabbyprocesses.a lib/processes.link $(SOUND_TARGETS) $(GAME_TARGETS) $(WORLD_TARGETS) $(VIDEOS_TARGETS); do \
+	for f in $(GUI_TARGETS) $(GTK_TARGETS) $(TGAME_TARGETS) lib/libcabbytui.so lib/libcabbytui.a lib/tui.link lib/libcabbyprocesses.so lib/libcabbyprocesses.a lib/processes.link $(SOUND_TARGETS) $(GAME_TARGETS) $(WORLD_TARGETS) $(VIDEOS_TARGETS) $(WEB_TARGETS); do \
 		if [ -f $$f ]; then install -m 644 $$f $(DESTDIR)$(PREFIX)/lib/cabby/; fi; done
 	@# the runtime for WebAssembly (cabby -c --wasm), when make wasm has built it
 	rm -rf $(DESTDIR)$(PREFIX)/lib/cabby/wasm
@@ -550,6 +573,6 @@ wasm/calls.c: tools/make-wasm-calls.py $(wildcard lib/*.hby) $(wildcard tutorial
 		python3 tools/make-wasm-calls.py $@ lib/*.hby tutorials/*.cby tests/*.cby tests/*/*.cby
 
 clean:
-	rm -rf build build-debug cabby cabby.wasm lib/wasm lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link lib/libcabbytui.so lib/libcabbytui.a lib/tui.link $(PROC_TARGETS) $(SOUND_TARGETS) lib/libcabbygame.so lib/libcabbygame.a lib/game.link lib/libcabbygtk.so lib/libcabbygtk.a lib/gtk.link lib/gtk.hby lib/libcabbytgame.so lib/libcabbytgame.a lib/tgame.link lib/tgame.hby lib/libcabbysdlgui.so lib/libcabbysdlgui.a lib/sdlgui.link lib/sdlgui.hby lib/libcabbyworld.so lib/libcabbyworld.a lib/world.link lib/libcabbyvideos.so lib/libcabbyvideos.a lib/videos.link
+	rm -rf build build-debug cabby cabby.wasm lib/wasm lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link lib/libcabbytui.so lib/libcabbytui.a lib/tui.link $(PROC_TARGETS) $(SOUND_TARGETS) lib/libcabbygame.so lib/libcabbygame.a lib/game.link lib/libcabbygtk.so lib/libcabbygtk.a lib/gtk.link lib/gtk.hby lib/libcabbytgame.so lib/libcabbytgame.a lib/tgame.link lib/tgame.hby lib/libcabbysdlgui.so lib/libcabbysdlgui.a lib/sdlgui.link lib/sdlgui.hby lib/libcabbyworld.so lib/libcabbyworld.a lib/world.link lib/libcabbyvideos.so lib/libcabbyvideos.a lib/videos.link lib/libcabbyweb.so lib/libcabbyweb.a lib/web.link
 
 -include $(wildcard $(BUILD)/*.d $(BUILD)/tools/*.d $(BUILD)/runtime/*.d)

@@ -1,0 +1,424 @@
+// web.hby — web pages in a window: a browser's, a help page, a sign-in.
+//
+//     use gtk
+//     use web
+//
+//     object reader : gtk.window {
+//         web.view Page
+//         void build {
+//             set_title "Cabby"
+//             set_margin 0
+//             Page = web.add_view self
+//             Page.on_change changed
+//             Page.go "https://github.com/cabby-lang"
+//         }
+//         void changed {
+//             set_title Page.title
+//         }
+//     }
+//
+// A view goes in a gtk window, row or column, as gtk's own widgets do,
+// and fills the room it's given. The pages are drawn by WebKitGTK, the
+// engine GNOME Web is built on: the same WebKit as Safari's. The full
+// reference is web.md, next to this file.
+
+use gtk
+
+// ---- the C side (runtime/webview.c); use the objects below instead
+
+extern void cby_page_set_storage str name
+extern long cby_page_private_session void
+extern void cby_page_session_set_proxy long session, str proxy
+extern bool cby_page_session_private long session
+extern void cby_page_session_forget long session
+extern long cby_page_add_view long box, long session
+extern long cby_page_widget long view
+extern void cby_page_go long view, str address
+extern void cby_page_show_html long view, str html, str base
+extern void cby_page_back long view
+extern void cby_page_forward long view
+extern void cby_page_reload long view
+extern void cby_page_reload_fresh long view
+extern void cby_page_stop long view
+extern void cby_page_close long view
+extern bool cby_page_can_go_back long view
+extern bool cby_page_can_go_forward long view
+extern bool cby_page_loading long view
+extern double cby_page_progress long view
+extern bool cby_page_crashed long view
+extern long cby_page_session_of long view
+extern void cby_page_set_zoom long view, double zoom
+extern double cby_page_zoom long view
+extern void cby_page_focus long view
+extern bool cby_page_secure long view
+extern bool cby_page_playing_sound long view
+extern void cby_page_set_muted long view, bool on
+extern bool cby_page_muted long view
+extern bool cby_page_sharing_screen long view
+extern bool cby_page_using_camera long view
+extern bool cby_page_using_microphone long view
+extern void cby_page_stop_sharing long view
+extern void cby_page_answer long view, bool yes
+extern void cby_page_find long view, str text
+extern void cby_page_find_next long view
+extern void cby_page_find_previous long view
+extern int cby_page_found long view
+extern void cby_page_add_script long view, str js
+extern void cby_page_run_script long view, str js
+extern bool cby_page_save_icon long view, str path
+extern void cby_page_on_change long view, handler h
+extern bool cby_page_is_calling long view
+extern void cby_page_on_loaded long view, handler h
+extern void cby_page_on_open long view, handler h
+extern void cby_page_on_ask long view, handler h
+extern void cby_page_on_message long view, handler h
+extern long cby_page_text long view, str what
+extern char cby_page_char long i
+extern void cby_page_on_download handler h
+extern int cby_page_downloads void
+extern long cby_page_download_name long i
+extern long cby_page_download_path long i
+extern double cby_page_download_progress long i
+extern bool cby_page_download_done long i
+extern bool cby_page_download_failed long i
+extern void cby_page_download_cancel long i
+
+// (the text the C side has just handed out, Length long)
+str web_given long Length {
+	str s
+	for i in Length {
+		s += cby_page_char i
+	}
+	return s
+}
+
+// ---- sessions
+
+// Where pages keep what they keep: cookies (and so being signed in),
+// caches, a site's own storage. The usual session's is kept on disk; a
+// private one's only while the program runs, shared by its views and with
+// nothing else.
+object web.session {
+	long Id
+
+	// Pages fetched through a proxy: "socks5://127.0.0.1:1080" (a VPN's
+	// own, or Tor's: "socks5://127.0.0.1:9050"), "http://host:port". ""
+	// goes the system's way again.
+	void set_proxy const str &Proxy {
+		cby_page_session_set_proxy Id, Proxy
+	}
+
+	bool is_private const {
+		return cby_page_session_private(Id)
+	}
+
+	// Everything it keeps forgotten: cookies, caches, sites' storage.
+	void forget {
+		cby_page_session_forget Id
+	}
+}
+
+// The usual session: kept under ~/.local/share/<name> and ~/.cache/<name>
+// ("cabby-web" unless web.set_storage has said).
+web.session web.usual_session {
+	return web.session{.Id = 0}
+}
+
+// A private session: nothing kept once the program ends.
+web.session web.private_session {
+	return web.session{.Id = cby_page_private_session()}
+}
+
+// The usual session's folders' name: a browser's own ("cabweb"). Said
+// before the first view is added.
+void web.set_storage const str &Name {
+	cby_page_set_storage Name
+}
+
+// ---- views
+
+object web.view : gtk.widget {
+	long View
+
+	// ---- going places
+
+	// Shows the page at the address: "https://example.com", "file:///home/me/notes.html".
+	void go const str &Address {
+		cby_page_go View, Address
+	}
+
+	// Shows a page made of this HTML; its links and pictures are found
+	// from Base (an address; "" for none).
+	void show_html const str &Html, const str &Base {
+		cby_page_show_html View, Html, Base
+	}
+
+	void back {
+		cby_page_back View
+	}
+
+	void forward {
+		cby_page_forward View
+	}
+
+	void reload {
+		cby_page_reload View
+	}
+
+	// Reloaded with nothing taken from the cache.
+	void reload_fresh {
+		cby_page_reload_fresh View
+	}
+
+	void stop {
+		cby_page_stop View
+	}
+
+	// Taken out of its window, its page gone (a tab closed): not to be
+	// used again.
+	void close {
+		cby_page_close View
+	}
+
+	bool can_go_back const {
+		return cby_page_can_go_back(View)
+	}
+
+	bool can_go_forward const {
+		return cby_page_can_go_forward(View)
+	}
+
+	// ---- what it shows
+
+	str address const {
+		return web_given(cby_page_text(View, "address"))
+	}
+
+	str title const {
+		return web_given(cby_page_text(View, "title"))
+	}
+
+	bool loading const {
+		return cby_page_loading(View)
+	}
+
+	// How far it's got with loading, 0 to 1.
+	double progress const {
+		return cby_page_progress(View)
+	}
+
+	// Whether its page came over a connection that's encrypted and checked
+	// (https, its certificate good).
+	bool is_secure const {
+		return cby_page_secure(View)
+	}
+
+	// Whether the page's process stopped (it showed too much, or WebKit
+	// failed): reload brings it back.
+	bool crashed const {
+		return cby_page_crashed(View)
+	}
+
+	web.session session const {
+		return web.session{.Id = cby_page_session_of(View)}
+	}
+
+	bool is_private const {
+		return session.is_private
+	}
+
+	// The site's icon, saved as a PNG; false if it hasn't one (or not yet).
+	bool save_icon const str &Path {
+		return cby_page_save_icon(View, Path)
+	}
+
+	// 1.0 is as the page is; 1.25 a quarter bigger.
+	void set_zoom double Zoom {
+		cby_page_set_zoom View, Zoom
+	}
+
+	double zoom const {
+		return cby_page_zoom(View)
+	}
+
+	// Typing goes to the page.
+	void focus {
+		cby_page_focus View
+	}
+
+	// ---- sound, the screen, the camera
+
+	bool playing_sound const {
+		return cby_page_playing_sound(View)
+	}
+
+	void set_muted bool On {
+		cby_page_set_muted View, On
+	}
+
+	bool muted const {
+		return cby_page_muted(View)
+	}
+
+	// Whether the page is sharing the screen (a call), or using the camera
+	// or microphone, now.
+	bool sharing_screen const {
+		return cby_page_sharing_screen(View)
+	}
+
+	bool using_camera const {
+		return cby_page_using_camera(View)
+	}
+
+	bool using_microphone const {
+		return cby_page_using_microphone(View)
+	}
+
+	// Stops all three.
+	void stop_sharing {
+		cby_page_stop_sharing View
+	}
+
+	// ---- what a page asks for
+
+	// h runs when a page asks for something: asked says what ("screen",
+	// "camera", "microphone", "camera and microphone", "location",
+	// "notifications", "clipboard"), asked_by which site. answer says yes
+	// or no. Without on_ask, every page is told no.
+	void on_ask handler h {
+		cby_page_on_ask View, h
+	}
+
+	str asked const {
+		return web_given(cby_page_text(View, "asked"))
+	}
+
+	str asked_by const {
+		return web_given(cby_page_text(View, "asked_by"))
+	}
+
+	void answer bool Yes {
+		cby_page_answer View, Yes
+	}
+
+	// ---- finding words on the page
+
+	// Finds Text on the page, marked and scrolled to ("" stops finding).
+	void find const str &Text {
+		cby_page_find View, Text
+	}
+
+	void find_next {
+		cby_page_find_next View
+	}
+
+	void find_previous {
+		cby_page_find_previous View
+	}
+
+	// How many times it's there (on_change says when that's known).
+	int found const {
+		return cby_page_found(View)
+	}
+
+	// ---- scripts of the program's own
+
+	// JavaScript put in every page, and every frame of it, as it loads. It
+	// can tell the program things: window.webkit.messageHandlers.cabby.postMessage("...")
+	void add_script const str &Js {
+		cby_page_add_script View, Js
+	}
+
+	// JavaScript run once in the page that's there.
+	void run_script const str &Js {
+		cby_page_run_script View, Js
+	}
+
+	// h runs when a page's script sends a message: message is it.
+	void on_message handler h {
+		cby_page_on_message View, h
+	}
+
+	str message const {
+		return web_given(cby_page_text(View, "message"))
+	}
+
+	// ---- what happens
+
+	// h runs whenever anything about it changes: the address, the title,
+	// loading, back and forward, what's found, sharing.
+	void on_change handler h {
+		cby_page_on_change View, h
+	}
+
+	// h runs once each page has loaded (to keep in a history).
+	void on_loaded handler h {
+		cby_page_on_loaded View, h
+	}
+
+	// h runs when a link (or a page's script) wants a new tab or window:
+	// wanted is its address. Without on_open, such links do nothing.
+	void on_open handler h {
+		cby_page_on_open View, h
+	}
+
+	str wanted const {
+		return web_given(cby_page_text(View, "wanted"))
+	}
+
+	// Whether the handler that's running is this view's: when one handler
+	// serves many views (a browser's tabs), which one it's for.
+	bool is_calling const {
+		return cby_page_is_calling(View)
+	}
+}
+
+// A view put in the window, row or column, in the usual session.
+web.view web.add_view gtk.container &Where {
+	long V = cby_page_add_view(Where.target, 0)
+	return web.view{.Id = cby_page_widget(V), .View = V}
+}
+
+// A view in a session of its own choosing (a private one).
+web.view web.add_view_in gtk.container &Where, const web.session &Session {
+	long V = cby_page_add_view(Where.target, Session.Id)
+	return web.view{.Id = cby_page_widget(V), .View = V}
+}
+
+// ---- downloads
+
+// What a page can't show is saved, in the Downloads folder (a name already
+// there gets " (2)" added). h runs as each starts, goes on and ends.
+void web.on_download handler h {
+	cby_page_on_download h
+}
+
+// How many there have been, while the program's run: 0 to downloads - 1.
+int web.downloads {
+	return cby_page_downloads()
+}
+
+str web.download_name int I {
+	return web_given(cby_page_download_name(I))
+}
+
+str web.download_path int I {
+	return web_given(cby_page_download_path(I))
+}
+
+// 0 to 1.
+double web.download_progress int I {
+	return cby_page_download_progress(I)
+}
+
+bool web.download_done int I {
+	return cby_page_download_done(I)
+}
+
+bool web.download_failed int I {
+	return cby_page_download_failed(I)
+}
+
+void web.download_cancel int I {
+	cby_page_download_cancel I
+}

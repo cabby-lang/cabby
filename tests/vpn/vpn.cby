@@ -1,0 +1,51 @@
+// The vpn library, against a stand-in nmcli (tests/vpn/nmcli): listing,
+// turning on and off, a connection that needs a password, adding from a
+// provider's file (off until it's turned on), removing.
+use vpn
+use files
+
+void show {
+	for C in vpn.connections {
+		println " ", C.Name, "|", C.Kind, "|", C.On ? "on" : "off"
+	}
+}
+
+int main {
+	println vpn.can_use
+	show
+	vpn.result R = vpn.turn_on "Home"
+	println "on:", R.Worked, R.Problem
+	println "now:", vpn.on_now
+	R = vpn.turn_on "Office: Sydney"
+	println "office:", R.Worked, R.Problem
+	R = vpn.turn_on "Nowhere"
+	println "nowhere:", R.Worked, R.Problem
+	files.write "mullvad-au-syd.conf", "[Interface]\n"
+	R = vpn.add_file "mullvad-au-syd.conf"
+	println "added:", R.Worked, R.Name
+	R = vpn.add_file "missing.conf"
+	println "missing:", R.Worked, R.Problem
+	show
+	R = vpn.turn_off "Home"
+	println "off:", R.Worked, "now:", vpn.on_now == ""
+	R = vpn.remove "mullvad-au-syd"
+	println "removed:", R.Worked
+	show
+	files.delete "mullvad-au-syd.conf"
+}
+//> true
+//>   Home | WireGuard | off
+//>   Office: Sydney | OpenVPN | off
+//> on: true 
+//> now: Home
+//> office: false Connection activation failed: Secrets were required, but not provided.
+//> nowhere: false there's no VPN called Nowhere
+//> added: true mullvad-au-syd
+//> missing: false failed to import 'missing.conf': No such file or directory.
+//>   Home | WireGuard | on
+//>   Office: Sydney | OpenVPN | off
+//>   mullvad-au-syd | WireGuard | off
+//> off: true now: true
+//> removed: true
+//>   Home | WireGuard | off
+//>   Office: Sydney | OpenVPN | off

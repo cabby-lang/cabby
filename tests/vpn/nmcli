@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# A stand-in for NetworkManager's nmcli, for the vpn library's tests: its
+# connections are lines in $NMCLI_STATE (name|uuid|type|active|service),
+# and it answers the few things the library asks as nmcli does.
+state=${NMCLI_STATE:?}
+touch "$state"
+esc() { sed 's/\\/\\\\/g; s/:/\\:/g' <<< "$1"; }
+uuid_of_row() { cut -d'|' -f2 <<< "$1"; }
+row_of() { grep -F "|$1|" "$state"; }
+set_active() { awk -F'|' -v OFS='|' -v u="$1" -v a="$2" '$2 == u { $4 = a } { print }' "$state" > "$state.new" && mv "$state.new" "$state"; }
+case "$*" in
+	"-t -f RUNNING general") echo running ;;
+	"-t -f NAME,UUID,TYPE,ACTIVE connection show")
+		while IFS='|' read -r name uuid type active service; do
+			echo "$(esc "$name"):$uuid:$type:$active"
+		done < "$state" ;;
+	"-g vpn.service-type connection show uuid "*)
+		row_of "$6" | cut -d'|' -f5 ;;
+	"connection up uuid "*|"connection down uuid "*)
+		row=$(row_of "$4")
+		[[ -z "$row" ]] && { echo "Error: unknown connection '$4'." >&2; exit 10; }
+		if [[ "$2" == up && "$row" == *"|needs-password"* ]]; then
+			echo "Error: Connection activation failed: Secrets were required, but not provided." >&2; exit 4
+		fi
+		set_active "$4" "$([[ $2 == up ]] && echo yes || echo no)"
+		[[ $2 == up ]] && echo "Connection successfully activated (D-Bus active path: /org/freedesktop/NetworkManager/ActiveConnection/7)"
+		[[ $2 == down ]] && echo "Connection '$4' successfully deactivated" ;;
+	"connection delete uuid "*)
+		row=$(row_of "$4")
+		[[ -z "$row" ]] && { echo "Error: unknown connection '$4'." >&2; exit 10; }
+		grep -vF "|$4|" "$state" > "$state.new"; mv "$state.new" "$state"
+		echo "Connection successfully deleted." ;;
+	"connection import type "*" file "*)
+		file=$6
+		[[ -f "$file" ]] || { echo "Error: failed to import '$file': No such file or directory." >&2; exit 2; }
+		name=$(basename "$file"); name=${name%.*}
+		uuid=$(printf '%08x-0000-4000-8000-%012d' $RANDOM $RANDOM)
+		echo "$name|$uuid|$([[ $4 == openvpn ]] && echo vpn || echo wireguard)|yes|org.freedesktop.NetworkManager.openvpn" >> "$state"
+		echo "Connection '$name' ($uuid) successfully added." ;;
+	"connection modify uuid "*) ;;
+	*) echo "Error: (the stand-in nmcli doesn't know '$*')" >&2; exit 2 ;;
+esac
+exit 0

@@ -20,6 +20,8 @@ $t/run_tutorial_tests.sh ./cabby run
 $t/run_tutorial_tests.sh ./cabby compile
 $t/run_gtk_tests.sh ./cabby run
 $t/run_gtk_tests.sh ./cabby compile
+$t/run_web_tests.sh ./cabby run
+$t/run_web_tests.sh ./cabby compile
 $t/run_panel_tests.sh ./cabby run
 $t/run_panel_tests.sh ./cabby compile
 $t/drag/run.sh ./cabby
@@ -46,6 +48,8 @@ $t/run_emails_tests.sh ./cabby run
 $t/run_emails_tests.sh ./cabby compile
 $t/run_secrets_tests.sh ./cabby run
 $t/run_secrets_tests.sh ./cabby compile
+$t/run_vpn_tests.sh ./cabby run
+$t/run_vpn_tests.sh ./cabby compile
 $t/run_postgres_tests.sh ./cabby run
 $t/run_postgres_tests.sh ./cabby compile
 $t/run_videos_tests.sh ./cabby run

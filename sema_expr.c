@@ -1517,18 +1517,29 @@ static void check_handler_arg(Checker *C, Expr **ap, const char *what, FnDecl *t
 /* What happens to a function's handler parameter, from what its body does
  * with it: kept in a field, or given to C. Methods that override one
  * another count together, since a call may reach any of them. */
+static bool derives_from(ObjectInfo *o, const char *name);
+
 static unsigned handler_bits(Checker *C, FnDecl *fn, bool native)
 {
 	unsigned bits = native ? fn->handler_native : fn->handler_keeps;
-	if (fn->owner)
-		for (int i = 0; i < C->S->nobjects; i++) {
-			ObjectInfo *o = C->S->objects[i];
-			for (int j = 0; o->kind == OBJ_OBJECT && j < o->decl->methods.len; j++) {
-				FnDecl *m = o->decl->methods.items[j];
-				if (m != fn && strcmp(m->name, fn->name) == 0 && m->params.len == fn->params.len)
-					bits |= native ? m->handler_native : m->handler_keeps;
-			}
+	if (!fn->owner)
+		return bits;
+	/* (the object that declares it: a method of the same name in one it
+	 * comes from, or one that comes from it, may be the one called) */
+	ObjectInfo *own = NULL;
+	for (int i = 0; i < C->S->nobjects && !own; i++)
+		if (C->S->objects[i]->decl == fn->owner)
+			own = C->S->objects[i];
+	for (int i = 0; i < C->S->nobjects; i++) {
+		ObjectInfo *o = C->S->objects[i];
+		if (own && o != own && !derives_from(o, own->name) && !derives_from(own, o->name))
+			continue;   /* (an unrelated object's method of the same name: never this one) */
+		for (int j = 0; o->kind == OBJ_OBJECT && j < o->decl->methods.len; j++) {
+			FnDecl *m = o->decl->methods.items[j];
+			if (m != fn && strcmp(m->name, fn->name) == 0 && m->params.len == fn->params.len)
+				bits |= native ? m->handler_native : m->handler_keeps;
 		}
+	}
 	return bits;
 }
 
