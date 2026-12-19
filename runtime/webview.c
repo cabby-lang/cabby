@@ -32,6 +32,7 @@
 /* ------------------------------------------------------------- gtk.c's */
 
 static int64_t (*gtk_add_widget)(int64_t box, void *widget);
+static int64_t (*gtk_add_widget_beside)(int64_t id, void *widget);
 static int64_t (*gtk_window_of)(int64_t id);
 static void (*gtk_call)(void *obj, void *fn, int64_t win);
 
@@ -40,9 +41,10 @@ static void find_gtk(void)
 	if (gtk_call)
 		return;
 	gtk_add_widget = (int64_t (*)(int64_t, void *))dlsym(RTLD_DEFAULT, "cby_gtk_add_widget");
+	gtk_add_widget_beside = (int64_t (*)(int64_t, void *))dlsym(RTLD_DEFAULT, "cby_gtk_add_widget_beside");
 	gtk_window_of = (int64_t (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gtk_window_of");
 	gtk_call = (void (*)(void *, void *, int64_t))dlsym(RTLD_DEFAULT, "cby_gtk_call");
-	if (!gtk_add_widget || !gtk_window_of || !gtk_call) {
+	if (!gtk_add_widget || !gtk_add_widget_beside || !gtk_window_of || !gtk_call) {
 		fprintf(stderr, "web: the gtk library isn't loaded (a web view goes in a gtk window: use gtk)\n");
 		exit(1);
 	}
@@ -152,6 +154,8 @@ typedef struct View {
 	int64_t gid;           /* its id in gtk.c's table */
 	int64_t session;
 	Handler changed, loaded, open, ask, message;
+	Handler opened_view, closing;   /* a page it opened (a pop-up); the page closing itself */
+	int64_t last_opened;            /* the view of the page it opened last */
 	char *wanted;          /* the address a link or script wanted opened in a new tab */
 	char *message_text;    /* the last message a page's script sent */
 	char *asked, *asked_by;
@@ -240,6 +244,8 @@ static gboolean decide(WebKitWebView *w, WebKitPolicyDecision *d, WebKitPolicyDe
 	(void)w;
 	View *v = view((int64_t)(intptr_t)data);
 	if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
+		if (v->opened_view.fn)
+			return FALSE;   /* (on to "create": a view of its own, still the opener's) */
 		wants(v, webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(d)));
 		webkit_policy_decision_ignore(d);
 		return TRUE;
@@ -252,13 +258,38 @@ static gboolean decide(WebKitWebView *w, WebKitPolicyDecision *d, WebKitPolicyDe
 	return FALSE;
 }
 
+static int64_t setup_view(WebKitWebView *w, int64_t sess, int64_t gid);
+
+/* a page opening another (a link to a new tab, a sign-in's pop-up): with
+ * on_new_view, a view of its own, beside it, still its opener's (a sign-in
+ * with Google answers its opener, then closes itself), handed to the
+ * program; without, its address for on_open; without either, nothing */
 static GtkWidget *create(WebKitWebView *w, WebKitNavigationAction *a, gpointer data)
 {
-	(void)w;
-	View *v = view((int64_t)(intptr_t)data);
+	int64_t id = (int64_t)(intptr_t)data;
+	View *v = view(id);
+	if (v->opened_view.fn) {
+		WebKitUserContentManager *ucm = webkit_user_content_manager_new();
+		WebKitWebView *n = g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", w, "user-content-manager", ucm, NULL);
+		g_object_unref(ucm);
+		int64_t gid = gtk_add_widget_beside(v->gid, n);
+		int64_t nid = setup_view(n, v->session, gid);
+		v = view(id);   /* (moved, perhaps, by the view added) */
+		v->last_opened = nid;
+		call(v, &v->opened_view);
+		return GTK_WIDGET(n);
+	}
 	if (v->open.fn)
 		wants(v, a);
 	return NULL;
+}
+
+/* window.close() in the page: the program's to close (a pop-up done) */
+static void closing(WebKitWebView *w, gpointer data)
+{
+	(void)w;
+	View *v = view((int64_t)(intptr_t)data);
+	call(v, &v->closing);
 }
 
 /* the site a page is from: its host */
@@ -355,6 +386,14 @@ int64_t cby_page_add_view(int64_t box, int64_t sess)
 	WebKitUserContentManager *ucm = webkit_user_content_manager_new();
 	WebKitWebView *w = g_object_new(WEBKIT_TYPE_WEB_VIEW, "network-session", s->s, "user-content-manager", ucm, NULL);
 	g_object_unref(ucm);
+
+	return setup_view(w, sess, gtk_add_widget(box, w));
+}
+
+/* a view made (by add_view, or as a page opened it): its settings, and
+ * WebKit's signals to its handlers */
+static int64_t setup_view(WebKitWebView *w, int64_t sess, int64_t gid)
+{
 	WebKitSettings *set = webkit_web_view_get_settings(w);
 	webkit_settings_set_enable_media_stream(set, TRUE);
 	webkit_settings_set_enable_webrtc(set, TRUE);
@@ -362,12 +401,10 @@ int64_t cby_page_add_view(int64_t box, int64_t sess)
 	webkit_settings_set_enable_back_forward_navigation_gestures(set, TRUE);
 	webkit_settings_set_enable_developer_extras(set, TRUE);   /* (Inspect Element, on the right click) */
 	webkit_settings_set_javascript_can_open_windows_automatically(set, FALSE);
-
 	views = realloc(views, sizeof *views * (size_t)(nviews + 1));
 	View *v = &views[nviews++];
-	*v = (View){ .v = w, .session = sess };
+	*v = (View){ .v = w, .session = sess, .gid = gid };
 	gpointer id = (gpointer)(intptr_t)nviews;
-	v->gid = gtk_add_widget(box, w);
 
 	const char *props[] = { "notify::title", "notify::uri", "notify::estimated-load-progress", "notify::is-loading",
 				"notify::favicon", "notify::display-capture-state", "notify::camera-capture-state",
@@ -381,10 +418,11 @@ int64_t cby_page_add_view(int64_t box, int64_t sess)
 	g_signal_connect(w, "create", G_CALLBACK(create), id);
 	g_signal_connect(w, "permission-request", G_CALLBACK(permission), id);
 	g_signal_connect(w, "web-process-terminated", G_CALLBACK(crashed), id);
+	g_signal_connect(w, "close", G_CALLBACK(closing), id);
 	WebKitFindController *f = webkit_web_view_get_find_controller(w);
 	g_signal_connect(f, "counted-matches", G_CALLBACK(counted), id);
 	g_signal_connect(f, "failed-to-find-text", G_CALLBACK(not_found), id);
-	ucm = webkit_web_view_get_user_content_manager(w);
+	WebKitUserContentManager *ucm = webkit_web_view_get_user_content_manager(w);
 	webkit_user_content_manager_register_script_message_handler(ucm, "cabby", NULL);
 	g_signal_connect(ucm, "script-message-received::cabby", G_CALLBACK(message), id);
 	return nviews;
@@ -400,13 +438,12 @@ void cby_page_close(int64_t id)
 		g_object_unref(v->pending);
 		v->pending = NULL;
 	}
+	v->changed = v->loaded = v->open = v->ask = v->message = v->opened_view = v->closing = (Handler){ NULL, NULL };
 	webkit_web_view_stop_loading(v->v);
-	webkit_web_view_try_close(v->v);
 	GtkWidget *w = GTK_WIDGET(v->v);
 	GtkWidget *parent = gtk_widget_get_parent(w);
 	if (parent && GTK_IS_BOX(parent))
 		gtk_box_remove(GTK_BOX(parent), w);
-	v->changed = v->loaded = v->open = v->ask = v->message = (Handler){ NULL, NULL };
 }
 
 /* the gtk widget's id, for gtk.widget's methods */
@@ -516,6 +553,9 @@ void cby_page_on_loaded(int64_t id, void *obj, void *fn) { view(id)->loaded = (H
 void cby_page_on_open(int64_t id, void *obj, void *fn) { view(id)->open = (Handler){ obj, fn }; }
 void cby_page_on_ask(int64_t id, void *obj, void *fn) { view(id)->ask = (Handler){ obj, fn }; }
 void cby_page_on_message(int64_t id, void *obj, void *fn) { view(id)->message = (Handler){ obj, fn }; }
+void cby_page_on_new_view(int64_t id, void *obj, void *fn) { view(id)->opened_view = (Handler){ obj, fn }; }
+void cby_page_on_close(int64_t id, void *obj, void *fn) { view(id)->closing = (Handler){ obj, fn }; }
+int64_t cby_page_last_opened(int64_t id) { return view(id)->last_opened; }
 
 /* ------------------------------------------------------------- text out */
 

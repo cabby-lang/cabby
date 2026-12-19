@@ -446,6 +446,19 @@ int64_t cby_gtk_add_widget(int64_t box, void *widget)
 	return place(box, w, w, K_WIDGET);
 }
 
+/* another, put in the same window, row or column as the item id (a page a
+ * page opened, beside it) */
+int64_t cby_gtk_add_widget_beside(int64_t id, void *widget)
+{
+	if (id < 1 || id > nitems)
+		return 0;
+	GtkWidget *parent = gtk_widget_get_parent(items[id - 1].outer ? items[id - 1].outer : items[id - 1].w);
+	for (int i = 0; i < nitems; i++)
+		if (items[i].kind == K_BOX && items[i].w == parent)
+			return cby_gtk_add_widget(i + 1, widget);
+	return 0;
+}
+
 /* the window it's in (0: none) */
 int64_t cby_gtk_window_of(int64_t id)
 {

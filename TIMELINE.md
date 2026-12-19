@@ -226,6 +226,7 @@ a section of their own.
 | 1.99.1 | 19 December | Under Cabpatch, gui's windows without libdecor: in its minimal style they never came; a process's terminal output read without waiting (`read_output_now`) |
 | 1.100.0 | 19 December | `use web`: web pages in gtk windows (WebKitGTK), private sessions, proxies, screen sharing; the look in gtk; `use vpn`; secrets locked with a key, and kept in the keyring |
 | 1.100.1 | 20 December | A library that wasn't built (WebKitGTK or FFmpeg missing when Cabby was) says what to install, compiling or running, and `make` says so last |
+| 1.100.2 | 20 December | A page's pop-ups (a sign-in with Google) are views of their own, still talking to the page that opened them (`on_new_view`, `on_close`) |
 
 ---
 
@@ -3620,6 +3621,18 @@ program uses it: compiled or run. Before, running went on to a puzzling
 error later, and compiling said only to build Cabby again, which without
 the package changed nothing. `make` says which were left out last, where
 it's seen.
+
+*Version 1.100.2.* Signing in to a site with Google stopped at a blank
+page: Google's pop-up answers the page that opened it, and a page opened
+from its address alone, as a browser's new tab was, has no opener to
+answer. `on_new_view` gives the program a view of the pop-up's own, put
+beside the page and still linked to it, to show as a tab; and `on_close`
+says when a page closes itself, as a pop-up does when it's done.
+
+Where there's no desktop session (no D-Bus session bus, as in a plain
+virtual display), using the keyring waited for ever: GLib tried to start
+a bus on the display. `secrets.can_use_keyring` is false there now, at
+once.
 
 ## Along the way (dates not recorded)
 

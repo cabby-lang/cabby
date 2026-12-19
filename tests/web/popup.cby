@@ -1,0 +1,59 @@
+// A page opening a pop-up (a sign-in): the program is given its view, as
+// a tab would be; the pop-up answers the page that opened it, and closes
+// itself, which the program hears.
+use gtk
+use web
+
+object tester : gtk.window {
+	web.view Page
+	web.view Popup
+	bool Told
+	bool Closed
+	void build {
+		set_size 600, 400
+		Page = web.add_view self
+		Page.on_loaded loaded
+		Page.on_new_view opened
+		Page.on_change changed
+		Page.go "@SITE@/opener.html"
+	}
+	void loaded {
+		Page.run_script "document.getElementById('signin').click()"
+	}
+	void opened {
+		Popup = Page.opened_view
+		Popup.on_close popup_closed
+		Popup.on_loaded popup_loaded
+		println "a view of its own for the pop-up"
+	}
+	void popup_loaded {
+		println "the pop-up loaded"
+	}
+	void popup_closed {
+		Closed = true
+		Popup.close
+		done
+	}
+
+	// (the page told, and the pop-up gone: in either order)
+	void done {
+		if Told && Closed {
+			println "the page heard, and the pop-up closed itself"
+			close
+		}
+	}
+	void changed {
+		if Page.title.starts_with("answered") && !Told {
+			Told = true
+			done
+		}
+	}
+}
+
+int main {
+	tester t
+	t.run
+}
+//> a view of its own for the pop-up
+//> the pop-up loaded
+//> the page heard, and the pop-up closed itself

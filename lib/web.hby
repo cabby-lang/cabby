@@ -72,6 +72,9 @@ extern void cby_page_on_loaded long view, handler h
 extern void cby_page_on_open long view, handler h
 extern void cby_page_on_ask long view, handler h
 extern void cby_page_on_message long view, handler h
+extern void cby_page_on_new_view long view, handler h
+extern void cby_page_on_close long view, handler h
+extern long cby_page_last_opened long view
 extern long cby_page_text long view, str what
 extern char cby_page_char long i
 extern void cby_page_on_download handler h
@@ -364,6 +367,26 @@ object web.view : gtk.widget {
 
 	str wanted const {
 		return web_given(cby_page_text(View, "wanted"))
+	}
+
+	// h runs when the page opens another (a link to a new tab, a sign-in's
+	// pop-up): opened_view is it, a view of its own put beside this one,
+	// and still this page's to talk to (a sign-in with Google answers the
+	// page that opened it, then closes itself). It's for the program to
+	// show (as a tab), and to give its own handlers. With on_new_view,
+	// on_open isn't used.
+	void on_new_view handler h {
+		cby_page_on_new_view View, h
+	}
+
+	web.view opened_view const {
+		long V = cby_page_last_opened(View)
+		return web.view{.Id = cby_page_widget(V), .View = V}
+	}
+
+	// h runs when the page closes itself (window.close: a pop-up that's done).
+	void on_close handler h {
+		cby_page_on_close View, h
 	}
 
 	// Whether the handler that's running is this view's: when one handler

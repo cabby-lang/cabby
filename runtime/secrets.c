@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #if defined(__APPLE__)
 #include <sys/random.h>
@@ -700,11 +701,36 @@ static struct {
 	int tried, ok;
 } ring;
 
+static char ring_problem[512];
+
+/* whether there's a session bus to reach a keyring on: without one, GLib
+ * would try to start one on the display (autolaunch), which can wait for
+ * ever */
+static int session_bus(void)
+{
+	const char *addr = getenv("DBUS_SESSION_BUS_ADDRESS");
+	if (addr && *addr)
+		return 1;
+	const char *run = getenv("XDG_RUNTIME_DIR");
+	char path[4096];
+	struct stat st;
+	if (run && *run) {
+		snprintf(path, sizeof path, "%s/bus", run);
+		if (stat(path, &st) == 0)
+			return 1;
+	}
+	return 0;
+}
+
 static int keyring(void)
 {
 	if (ring.tried)
 		return ring.ok;
 	ring.tried = 1;
+	if (!session_bus()) {
+		snprintf(ring_problem, sizeof ring_problem, "there's no desktop session here (no D-Bus session bus) to reach a keyring through");
+		return 0;
+	}
 	void *h = dlopen("libsecret-1.so.0", RTLD_NOW | RTLD_LOCAL);
 	if (!h)
 		return 0;
@@ -716,8 +742,6 @@ static int keyring(void)
 	ring.ok = ring.store && ring.lookup && ring.clear && ring.free_password && ring.free_error;
 	return ring.ok;
 }
-
-static char ring_problem[512];
 
 /* (what went wrong, kept for secrets.keyring_problem) */
 static void ring_failed(KeyringError *e)
