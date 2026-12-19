@@ -38,13 +38,25 @@ The `PKGBUILD` also works on its own, next to a `cabby-X.Y.Z.tar.gz` with a
 
     sudo apt install build-essential dpkg-dev pkg-config libffi-dev clang
 
+A library is only in the package if what it's built with was installed
+when the package was built. For all of them:
+
+    sudo apt install libsdl3-dev libsdl3-ttf-dev libgtk-4-dev libwebkitgtk-6.0-dev \
+        libavformat-dev libavcodec-dev libswscale-dev libswresample-dev
+
+`build-deb.sh` says at the end which libraries it left out, and what to
+install for each. Then a program using one says so too, when it's run or
+compiled.
+
 The package's dependencies come from what it's linked with:
 
 - **Depends:** libffi, and clang for `cabby -c`.
-- **Recommends:** SDL 3, GTK 4 and FFmpeg, if they were installed when it
-  was built, and SQLite, OpenSSL and curl. The libraries that use them are
+- **Recommends:** SDL 3, GTK 4, WebKitGTK and FFmpeg, if they were
+  installed when it was built, and SQLite, OpenSSL, curl and libsecret
+  (the desktop's keyring, which Cabweb keeps its passwords' key in). The libraries that use them are
   only loaded when a program asks for them.
-- **Suggests:** the rest (PostgreSQL, eSpeak NG, CUPS, BlueZ).
+- **Suggests:** the rest (PostgreSQL, eSpeak NG, CUPS, BlueZ,
+  NetworkManager for VPNs).
 
 For `cabby -c --wasm` (compiling for a browser, `wasm/README.md`), run
 `make wasm` first: the package then takes in the runtime for WebAssembly

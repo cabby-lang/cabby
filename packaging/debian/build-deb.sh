@@ -3,8 +3,10 @@
 # computer's processor, then: sudo apt install (the .deb it says)
 #     packaging/debian/build-deb.sh
 # It needs what building Cabby needs (build-essential, libffi-dev, clang,
-# pkg-config, and the -dev packages of SDL 3, GTK 4 and FFmpeg for what
-# uses them), and dpkg-dev, for dpkg-shlibdeps.
+# pkg-config, and the -dev packages of SDL 3, GTK 4, WebKitGTK and FFmpeg
+# for what uses them), and dpkg-dev, for dpkg-shlibdeps. A library whose
+# -dev package isn't installed is left out of the package: it says which
+# at the end.
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 VERSION=$(sed -n 's/.*CABBY_VERSION "\(.*\)".*/\1/p' "$ROOT/version.h")
@@ -37,7 +39,7 @@ DEPENDS=$(needs "$PKG/usr/bin/cabby")
 RECOMMENDS=$(for f in "$PKG"/usr/lib/cabby/*.so; do needs "$f" | tr ',' '\n'; done \
 	| sed 's/^ *//; /^$/d; /^libc6 /d' | sort -u | paste -sd, | sed 's/,/, /g')
 DEPENDS="${DEPENDS:+$DEPENDS, }clang"
-RECOMMENDS="${RECOMMENDS:+$RECOMMENDS, }libsqlite3-0, libssl3 | libssl3t64, libcurl4 | libcurl4t64"
+RECOMMENDS="${RECOMMENDS:+$RECOMMENDS, }libsqlite3-0, libssl3 | libssl3t64, libcurl4 | libcurl4t64, libsecret-1-0"
 SIZE=$(du -sk "$PKG/usr" | cut -f1)
 
 mkdir -p "$PKG/DEBIAN"
@@ -49,7 +51,7 @@ Maintainer: Thomas Paul Whalan
 Installed-Size: $SIZE
 Depends: $DEPENDS
 Recommends: $RECOMMENDS
-Suggests: libpq5, espeak-ng, cups-client, bluez, dbus, xvfb
+Suggests: libpq5, espeak-ng, cups-client, bluez, dbus, xvfb, network-manager
 Section: devel
 Priority: optional
 Description: a natively compiled, C-like programming language
@@ -60,6 +62,21 @@ Description: a natively compiled, C-like programming language
  the desktop and more.
 CONTROL
 
+# the libraries left out, because what they're built with wasn't
+# installed here: said where it's seen, at the end
+LEFT_OUT=""
+left_out() {
+	if [ ! -f "$PKG/usr/lib/cabby/libcabby$1.so" ]; then
+		LEFT_OUT="$LEFT_OUT    $2: sudo apt install $3\n"
+	fi
+}
+left_out gui "windows (use gui)" "libsdl3-dev libsdl3-ttf-dev"
+left_out game "games (use game)" "libsdl3-dev"
+left_out world "3D (use world)" "libsdl3-dev"
+left_out gtk "gtk windows (use gtk)" "libgtk-4-dev"
+left_out web "web pages (use web: Cabweb)" "libwebkitgtk-6.0-dev"
+left_out videos "videos (use videos)" "libavformat-dev libavcodec-dev libswscale-dev libswresample-dev"
+
 # (only this one in out/: an older one beside it, picked by a wildcard,
 # would install that Cabby instead)
 mkdir -p "$ROOT/packaging/debian/out"
@@ -67,6 +84,12 @@ rm -f "$ROOT"/packaging/debian/out/cabby_*.deb
 dpkg-deb --root-owner-group --build "$PKG" "$ROOT/packaging/debian/out/" > /dev/null
 echo "built: $ROOT/packaging/debian/out/cabby_${VERSION}_$ARCH.deb"
 echo "install it with: sudo apt install $ROOT/packaging/debian/out/cabby_${VERSION}_$ARCH.deb"
+if [ -n "$LEFT_OUT" ]; then
+	echo
+	echo "note: these libraries aren't in this package, because what they're built with isn't installed here."
+	echo "Install it, then run build-deb.sh again, for a package with them:"
+	printf "$LEFT_OUT"
+fi
 # (a Cabby installed before by `sudo make install` is in /usr/local, which
 # comes first: `cabby` would still be that one, whatever the package is)
 if [ -e /usr/local/bin/cabby ]; then
