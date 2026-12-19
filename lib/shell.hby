@@ -78,6 +78,21 @@ str shell.run_program_with const list str &Arguments, const str &Input {
 	return shell_taken cby_shell_program(shell_joined(Arguments), 0, Input, 1, 1, 1)
 }
 
+// what the program printed, its errors (stderr) too, whether it worked or
+// not: shell.last_status says which (0: it worked). Never a panic.
+str shell.try_program const list str &Arguments {
+	list str Through = {"sh", "-c", "exec \"$@\" 2>&1", "sh"}
+	for I in Arguments.length {
+		Through.add Arguments[I].copy
+	}
+	return shell_taken cby_shell_program(shell_joined(Through), 0, "", 0, 1, 0)
+}
+
+// the exit status of the program try_program last ran
+int shell.last_status {
+	return cby_shell_last_status()
+}
+
 // its exit status (0: it worked; 127: there's no such program); what it
 // prints goes straight to the screen
 int shell.program_status const list str &Arguments {

@@ -1383,6 +1383,14 @@ Use it for GTK's look. Its widgets are read by a screen reader as gui's
 are, by GTK itself (`set_description` is passed on to it). It's built with Cabby when
 GTK 4.10 or newer is installed (`gtk4` on Arch, `libgtk-4-dev` on Debian).
 
+A gtk window takes **the look** as gui's do: `"@accent"`, `"@card/40"` and
+the rest on a canvas or as a background, and `gtk.look`, from the same
+look file (Cabpatch writes it). Its canvases have the clipboard, Ctrl and
+Shift (`gtk.ctrl_held`), clipping, and one thing more than gui's: added
+**0 wide** (and some height), a canvas is as wide as its window or row,
+and that tall: a bar of the program's own across the top. A window can
+also hold [web pages](web.md) (`use web`), as one more widget.
+
 GTK sometimes prints warnings of its own when a program starts, such as
 unknown keys in `~/.config/gtk-4.0/settings.ini` left over from GTK 3. They
 come from the desktop's settings, not from your program, and are safe to

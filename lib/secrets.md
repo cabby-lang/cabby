@@ -23,6 +23,8 @@ OpenSSL, if CommonCrypto lacks something).
 * [Random](#random)
 * [Passwords](#passwords)
 * [Locking](#locking)
+* [Locking with a key](#locking-with-a-key)
+* [The keyring](#the-keyring)
 * [Signatures](#signatures)
 * [Public keys](#public-keys)
 * [The login's own password](#the-logins-own-password)
@@ -123,6 +125,73 @@ A long password (a few words) is much harder to guess than a short odd
 one. There's no way back without it: a forgotten password means what's
 locked is lost.
 
+## Locking with a key
+
+A password has to be typed, and turning one into a key takes a moment on
+purpose. A program that keeps its own secrets (a browser's saved
+passwords) locks them with a **key** instead: 32 random bytes, kept
+somewhere safe ([the keyring](#the-keyring)), used as they are.
+
+<!-- run -->
+```cabby
+use secrets
+
+int main {
+	str Key = secrets.make_key                         // keep this safe
+	str Locked = secrets.lock_with_key "Wi-Fi: hunter2", Key
+	println secrets.unlock_with_key(Locked, Key)
+	println secrets.can_unlock_with_key(Locked, secrets.make_key)
+}
+```
+
+```text
+Wi-Fi: hunter2
+false
+```
+
+| | |
+|---|---|
+| `str secrets.make_key` | a new key: 32 random bytes, as base64 text (44 characters) |
+| `str secrets.lock_with_key Text, Key` | the text, locked: text again (base64) |
+| `str secrets.unlock_with_key Locked, Key` | the text again; a panic if it's the wrong key, or it's been changed |
+| `bool secrets.can_unlock_with_key Locked, Key` | whether it would unlock |
+| `bytes secrets.lock_bytes_with_key Data, Key`, `bytes secrets.unlock_bytes_with_key Locked, Key` | the same for bytes |
+
+Something that isn't a key (`"hunter2"`) is a panic: a key is
+`make_key`'s, never a password.
+
+## The keyring
+
+The desktop's keyring keeps secrets for each program, locked with the
+login's own password, and unlocked as one logs in: a program's key is
+there for it with nothing more to type, and nowhere on the disk
+unlocked. It's the Secret Service (GNOME Keyring, KDE Wallet, KeePassXC),
+reached through libsecret (`libsecret` on Arch, `libsecret-1-0` on
+Debian). Each secret is found by the program's name and its own:
+
+```cabby
+use secrets
+
+int main {
+	str Key = secrets.from_keyring "cabweb", "vault key"
+	if Key == "" {
+		Key = secrets.make_key
+		secrets.keep_in_keyring "cabweb", "vault key", Key
+	}
+}
+```
+
+| | |
+|---|---|
+| `bool secrets.can_use_keyring` | whether there's a keyring (libsecret, and a desktop session) |
+| `bool secrets.keep_in_keyring Program, Name, Secret` | keeps it (in place of one kept by that name before); false if it couldn't be |
+| `str secrets.from_keyring Program, Name` | the secret, or `""` if none's kept by that name |
+| `bool secrets.remove_from_keyring Program, Name` | true if one was there |
+| `str secrets.keyring_problem` | why, the last time the keyring said no (it's locked, or there's none) |
+
+For a keyring that unlocks as one logs in, the login screen's PAM service
+has `pam_gnome_keyring`. It isn't on a Mac yet.
+
 ## Signatures
 
 A web service that sends a program messages often signs each one with a
@@ -214,6 +283,8 @@ if Said == 1 {
 | signatures | HMAC-SHA256 |
 | Argon2 passwords | Argon2id: 64 MB, 3 passes, 4 lanes, a random 16-byte salt (RFC 9106's second choice) |
 | public keys | Ed25519 |
+| locking with a key | AES-256 in GCM mode, the key used as it is, and a random nonce: `"CBK1"`, the nonce, what's locked, then GCM's tag |
+| the keyring | the Secret Service, through libsecret: each secret's kept with two attributes, `program` and `name` |
 
 Cabby's tests check each against the standards' own examples (RFC 7914,
 NIST's GCM cases, RFC 4231, RFC 8032), and Argon2 against hashes made by

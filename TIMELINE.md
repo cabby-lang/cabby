@@ -224,6 +224,7 @@ a section of their own.
 | 1.98.0 | 18 December | `use camera`: cameras, their settings, pictures and live views; the camera chosen, and settings kept |
 | 1.99.0 | 18 December | A print dialog of gui's own (`ask_print`); `use settings`: programs' own settings, described for Cabsettings, and Cabby's icon theme |
 | 1.99.1 | 19 December | Under Cabpatch, gui's windows without libdecor: in its minimal style they never came; a process's terminal output read without waiting (`read_output_now`) |
+| 1.100.0 | 19 December | `use web`: web pages in gtk windows (WebKitGTK), private sessions, proxies, screen sharing; the look in gtk; `use vpn`; secrets locked with a key, and kept in the keyring |
 
 ---
 
@@ -3578,6 +3579,38 @@ A process in a terminal of its own can be read without waiting, too:
 `read_output_now` gives what it's printed since, or `""` if nothing's
 come yet, for a program with a loop of its own reading several at once
 (cabmux's panes, each a shell).
+
+*Version 1.100.0.* What a browser stands on. **`use web`**: a web page in
+a gtk window, as one more widget, drawn by WebKitGTK (the engine GNOME
+Web is built on): going places, back and forward, finding words, zoom,
+the site's icon, and handlers for what changes, what's loaded, and links
+that want a new tab. A private session keeps nothing, and any session can
+have a proxy of its own (a VPN's, Tor's). A page asks before it shares
+the screen or uses the camera, and the program says yes or no; sharing
+the screen needs nothing more turned on, the desktop portal and PipeWire
+doing it under Cabpatch. What a page can't show is downloaded. A
+program's scripts go into every page, and pages send it messages: how a
+browser fills in a sign-in. The library's its own (libcabbyweb), so
+other gtk programs don't need WebKit.
+
+gtk's windows have **the look** now, as gui's do: `@accent`, `@card/40`
+on a canvas, `gtk.look`, from the same look file, so a gtk program looks
+like the rest of Cabpatch's. Their canvases have the clipboard, Ctrl and
+Shift, and clipping, which were gui's alone; a canvas added 0 wide is as
+wide as its window (a program's own bar); and text that isn't UTF-8 (a
+title cut in the middle of a letter) no longer stops a canvas drawing.
+
+A handler given to an object kept in a list (a browser's tab's page) was
+refused when some other library had a method of the same name that keeps
+its handler in Cabby: only the object's own family's methods count now.
+
+**`use vpn`**: the computer's VPNs, as NetworkManager has them (WireGuard,
+OpenVPN), turned on and off and added from a provider's file.
+**secrets** locks with a key (`make_key`, `lock_with_key`), for a
+program's own secrets, and keeps that key in the desktop's **keyring**
+(`keep_in_keyring`, `from_keyring`: the Secret Service, through
+libsecret), unlocked as one logs in. `shell.try_program` runs a program
+and gives what it said, errors too, whatever happened.
 
 ## Along the way (dates not recorded)
 

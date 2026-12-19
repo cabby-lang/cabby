@@ -537,6 +537,253 @@ int64_t cby_secrets_unlock_bytes(int64_t h, const char *pw)
 	return r;
 }
 
+/* ------------------------------------------------------------ locking with a key
+ *
+ * A key is 32 random bytes (as base64 text: secrets.make_key), used as it
+ * is, with no password to make it from: what a program keeps in the
+ * keyring (below) to lock its files with. AES-256-GCM as above: "CBK1",
+ * a random nonce, what's locked, the tag. */
+
+#define KEY_MAGIC "CBK1"
+#define KEY_HEAD (4 + 12)
+
+int64_t cby_secrets_make_key(void)
+{
+	unsigned char k[32];
+	random_bytes(k, sizeof k);
+	char *b = base64(k, sizeof k);
+	memset(k, 0, sizeof k);
+	int64_t r = hand(b);
+	free(b);
+	return r;
+}
+
+
+static void key_of(const char *text, unsigned char out[32])
+{
+	size_t n = 0;
+	unsigned char *raw = unbase64(text, &n);
+	if (!raw || n != 32) {
+		free(raw);
+		rt_panic(NULL, 0, 0, "that isn't a key (a key is secrets.make_key's: 32 bytes as base64 text)");
+	}
+	memcpy(out, raw, 32);
+	memset(raw, 0, n);
+	free(raw);
+}
+
+static unsigned char *lock_key(const unsigned char *in, size_t len, const char *keytext, size_t *outlen)
+{
+	unsigned char key[32];
+	key_of(keytext, key);
+	unsigned char *out = malloc(KEY_HEAD + len + 16);
+	memcpy(out, KEY_MAGIC, 4);
+	random_bytes(out + 4, 12);
+	gcm_encrypt(key, out + 4, 12, in, len, out + KEY_HEAD, out + KEY_HEAD + len);
+	memset(key, 0, sizeof key);
+	*outlen = KEY_HEAD + len + 16;
+	return out;
+}
+
+static unsigned char *unlock_key(const unsigned char *in, size_t len, const char *keytext, size_t *outlen)
+{
+	unsigned char key[32];
+	key_of(keytext, key);
+	if (len < KEY_HEAD + 16 || memcmp(in, KEY_MAGIC, 4) != 0)
+		return NULL;
+	size_t n = len - KEY_HEAD - 16;
+	unsigned char *out = malloc(n + 1);
+	int ok = gcm_decrypt(key, in + 4, 12, in + KEY_HEAD, n, in + len - 16, out);
+	memset(key, 0, sizeof key);
+	if (!ok) {
+		free(out);
+		return NULL;
+	}
+	out[n] = 0;
+	*outlen = n;
+	return out;
+}
+
+int64_t cby_secrets_lock_text_key(const char *text, int64_t len, const char *key)
+{
+	size_t n;
+	unsigned char *l = lock_key((const unsigned char *)text, (size_t)len, key, &n);
+	char *b = base64(l, n);
+	free(l);
+	int64_t r = hand(b);
+	free(b);
+	return r;
+}
+
+/* the text again: its length, or -1 if it couldn't be unlocked */
+int64_t cby_secrets_unlock_text_key(const char *locked, const char *key)
+{
+	size_t n = 0, got = 0;
+	unsigned char *raw = unbase64(locked, &n);
+	if (!raw)
+		return -1;
+	unsigned char *out = unlock_key(raw, n, key, &got);
+	free(raw);
+	if (!out)
+		return -1;
+	int64_t r = hand_n((const char *)out, got);
+	memset(out, 0, got);
+	free(out);
+	return r;
+}
+
+int64_t cby_secrets_lock_bytes_key(int64_t h, const char *key)
+{
+	int64_t len;
+	const uint8_t *d = rt_bytes_data(h, &len);
+	size_t n;
+	unsigned char *l = lock_key(d, (size_t)len, key, &n);
+	int64_t r = rt_bytes_make(l, (int64_t)n);
+	free(l);
+	return r;
+}
+
+/* 0 if it couldn't be unlocked */
+int64_t cby_secrets_unlock_bytes_key(int64_t h, const char *key)
+{
+	int64_t len;
+	const uint8_t *d = rt_bytes_data(h, &len);
+	size_t n;
+	unsigned char *out = unlock_key(d, (size_t)len, key, &n);
+	if (!out)
+		return 0;
+	int64_t r = rt_bytes_make(out, (int64_t)n);
+	memset(out, 0, n);
+	free(out);
+	return r;
+}
+
+/* ------------------------------------------------------------ the keyring
+ *
+ * Secrets kept by the desktop's keyring: the Secret Service (GNOME
+ * Keyring, KDE Wallet, KeePassXC), through libsecret, found when it's
+ * first needed (libsecret-1-0 on Debian, libsecret on Arch). The keyring
+ * is unlocked as one logs in (pam_gnome_keyring), so a program's secret is
+ * there for it with nothing to type, and nowhere on disk unlocked. Each is
+ * found by the program's name and its own: "cabweb", "vault key". Not on a
+ * Mac yet. */
+
+#ifdef __linux__
+typedef struct {
+	const char *name;
+	int type;   /* (SECRET_SCHEMA_ATTRIBUTE_STRING: 0) */
+} KeyringAttribute;
+
+typedef struct {
+	const char *name;
+	int flags;
+	KeyringAttribute attributes[32];
+	int reserved;
+	void *reserved1, *reserved2, *reserved3, *reserved4, *reserved5, *reserved6, *reserved7;
+} KeyringSchema;
+
+typedef struct {
+	uint32_t domain;
+	int code;
+	char *message;
+} KeyringError;
+
+static const KeyringSchema cabby_schema = { "org.cabby.Secret", 0, { { "program", 0 }, { "name", 0 }, { NULL, 0 } }, 0,
+					    NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+
+static struct {
+	int (*store)(const KeyringSchema *, const char *, const char *, const char *, void *, KeyringError **, ...);
+	char *(*lookup)(const KeyringSchema *, void *, KeyringError **, ...);
+	int (*clear)(const KeyringSchema *, void *, KeyringError **, ...);
+	void (*free_password)(char *);
+	void (*free_error)(KeyringError *);
+	int tried, ok;
+} ring;
+
+static int keyring(void)
+{
+	if (ring.tried)
+		return ring.ok;
+	ring.tried = 1;
+	void *h = dlopen("libsecret-1.so.0", RTLD_NOW | RTLD_LOCAL);
+	if (!h)
+		return 0;
+	*(void **)&ring.store = dlsym(h, "secret_password_store_sync");
+	*(void **)&ring.lookup = dlsym(h, "secret_password_lookup_sync");
+	*(void **)&ring.clear = dlsym(h, "secret_password_clear_sync");
+	*(void **)&ring.free_password = dlsym(h, "secret_password_free");
+	*(void **)&ring.free_error = dlsym(h, "g_error_free");
+	ring.ok = ring.store && ring.lookup && ring.clear && ring.free_password && ring.free_error;
+	return ring.ok;
+}
+
+static char ring_problem[512];
+
+/* (what went wrong, kept for secrets.keyring_problem) */
+static void ring_failed(KeyringError *e)
+{
+	snprintf(ring_problem, sizeof ring_problem, "%s", e && e->message ? e->message : "the keyring said no");
+	if (e)
+		ring.free_error(e);
+}
+
+int cby_secrets_can_use_keyring(void) { return keyring(); }
+
+/* true if it's kept */
+int cby_secrets_keyring_keep(const char *program, const char *name, const char *secret)
+{
+	if (!keyring())
+		return 0;
+	char label[512];
+	snprintf(label, sizeof label, "%s: %s", program, name);
+	KeyringError *e = NULL;
+	if (!ring.store(&cabby_schema, NULL, label, secret, NULL, &e, "program", program, "name", name, NULL)) {
+		ring_failed(e);
+		return 0;
+	}
+	return 1;
+}
+
+/* its length, or -1 if there's none (or no keyring) */
+int64_t cby_secrets_keyring_get(const char *program, const char *name)
+{
+	if (!keyring())
+		return -1;
+	KeyringError *e = NULL;
+	char *s = ring.lookup(&cabby_schema, NULL, &e, "program", program, "name", name, NULL);
+	if (e) {
+		ring_failed(e);
+		return -1;
+	}
+	if (!s)
+		return -1;
+	int64_t r = hand(s);
+	ring.free_password(s);
+	return r;
+}
+
+int cby_secrets_keyring_remove(const char *program, const char *name)
+{
+	if (!keyring())
+		return 0;
+	KeyringError *e = NULL;
+	int r = ring.clear(&cabby_schema, NULL, &e, "program", program, "name", name, NULL);
+	if (e) {
+		ring_failed(e);
+		return 0;
+	}
+	return r;
+}
+
+int64_t cby_secrets_keyring_problem(void) { return hand(ring_problem); }
+#else
+int cby_secrets_can_use_keyring(void) { return 0; }
+int cby_secrets_keyring_keep(const char *program, const char *name, const char *secret) { return 0; }
+int64_t cby_secrets_keyring_get(const char *program, const char *name) { return -1; }
+int cby_secrets_keyring_remove(const char *program, const char *name) { return 0; }
+int64_t cby_secrets_keyring_problem(void) { return hand("there's no keyring here yet (it's on Linux)"); }
+#endif
+
 static unsigned char *read_all(const char *path, size_t *n)
 {
 	FILE *f = fopen(path, "rb");

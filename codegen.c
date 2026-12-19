@@ -4794,7 +4794,7 @@ int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 				/* (most libraries' C is in the runtime; these have their own,
 				 * and without it every one of their functions is missing, as
 				 * the linker says at length) */
-				static const char *own[] = { "gui", "gtk", "tui", "game", "tgame", "world", "videos", "sound", "processes", NULL };
+				static const char *own[] = { "gui", "gtk", "tui", "game", "tgame", "world", "videos", "sound", "processes", "web", NULL };
 				for (const char *const *o = own; *o; o++)
 					if (strcmp(*o, nl->name) == 0) {
 						fprintf(stderr, "cabby: the %s library's native code for building programs isn't here: no %s.\n"

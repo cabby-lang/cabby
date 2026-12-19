@@ -18,7 +18,7 @@ cabby --style     prog.cby              list names and calls that don't follow S
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
 cabby bind header.h... [-o lib.hby]     a C library's headers, as Cabby declarations
-cabby --version                         which Cabby this is: "Cabby 1.99.1 (2026-12-19)"
+cabby --version                         which Cabby this is: "Cabby 1.100.0 (2026-12-19)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -1229,7 +1229,9 @@ guess (`secrets.random_text 22`); passwords kept as hashes
 (`hash_password`, `check_password`); text, bytes and files locked with a
 password (`secrets.lock Text, Password`, `unlock`); signatures (HMAC);
 public keys (`make_private_key`, `sign`, `check_signed`: Ed25519); and
-Argon2id passwords where OpenSSL is 3.2 or later. Built on OpenSSL on Linux and CommonCrypto on a Mac, not on
+Argon2id passwords where OpenSSL is 3.2 or later; text locked with a
+key (`make_key`, `lock_with_key`) and the key kept in the desktop's
+keyring (`keep_in_keyring`, `from_keyring`). Built on OpenSSL on Linux and CommonCrypto on a Mac, not on
 cryptography of Cabby's own. The reference is `lib/secrets.md`.
 
 **Videos: `use videos`.** A video file opened with FFmpeg (MP4, MKV,
@@ -1241,6 +1243,25 @@ video: `Film.play`, `Film.seek 30`, `on_end`. `picture_at` gives the
 picture at any moment as an `images.picture` (a thumbnail), and
 `save_sound` its sound as a WAV file. The reference is `lib/videos.md`;
 tutorial 67 is a player.
+
+**Web pages: `use web`.** A page in a gtk window, drawn by WebKitGTK
+(the engine GNOME Web is built on): `web.view Page = web.add_view self`,
+then `Page.go "https://..."`, `back`, `forward`, `reload`, `find`,
+`set_zoom`, and its `address`, `title` and `progress`, with `on_change`
+and `on_loaded` saying when they change. Private sessions keep nothing
+(`web.add_view_in self, web.private_session`), and a session may have a
+proxy of its own (a VPN's or Tor's). A page asks before it shares the
+screen or uses the camera (`on_ask`, `answer`); links that want a new
+tab are the program's to open (`on_open`); what a page can't show is
+downloaded; and a program's own scripts go in every page, which can send
+it messages. Enough for a browser. The reference is `lib/web.md`.
+
+**VPNs: `use vpn`.** The computer's VPN connections, as NetworkManager
+has them: `vpn.connections` (each with its `Name`, `Kind` ("WireGuard",
+"OpenVPN") and whether it's `On`), `vpn.turn_on "Home"` and `turn_off`,
+`vpn.add_file` for a provider's WireGuard or OpenVPN file, and `remove`.
+NetworkManager does the encrypting, not Cabby. The reference is
+`lib/vpn.md`.
 
 **The system: `use os` and `use linux`.** `os` is what every system has,
 the same on Linux and a Mac: an `os.watcher` told of each file created,
@@ -1361,7 +1382,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.99.1 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.100.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1798,8 +1819,10 @@ installed: `pkg-config gtk4` finds it (`gtk4` on Arch, `libgtk-4-dev` on
 Debian). The videos library is built when FFmpeg's libraries are
 installed: `pkg-config libavformat` finds them (`ffmpeg` on Arch;
 `libavformat-dev`, `libavcodec-dev`, `libswscale-dev` and
-`libswresample-dev` on Debian; `brew install ffmpeg` on a Mac). The sound
-library needs nothing installed.
+`libswresample-dev` on Debian; `brew install ffmpeg` on a Mac). The web
+library is built when WebKitGTK 6.0 is installed: `pkg-config
+webkitgtk-6.0` finds it (`webkitgtk-6.0` on Arch, `libwebkitgtk-6.0-dev`
+on Debian). The sound library needs nothing installed.
 
 `-c` (`--compile`) takes `-o <file>` (default: the source name without `.cby`),
 `-O0` to `-O3` (default `-O2`), `--emit-llvm` to write the IR instead, and
