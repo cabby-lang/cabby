@@ -81,7 +81,14 @@ tabs are views, only one shown), and `set_minimum_size` gives it a size.
 | `Page.on_change h` | h runs whenever anything about it changes: its address, title, loading, back and forward, what's found, what it's sharing |
 | `Page.on_loaded h` | h runs once each page has loaded |
 | `Page.on_open h`, `str Page.wanted` | h runs when a link (or a page's script) wants a new tab or window: `wanted` is its address. Without `on_open`, such links do nothing |
+| `Page.on_new_view h`, `web.view Page.opened_view` | h runs when the page opens another (a link to a new tab, a sign-in's pop-up): `opened_view` is it, a view of its own beside this one, still this page's to talk to, for the program to show as a tab and give handlers to. With it, `on_open` isn't used |
+| `Page.on_close h` | h runs when the page closes itself (`window.close()`: a pop-up that's done) |
 | `bool Page.is_calling` | whether the handler that's running is this view's: when one handler serves many views (a browser's tabs), which one it's for |
+
+A browser wants `on_new_view` rather than `on_open`: a sign-in with
+Google, Apple or Microsoft opens a pop-up that answers the page that
+opened it, and a page opened from its address alone (as `on_open` would
+have it) has no one to answer, so the sign-in stops at a blank page.
 
 A page's title can come a moment after it's loaded, so a history that
 keeps titles is best kept up to date in `on_change`.
