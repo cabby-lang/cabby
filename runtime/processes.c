@@ -589,6 +589,20 @@ int cby_process_output_ready(int64_t id)
 	return p->out.part_len > 0;
 }
 
+/* the same, without waiting: true if some's come already (a program with a
+ * loop of its own, reading several processes as they print: cabmux's panes) */
+int cby_process_output_waiting(int64_t id)
+{
+	Proc *p = proc(id);
+	if (!p->pid)
+		return 0;
+	/* (read whatever's come, even with some kept: a character cut in two,
+	 * kept back from the last, waits for the rest of it) */
+	read_some(p, &p->out, false);
+	p = proc(id);
+	return p->out.part_len > 0;
+}
+
 long cby_process_output_length(int64_t id) { return (long)proc(id)->out.current_len; }
 
 /* the current output copied into Dst (as long as output_length) */

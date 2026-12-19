@@ -223,6 +223,7 @@ a section of their own.
 | 1.97.0 | 18 December | The keyboard library knows Cabpatch; `gui.layout_keys` and `gui.type_key_in`, for an on-screen keyboard in any layout |
 | 1.98.0 | 18 December | `use camera`: cameras, their settings, pictures and live views; the camera chosen, and settings kept |
 | 1.99.0 | 18 December | A print dialog of gui's own (`ask_print`); `use settings`: programs' own settings, described for Cabsettings, and Cabby's icon theme |
+| 1.99.1 | 19 December | Under Cabpatch, gui's windows without libdecor: in its minimal style they never came; a process's terminal output read without waiting (`read_output_now`) |
 
 ---
 
@@ -3564,6 +3565,19 @@ till it's set, and its words), which `settings.programs` reads for
 Cabsettings' Programs page. And Cabby's own icon theme
 (`settings.icon_theme`), for cabbar, CabRider and any program showing
 programs' icons, chosen once for them all.
+
+*Version 1.99.1.* Under Cabpatch's minimal style, a Cabby program's window
+never came: told to draw its own title, SDL's libdecor (its GTK plugin,
+as Debian 13 has it) never showed it, the program running with nothing
+on the screen. Under Cabpatch (`$XDG_CURRENT_DESKTOP`), gui's windows are
+without libdecor now: a Cabby program draws its own look, and has no
+title of libdecor's, as tiled windows don't need one. Elsewhere, GNOME's
+say, libdecor's title stays.
+
+A process in a terminal of its own can be read without waiting, too:
+`read_output_now` gives what it's printed since, or `""` if nothing's
+come yet, for a program with a loop of its own reading several at once
+(cabmux's panes, each a shell).
 
 ## Along the way (dates not recorded)
 

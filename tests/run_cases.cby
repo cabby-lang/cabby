@@ -2607,9 +2607,13 @@ int main {
 //> a character cut in two waits: é
 //> made bigger: 30 100
 //> typed into: echo typed
+//> read without waiting: nothing yet
+//> and once it's come: later
+//> lines drawn, each character three bytes, all read: 9000
 //> ended: 0
 //> a shell left running is stopped as it's dropped
 use processes
+use time
 
 // (a type of the program's own called output, as Cabpatch has for a
 // screen: the library's names mustn't take it)
@@ -2652,6 +2656,34 @@ object term {
 		list str Lines = All.replace("\r", "").split "\n"
 		println "made bigger:", Lines.contains("30 100") ? "30 100" : All
 		println "typed into:", Lines[Lines.length - 2]
+		// (without waiting: nothing, then what's come)
+		process R
+		R.in_terminal 40, 12
+		R.start "sleep 0.3; echo later"
+		str Now = R.read_output_now
+		println "read without waiting:", Now.length == 0 ? "nothing yet" : Now
+		str Came
+		for i in 100 {
+			Came += R.read_output_now
+			if Came.contains "later" {
+				break
+			}
+			time.sleep time.milliseconds(20)
+		}
+		println "and once it's come:", Came.trim
+		// (a character cut in two between reads: the rest comes, and it's all read)
+		process U
+		U.in_terminal 40, 12
+		U.start "i=0; while [ $i -lt 3000 ]; do printf '\\342\\224\\200'; i=$((i + 1)); done"
+		long Bytes
+		for i in 300 {
+			Bytes += U.read_output_now.length
+			if Bytes >= 9000 {
+				break
+			}
+			time.sleep time.milliseconds(10)
+		}
+		println "lines drawn, each character three bytes, all read:", Bytes
 		println "ended:", S
 	}
 

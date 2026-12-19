@@ -4817,6 +4817,17 @@ static void start_sdl(void)
 		}
 	}
 #endif
+	/* Under Cabpatch, no libdecor: told to draw its own title (Cabpatch's
+	 * minimal style tells every window so), SDL's libdecor (its GTK
+	 * plugin, as Debian 13 has it) never showed the window at all, the
+	 * program running with nothing on the screen. A Cabby program draws its
+	 * own look; without libdecor it's a window with no title, as tiled
+	 * windows are anyway. Elsewhere (GNOME, which has no titles of its
+	 * own) libdecor's title stays. ($SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR still
+	 * says.) */
+	const char *desktop = getenv("XDG_CURRENT_DESKTOP");
+	if (!getenv("SDL_VIDEO_WAYLAND_ALLOW_LIBDECOR") && (getenv("CABPATCH_VERSION") || (desktop && strstr(desktop, "cabpatch"))))
+		SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR, "0");
 	SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");   /* text being composed is drawn in the text box */
 	/* (the screen may lock, or go off, while a window's open: SDL's own
 	 * choice is a game's, kept on, which on Wayland holds every window's
