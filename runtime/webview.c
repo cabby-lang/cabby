@@ -982,7 +982,7 @@ static void page_pointer(void *self, int what, double x, double y, int button, u
 			p->clicks = clicks > 0 ? clicks : 1;
 		e = wpe_event_pointer_button_new(what == CBY_PAGE_DOWN ? WPE_EVENT_POINTER_DOWN : WPE_EVENT_POINTER_UP, wv,
 						 WPE_INPUT_SOURCE_MOUSE, now_ms(), (WPEModifiers)mods, (guint)button, x, y,
-						 (guint)p->clicks);
+						 what == CBY_PAGE_DOWN ? (guint)p->clicks : 0);   /* (as Wayland's: none for letting go) */
 	} else {
 		WPEEventType t = what == CBY_PAGE_ENTER ? WPE_EVENT_POINTER_ENTER
 				 : what == CBY_PAGE_LEAVE ? WPE_EVENT_POINTER_LEAVE

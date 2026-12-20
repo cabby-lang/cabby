@@ -6755,17 +6755,20 @@ static void page_mouse(int64_t id, int what, double mx, double my, int button)
 	if (!it->page)
 		return;
 	unsigned held = (unsigned)CBY_PAGE_BUTTON1 << (button > 0 ? button - 1 : 0);
+	/* (the buttons held as they are after it: as Wayland tells them, and
+	 * WebKit expects, a button let go isn't held in its own letting go) */
 	if (what == CBY_PAGE_DOWN) {
 		if (takes_focus(id))
 			set_focus(it->win, id);
+		it = &items[id - 1];
 		it->page_mods |= held;
+	} else if (what == CBY_PAGE_UP) {
+		it->page_mods &= ~held;
 	}
 	pointer_shape(what == CBY_PAGE_LEAVE ? SDL_SYSTEM_CURSOR_DEFAULT : it->page_cursor);
 	double x = what == CBY_PAGE_LEAVE ? -1 : mx - it->x, y = what == CBY_PAGE_LEAVE ? -1 : my - it->y;
 	it->page->pointer(it->page->self, what, x, y, button, mod_bits(SDL_GetModState()) | it->page_mods,
 			  what == CBY_PAGE_DOWN && button == 1 ? clicks : 1);
-	if (what == CBY_PAGE_UP)
-		items[id - 1].page_mods &= ~held;
 }
 
 /* Linux's number for the key (evdev's, plus 8, as X numbers keys) */
