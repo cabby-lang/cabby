@@ -43,7 +43,7 @@ home_env=(HOME="$TMP/home" XDG_CONFIG_HOME="$TMP/home/.config" XDG_DATA_HOME="$T
 gtk_env=(xvfb-run -a env "${home_env[@]}" GSK_RENDERER=cairo GDK_DISABLE=gl GDK_DEBUG=gl-disable GTK_A11Y=none NO_AT_BRIDGE=1)
 # (gui windows under a script are drawn off screen already; WPE's pages
 # are drawn by the computer's processor, there being no graphics card)
-gui_env=(env "${home_env[@]}" LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_SKIA_ENABLE_CPU_RENDERING=1)
+gui_env=(env "${home_env[@]}" LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 CABBY_WEB_DEBUG=1)
 pass=0; fail=0
 for flavour in "${flavours[@]}"; do
 	for f in "$ROOT"/tests/web/*.cby; do
@@ -78,7 +78,7 @@ for flavour in "${flavours[@]}"; do
 		else
 			fail=$((fail+1)); echo "FAIL $name, $flavour"
 			diff "$TMP/want" "$TMP/got" | head -20 | sed 's/^/  /'
-			head -5 "$TMP/err" | sed 's/^/  | /'
+			head -40 "$TMP/err" | sed 's/^/  | /'
 		fi
 	done
 done

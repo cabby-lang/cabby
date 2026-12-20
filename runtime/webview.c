@@ -846,6 +846,16 @@ struct Page {
 
 static WPEDisplay *display;
 static WPEClipboard *clipboard;
+
+/* CABBY_WEB_DEBUG=1: what's handed to WPE, and what it asks, told on stderr */
+static int debugging(void)
+{
+	static int on = -1;
+	if (on < 0)
+		on = getenv("CABBY_WEB_DEBUG") != NULL;
+	return on;
+}
+#define SAY(...) (debugging() ? (fprintf(stderr, "web: " __VA_ARGS__), fputc('\n', stderr)) : 0)
 static gint64 clipboard_seen = -1;
 
 /* WPE's headless display: nothing of its own on screen, its pages drawn
@@ -984,6 +994,8 @@ static void page_pointer(void *self, int what, double x, double y, int button, u
 		p->x = x;
 		p->y = y;
 	}
+	if (what != CBY_PAGE_MOVE)
+		SAY("pointer %d at %.0f, %.0f, button %d, held %u, clicks %d", what, x, y, button, mods, p->clicks);
 	deliver(wv, e);
 }
 
@@ -1053,6 +1065,7 @@ static void rendered(WPEView *wv, WPEBuffer *b, gpointer data)
 static void menu_closed(WebKitOptionMenu *m, gpointer data)
 {
 	Page *p = data;
+	SAY("the list closed");
 	if (p->menu != m)
 		return;
 	p->menu = NULL;
@@ -1064,6 +1077,7 @@ static gboolean show_menu(WebKitWebView *w, WebKitOptionMenu *m, WebKitRectangle
 {
 	(void)w;
 	Page *p = data;
+	SAY("a drop-down list at %d, %d", r->x, r->y);
 	if (p->menu) {
 		WebKitOptionMenu *was = p->menu;
 		p->menu = NULL;
@@ -1100,6 +1114,7 @@ static void page_chosen(void *self, int i)
 {
 	Page *p = self;
 	WebKitOptionMenu *m = p->menu;
+	SAY("chosen from the list: %d%s", i, m ? "" : " (no list)");
 	if (!m)
 		return;
 	g_object_ref(m);
@@ -1131,6 +1146,7 @@ static gboolean script_dialog(WebKitWebView *w, WebKitScriptDialog *d, gpointer 
 	Page *p = data;
 	WebKitScriptDialogType type = webkit_script_dialog_get_dialog_type(d);
 	const char *text = webkit_script_dialog_get_message(d);
+	SAY("a script's dialog, %d: %s", (int)type, text ? text : "");
 	if (type == WEBKIT_SCRIPT_DIALOG_ALERT) {
 		host_dialog(view(p->id)->gid, 0, text ? text : "");
 		return TRUE;
@@ -1166,6 +1182,7 @@ static gboolean file_chooser(WebKitWebView *w, WebKitFileChooserRequest *r, gpoi
 {
 	(void)w;
 	Page *p = data;
+	SAY("a file picker");
 	if (p->chooser)
 		page_file(p, NULL);
 	p->chooser = g_object_ref(r);
