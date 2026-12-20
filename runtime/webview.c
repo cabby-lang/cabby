@@ -397,8 +397,10 @@ static gboolean permission(WebKitWebView *w, WebKitPermissionRequest *r, gpointe
 		what = "location";
 	} else if (WEBKIT_IS_NOTIFICATION_PERMISSION_REQUEST(r)) {
 		what = "notifications";
+#ifndef CABBY_WEB_WPE
 	} else if (WEBKIT_IS_CLIPBOARD_PERMISSION_REQUEST(r)) {
-		what = "clipboard";
+		what = "clipboard";   /* (WPE has no such question) */
+#endif
 	} else if (WEBKIT_IS_DEVICE_INFO_PERMISSION_REQUEST(r)) {
 		/* (only whether there's a camera or microphone, and their names
 		 * once one's been allowed: what every browser tells) */

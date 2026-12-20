@@ -117,6 +117,7 @@ typedef struct Item {
 	/* canvases (and a window's own keys: keyed and key) */
 	int cw, ch;
 	int fills;            /* added at 0 by 0: as big as the room it's given */
+	int fills_across;     /* added 0 wide (and some height): as wide as the room */
 	Handler draw, clicked, moved, keyed;
 	Handler wheeled;      /* canvases: on_wheel */
 	Handler right_clicked;   /* canvases: on_right_click */
@@ -671,7 +672,7 @@ static void natural(int64_t id, int *w, int *h)
 static int grows_wide(int64_t id)
 {
 	Item *it = &items[id - 1];
-	if (it->kind == K_CANVAS && it->fills)
+	if (it->kind == K_CANVAS && (it->fills || it->fills_across))
 		return 1;
 	switch (it->kind) {
 	case K_ENTRY: case K_TEXT_AREA: case K_LIST: case K_SLIDER: case K_PROGRESS: case K_TABS: case K_TABLE:
@@ -747,9 +748,10 @@ static void place_kids(Item *it, int x, int y, int w, int h)
 			if (++given == growers)
 				extra = spare - extra * (growers - 1);   /* (the last takes what's left over) */
 		}
-		int own = own_size(ki->kind) && !(ki->kind == K_CANVAS && ki->fills);
+		int across = ki->kind == K_CANVAS && ki->fills_across;
+		int own = own_size(ki->kind) && !(ki->kind == K_CANVAS && ki->fills) && !across;
 		if (it->is_row) {
-			int ch = own ? kh : h;
+			int ch = own || across ? kh : h;
 			place(k, at, y, kw + extra, ch);
 			at += kw + extra + SPACING;
 		} else {
@@ -771,6 +773,8 @@ static void place(int64_t id, int x, int y, int w, int h)
 		it->cw = w < 1 ? 1 : w;
 		it->ch = h < 1 ? 1 : h;
 	}
+	if (it->kind == K_CANVAS && it->fills_across)
+		it->cw = w < 1 ? 1 : w;
 	if (it->kind == K_TABS) {
 		/* the page showing, under the tabs; the others nowhere */
 		for (int i = 0; i < it->nkids; i++) {
@@ -1265,6 +1269,7 @@ int64_t cby_gui_add_canvas(int64_t box, int width, int height)
 {
 	int64_t id = add_to(box, K_CANVAS, "");
 	items[id - 1].fills = width <= 0 && height <= 0;
+	items[id - 1].fills_across = width <= 0 && height > 0;   /* (0 wide, so tall: as wide as its room, that tall: a bar) */
 	items[id - 1].cw = width < 1 ? 1 : width;
 	items[id - 1].ch = height < 1 ? 1 : height;
 	return id;
