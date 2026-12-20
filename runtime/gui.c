@@ -6385,6 +6385,10 @@ static void run_script_steps(int64_t win)
 			sscanf(cmd + 6, "%lf %lf", &x, &y);
 			mouse_move(win, x, y);
 			mouse_down(win, x, y);
+			/* (on a web page, held a moment, as a person's finger is: the
+			 * page takes the press before it hears of the letting go) */
+			if (page_at(win, x, y))
+				wait_ms(win, 60);
 			mouse_up(win, x, y);
 		} else if (strncmp(cmd, "double ", 7) == 0 || strncmp(cmd, "triple ", 7) == 0) {
 			/* double <x> <y>, triple <x> <y>: a double (or triple) click there */
