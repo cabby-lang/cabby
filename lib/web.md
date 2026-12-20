@@ -203,5 +203,6 @@ in their own time, so a test waits for them (`wait 2000`) or ends the
 window itself from `on_loaded`. In gui windows a `wait` with pages is a
 real one; `text Hello` and `press-key Ctrl+A` press keys in the page
 that has them, as a keyboard would; `mouse X Y` clicks and `pixel X Y`
-says what's drawn there. `tests/web` has examples, their pages
+says what's drawn there. `CABBY_WEB_DEBUG=1` tells on stderr what's
+handed to WPE (clicks) and what a page asks for (lists, questions, files). `tests/web` has examples, their pages
 served by a small web server on the same computer.

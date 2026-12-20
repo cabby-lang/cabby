@@ -152,7 +152,7 @@ later.
 | `add_progress` | a progress bar | `gui.progress` |
 | `add_image const str &Path` | a picture from a file (`""` for none yet) | `gui.image` |
 | `add_video long Source` | a video playing (`use videos`): `add_video Film.source` | `gui.video` |
-| `add_canvas int Width, int Height` | a canvas of that many pixels, to draw on | `gui.canvas` |
+| `add_canvas int Width, int Height` | a canvas of that many pixels, to draw on (0 by 0: as big as the room it's given; 0 wide: as wide as its room, that tall, as a bar) | `gui.canvas` |
 | `add_separator` | a dividing line | nothing |
 | `add_row` | a row: what is added to it goes side by side | `gui.row` |
 | `add_column` | a column: what is added to it stacks top to bottom | `gui.column` |
