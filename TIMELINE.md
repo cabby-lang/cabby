@@ -3641,9 +3641,12 @@ gtk windows to gui ones with its `use gtk` changed. Its pages are drawn
 by WPE WebKit (2.52 or later, with its WPE Platform: Arch has it, Debian
 not yet) on WPE's headless display, off screen, and gui shows each one as
 an item of its own, handing it the mouse, the wheel and the keys, and the
-clipboard both ways. gui's script presses keys in a page (`text`,
-`press-key`), and its `wait` is a real one while there are pages. The
-tests run on Arch too now, for WPE.
+clipboard both ways. What WebKitGTK shows by itself and WPE leaves to the
+program (a page's drop-down lists, its alerts and questions, its file
+picker, the mouse pointer's shape) gui shows over the window. gui's
+script presses keys in a page (`text`, `press-key`), and its `wait` is a
+real one while there are pages. The tests run on Arch too now, for WPE.
+A canvas added 0 wide fills its room's width in gui, as in gtk.
 
 ## Along the way (dates not recorded)
 
