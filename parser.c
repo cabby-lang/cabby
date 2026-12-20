@@ -3610,6 +3610,11 @@ static void parse_top_inner(Parser *P)
 			const char *needs = missing_library_hint(path, file, (int)file_len - 4);
 			if (needs) {
 				error_at(P, t, "%s", needs);
+				/* (its name still a namespace, so the lines using it, web.view
+				 * Page, aren't each an error of their own as well) */
+				int nl = (int)t.v.str.len - 4;
+				if (!loader_is_namespace(P->ld, t.v.str.data, nl))
+					vec_push(P->ld->A, P->ld->namespaces, arena_strndup(P->ld->A, t.v.str.data, (size_t)nl));
 				expect_newline(P, "use");
 				return;
 			}

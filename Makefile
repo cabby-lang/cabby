@@ -113,6 +113,7 @@ all: cabby lib/libcabbyrt.a $(BUILD)/lexdump $(BUILD)/astdump gui gtk game world
 	@# (the libraries left out, said last, where it's seen: their notes
 	@# above scroll past)
 	@if [ "$$(uname)" != Darwin ] && [ ! -f lib/libcabbyweb.so ]; then echo "note: the web library (use web) wasn't built: install WebKitGTK 6.0 (webkitgtk-6.0 on Arch, libwebkitgtk-6.0-dev on Debian) and make again"; fi
+	@if [ "$$(uname)" != Darwin ] && [ ! -f lib/libcabbyguiweb.so ]; then echo "note: the web library for gui windows (use web after use gui) wasn't built: it needs WPE WebKit 2.52 or later with its WPE Platform (wpewebkit on Arch; the WPE WebKit found here: $$($(PKG_CONFIG) --modversion wpe-webkit-2.0 2>/dev/null || echo not found)); Debian 13's is older"; fi
 	@if [ ! -f lib/libcabbyvideos.so ]; then echo "note: the videos library (use videos) wasn't built: install FFmpeg (ffmpeg on Arch; libavformat-dev libavcodec-dev libswscale-dev libswresample-dev on Debian) and make again"; fi
 
 # the gui library (`use gui`): windows, drawn by Cabby itself with SDL 3. A
