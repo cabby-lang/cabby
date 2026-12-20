@@ -50,6 +50,9 @@ typedef struct CbyPageSource {
 	void (*chosen)(void *self, int index);
 	void (*answered)(void *self, int yes);
 	void (*file)(void *self, const char *path);
+	/* the words its prompt was answered with (cby_gui_page_prompt; NULL:
+	 * cancelled) */
+	void (*prompted)(void *self, const char *text);
 } CbyPageSource;
 
 #endif

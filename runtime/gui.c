@@ -169,6 +169,7 @@ typedef struct Item {
 	char *screen;
 	Layer ls;
 	char *dialog_text;
+	char *dialog_input;   /* a question's answer, typed (a web page's prompt) */
 	Handler dialog_h;
 	int dialog_button;    /* the button with the keys: 0 the first */
 	int64_t *menus;       /* windows: their menus, in order on the bar */
@@ -204,6 +205,7 @@ typedef struct Item {
 	int menu_x, menu_y, menu_w, menu_h;   /* where on the page the list drops from */
 	int page_asking;      /* what it's asked the window: a question (1), or for a file (2) */
 	int page_cursor;      /* the mouse pointer's shape over it (an SDL_SystemCursor) */
+	int page_click_x, page_click_y;   /* where it was last clicked (an input method's choices shown by it) */
 } Item;
 
 /* (videos: below) */
@@ -219,6 +221,7 @@ static void (*page_pump)(void);   /* GLib's loop turned (0: no pages yet) */
 static void page_mouse(int64_t id, int what, double mx, double my, int button);
 static int page_focused(int64_t win);
 static void page_key(int64_t id, int down, SDL_Keycode k, SDL_Keymod mods);
+static void page_text(int64_t id, const char *text);
 static unsigned mod_bits(SDL_Keymod m);
 static void pages_focus_now(int64_t win);
 
@@ -1599,7 +1602,23 @@ static void set_chosen(int64_t win, const char *path)
 /* A message, or a yes-or-no question, is drawn over the window itself
  * (as GTK's are, attached to it), and the program goes on: the question's
  * handler is called when it's answered yes. */
-enum { D_MESSAGE = 10 };
+enum { D_MESSAGE = 10, D_PROMPT = 11 };
+
+/* words typed (or pasted) on the end of a prompt's answer */
+static void add_to_answer(struct Item *w, const char *more)
+{
+	size_t a = w->dialog_input ? strlen(w->dialog_input) : 0, b = strlen(more);
+	char *both = malloc(a + b + 1);
+	if (!both)
+		return;
+	memcpy(both, w->dialog_input ? w->dialog_input : "", a);
+	memcpy(both + a, more, b + 1);
+	free(w->dialog_input);
+	w->dialog_input = both;
+}
+
+/* a question answered with Yes or No (or OK or Cancel), not OK alone */
+static int two_buttons(int kind) { return kind == D_ASK || kind == D_PROMPT; }
 
 static void open_dialog(int64_t win, int kind, const char *text, Handler h)
 {
@@ -1607,7 +1626,7 @@ static void open_dialog(int64_t win, int kind, const char *text, Handler h)
 	w->dialog = kind;
 	set_str(&w->dialog_text, text);
 	w->dialog_h = h;
-	w->dialog_button = kind == D_ASK ? 1 : 0;   /* (Yes, or OK) */
+	w->dialog_button = two_buttons(kind) ? 1 : 0;   /* (Yes, or OK) */
 	w->dirty = 1;
 }
 
@@ -1639,7 +1658,7 @@ static void answer_dialog(int64_t win, int button)
 	Handler h = w->dialog_h;
 	w->dialog = 0;
 	w->dirty = 1;
-	if (h.obj == &page_tag && kind == D_ASK)
+	if (h.obj == &page_tag && two_buttons(kind))
 		page_answered((int64_t)(intptr_t)h.fn, win, button == 1);
 	else if (kind == D_ASK && button == 1)
 		call(h, win);
@@ -2966,7 +2985,8 @@ static void set_focus(int64_t win, int64_t id)
 		if (top + it->h > b->scroll + inner)
 			b->scroll = top + it->h - inner;
 	}
-	int editing = id && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA || items[id - 1].kind == K_NUMBER);
+	int editing = id && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA || items[id - 1].kind == K_NUMBER ||
+			     items[id - 1].kind == K_PAGE);
 	editing |= w->texted.fn != NULL;   /* (a window that takes what's typed itself) */
 	if (w->sw) {
 		if (editing)
@@ -4045,12 +4065,12 @@ static void dialog_rects(int64_t win, double *x, double *y, double *w, double *h
 	*w = ww - 40 < 400 ? ww - 40 : 400;
 	*lines = wrap(wi->dialog_text, *w - 48);
 	*bw = 90;
-	*h = 24 + lines->n * lh() + 24 + FIELD_H + 20;
+	*h = 24 + lines->n * lh() + 24 + FIELD_H + 20 + (wi->dialog == D_PROMPT ? FIELD_H + 12 : 0);
 	*x = (ww - *w) / 2;
 	*y = (wh - *h) / 2;
 	*by = *y + *h - 20 - FIELD_H;
 	bx[1] = *x + *w - 24 - *bw;
-	bx[0] = wi->dialog == D_ASK ? bx[1] - 8 - *bw : bx[1];
+	bx[0] = two_buttons(wi->dialog) ? bx[1] - 8 - *bw : bx[1];
 }
 
 static void draw_dialog(int64_t win)
@@ -4067,10 +4087,21 @@ static void draw_dialog(int64_t win)
 	for (int i = 0; i < lines.n; i++)
 		draw_text_n(uifont(), UI_SIZE, x + 24, y + 24 + i * lh(), wi->dialog_text + lines.start[i],
 			    lines.end[i] - lines.start[i], C_TEXT);
+	double field_y = y + 24 + lines.n * lh() + 12;
 	unwrap(&lines);
-	const char *labels[2] = { "No", wi->dialog == D_ASK ? "Yes" : "OK" };
-	for (int b = wi->dialog == D_ASK ? 0 : 1; b < 2; b++) {
-		int on = (wi->dialog == D_ASK ? b : 0) == wi->dialog_button;
+	if (wi->dialog == D_PROMPT) {
+		/* the answer's field, the cursor at its end */
+		const char *t = wi->dialog_input ? wi->dialog_input : "";
+		boxed(x + 24, field_y, w - 48, FIELD_H, RADIUS, C_ACCENT, C_FIELD, 1);
+		clip((int)(x + 30), (int)field_y, (int)(w - 60), FIELD_H);
+		double over = tw(t) > w - 70 ? tw(t) - (w - 70) : 0;
+		draw_text(uifont(), UI_SIZE, x + 34 - over, field_y + (FIELD_H - lh()) / 2, t, C_TEXT);
+		fill_rect(x + 34 - over + tw(t) + 1, field_y + 7, 2, FIELD_H - 14, C_TEXT);
+		unclip();
+	}
+	const char *labels[2] = { wi->dialog == D_PROMPT ? "Cancel" : "No", wi->dialog == D_ASK ? "Yes" : "OK" };
+	for (int b = two_buttons(wi->dialog) ? 0 : 1; b < 2; b++) {
+		int on = (two_buttons(wi->dialog) ? b : 0) == wi->dialog_button;
 		boxed(bx[b], by, bw, FIELD_H, RADIUS, on ? C_ACCENT : C_BORDER, on ? C_ACCENT : C_BUTTON, 1);
 		draw_text(uifont(), UI_SIZE, bx[b] + (bw - tw(labels[b])) / 2, by + (FIELD_H - lh()) / 2, labels[b],
 			  on ? C_ON_ACCENT : C_TEXT);
@@ -4273,9 +4304,9 @@ static void mouse_down(int64_t win, double mx, double my)
 		Wrapped lines;
 		dialog_rects(win, &x, &y, &dw, &dh, &lines, bx, &by, &bw);
 		unwrap(&lines);
-		for (int b = w->dialog == D_ASK ? 0 : 1; b < 2; b++)
+		for (int b = two_buttons(w->dialog) ? 0 : 1; b < 2; b++)
 			if (mx >= bx[b] && mx < bx[b] + bw && my >= by && my < by + FIELD_H)
-				answer_dialog(win, w->dialog == D_ASK ? b : 0);
+				answer_dialog(win, two_buttons(w->dialog) ? b : 0);
 		return;
 	}
 	if (my < bar_h(win)) {
@@ -4603,12 +4634,33 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		print_key(win, k, mods);
 		return;
 	}
+	if (w->dialog == D_PROMPT) {
+		/* its answer typed: Backspace takes a character back, Ctrl+V pastes */
+		char *t = w->dialog_input;
+		if (k == SDLK_BACKSPACE && t && *t) {
+			size_t n = strlen(t);
+			while (n > 0 && (t[n - 1] & 0xC0) == 0x80)
+				n--;
+			t[n > 0 ? n - 1 : 0] = 0;
+		} else if (k == SDLK_V && (mods & SDL_KMOD_CTRL)) {
+			cby_gui_clipboard_length();
+			if (clip_text)
+				add_to_answer(w, clip_text);
+		} else if (k == SDLK_ESCAPE) {
+			answer_dialog(win, 0);
+		} else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
+			answer_dialog(win, w->dialog_button);
+		} else if (k == SDLK_TAB) {
+			w->dialog_button = !w->dialog_button;
+		}
+		return;
+	}
 	if (w->dialog) {
 		if (k == SDLK_ESCAPE)
 			answer_dialog(win, 0);
 		else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE)
 			answer_dialog(win, w->dialog_button);
-		else if (w->dialog == D_ASK && (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_TAB))
+		else if (two_buttons(w->dialog) && (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_TAB))
 			w->dialog_button = !w->dialog_button;
 		return;
 	}
@@ -4773,11 +4825,18 @@ static void text_typed(int64_t win, const char *text)
 		items[win - 1].dirty = 1;
 		return;
 	}
+	if (items[win - 1].dialog == D_PROMPT) {
+		add_to_answer(&items[win - 1], text);
+		items[win - 1].dirty = 1;
+		return;
+	}
 	if (items[win - 1].dialog)
 		return;
 	int64_t id = items[win - 1].focus;
-	if (page_focused(win))
-		return;   /* (a page makes the text from the keys themselves) */
+	if (page_focused(win)) {
+		page_text(id, text);   /* (what the keys made, or an input method) */
+		return;
+	}
 	if (id && usable(id) && items[id - 1].kind == K_NUMBER) {
 		/* digits on the end of the number */
 		Item *it = &items[id - 1];
@@ -5215,6 +5274,7 @@ char cby_gui_canvas_drop_char(int64_t id, long i, long k)
 }
 
 static SDL_Scancode key_scancode;   /* (the key being handled: a page needs it) */
+static int64_t page_pressed_other;   /* the page pressed with the right or middle button */
 static SDL_Keymod key_mod;
 
 /* the page at x, y in the window (0: none) */
@@ -5384,8 +5444,8 @@ static void handle(SDL_Event *e)
 			mouse_down(win, e->button.x, e->button.y);
 			clicks = 1;
 		} else if (page_at(win, e->button.x, e->button.y)) {
-			page_mouse(page_at(win, e->button.x, e->button.y), CBY_PAGE_DOWN, e->button.x, e->button.y,
-				   e->button.button == SDL_BUTTON_RIGHT ? 3 : 2);
+			page_pressed_other = page_at(win, e->button.x, e->button.y);
+			page_mouse(page_pressed_other, CBY_PAGE_DOWN, e->button.x, e->button.y, e->button.button == SDL_BUTTON_RIGHT ? 3 : 2);
 		} else if (e->button.button == SDL_BUTTON_RIGHT)
 			right_click(win, e->button.x, e->button.y);
 		break;
@@ -5411,9 +5471,12 @@ static void handle(SDL_Event *e)
 	case SDL_EVENT_MOUSE_BUTTON_UP:
 		if (e->button.button == SDL_BUTTON_LEFT)
 			mouse_up(win, e->button.x, e->button.y);
-		else if (page_at(win, e->button.x, e->button.y))
-			page_mouse(page_at(win, e->button.x, e->button.y), CBY_PAGE_UP, e->button.x, e->button.y,
-				   e->button.button == SDL_BUTTON_RIGHT ? 3 : 2);
+		else if (page_pressed_other && page_pressed_other <= nitems && items[page_pressed_other - 1].win == win) {
+			/* (let go where it was pressed, whatever's open over it now: the
+			 * page's right-click menu) */
+			page_mouse(page_pressed_other, CBY_PAGE_UP, e->button.x, e->button.y, e->button.button == SDL_BUTTON_RIGHT ? 3 : 2);
+			page_pressed_other = 0;
+		}
 		break;
 	case SDL_EVENT_MOUSE_MOTION:
 		mouse_move(win, e->motion.x, e->motion.y);
@@ -6133,8 +6196,16 @@ static void script_key(int64_t win, SDL_Keycode key, SDL_Keymod mods)
 	key_scancode = SDL_GetScancodeFromKey(key, NULL);
 	key_mod = mods;
 	key_down(win, key, mods);
-	if (page_focused(win))
+	if (page_focused(win)) {
+		/* (and the text it makes, as SDL sends it after the key) */
+		SDL_Keycode made = SDL_GetKeyFromScancode(key_scancode, mods, false);
+		if (!(made & SDLK_SCANCODE_MASK) && made >= 0x20 && made != 0x7f && !(mods & (SDL_KMOD_CTRL | SDL_KMOD_GUI | SDL_KMOD_LALT))) {
+			char buf[8] = { 0 };
+			SDL_UCS4ToUTF8((Uint32)made, buf);
+			text_typed(win, buf);
+		}
 		page_key(items[win - 1].focus, 0, key, mods);
+	}
 }
 
 /* the script's commands, until it ends or the window closes; at its end,
@@ -6350,6 +6421,12 @@ static void run_script_steps(int64_t win)
 			pending.kind = D_NONE;
 			if (kind == D_NONE) {
 				fprintf(stderr, "gui script: '%s' but no dialog is open\n", cmd);
+			} else if (h.obj == &page_tag && strcmp(cmd, "cancel") == 0) {
+				page_answered((int64_t)(intptr_t)h.fn, pw, 0);
+			} else if (cmd[0] == 'a' && kind == D_PROMPT && h.obj == &page_tag) {
+				/* answer <words>: what's typed as a page's prompt's answer */
+				set_str(&items[pw - 1].dialog_input, cmd + 7);
+				page_answered((int64_t)(intptr_t)h.fn, pw, 1);
 			} else if (cmd[0] == 'a') {
 				if (kind == D_ASK && h.obj == &page_tag)
 					page_answered((int64_t)(intptr_t)h.fn, pw, strcmp(cmd + 7, "yes") == 0);
@@ -6399,6 +6476,27 @@ static void run_script_steps(int64_t win)
 			mouse_down(win, x, y);
 			clicks = 1;
 			mouse_up(win, x, y);
+		} else if (strncmp(cmd, "commit ", 7) == 0) {
+			/* commit <text>: an input method's word, done: typed as it
+			 * sends it (text, with no key of its own) */
+			composing_done(win);
+			text_typed(win, cmd + 7);
+		} else if (strncmp(cmd, "right-click ", 12) == 0) {
+			/* right-click <x> <y>: the right button pressed and let go there,
+			 * as a person does it (a page's menu, a canvas's) */
+			double x = 0, y = 0;
+			sscanf(cmd + 12, "%lf %lf", &x, &y);
+			mouse_move(win, x, y);
+			int64_t pg = page_at(win, x, y);
+			if (pg) {
+				page_pressed_other = pg;
+				page_mouse(pg, CBY_PAGE_DOWN, x, y, 3);
+				wait_ms(win, 60);
+				page_mouse(pg, CBY_PAGE_UP, x, y, 3);
+				page_pressed_other = 0;
+			} else {
+				right_click(win, x, y);
+			}
 		} else if (strncmp(cmd, "compose", 7) == 0 && (cmd[7] == ' ' || !cmd[7])) {
 			/* compose <text>: an input method composing (shown, not yet
 			 * typed); compose alone: it stops, as when it's let go */
@@ -6683,8 +6781,29 @@ static void page_answered(int64_t id, int64_t win, int yes)
 	Item *it = &items[id - 1];
 	if (it->page_asking == 2)
 		it->page->file(it->page->self, yes && items[win - 1].chosen ? items[win - 1].chosen : NULL);
+	else if (it->page_asking == 3)
+		it->page->prompted(it->page->self, yes ? (items[win - 1].dialog_input ? items[win - 1].dialog_input : "") : NULL);
 	else
 		it->page->answered(it->page->self, yes);
+}
+
+/* a page's prompt: a question answered in words (initial: what's in its
+ * field to begin with); the page hears the words, or NULL (cancelled) */
+void cby_gui_page_prompt(int64_t id, const char *text, const char *initial)
+{
+	Item *it = item(id, K_PAGE);
+	it->page_asking = 3;
+	int64_t win = it->win;
+	set_str(&items[win - 1].dialog_input, initial ? initial : "");
+	if (scripted()) {
+		pending.kind = D_PROMPT;
+		pending.h = (Handler){ &page_tag, (void *)(intptr_t)id };
+		pending.win = win;
+		return;
+	}
+	open_dialog(win, D_PROMPT, text, (Handler){ &page_tag, (void *)(intptr_t)id });
+	if (items[win - 1].sw)
+		SDL_StartTextInput(items[win - 1].sw);
 }
 
 /* the clipboard's text, for a page to paste ("" when there's none) */
@@ -6762,6 +6881,8 @@ static void page_mouse(int64_t id, int what, double mx, double my, int button)
 			set_focus(it->win, id);
 		it = &items[id - 1];
 		it->page_mods |= held;
+		it->page_click_x = (int)(mx - it->x);
+		it->page_click_y = (int)(my - it->y);
 	} else if (what == CBY_PAGE_UP) {
 		it->page_mods &= ~held;
 	}
@@ -6850,14 +6971,89 @@ static uint32_t page_keysym(SDL_Keycode k, SDL_Scancode sc, SDL_Keymod mods)
 	return 0;
 }
 
+/* Typing. A key that makes a character (no Ctrl, Alt or Super with it)
+ * isn't handed on at once: it waits for the text it makes, which the
+ * keyboard's layout, a dead key (´ then e: é) or an input method (Chinese,
+ * Japanese) decides, and goes to the page as that character's key. Text
+ * with no key of its own (an input method's word) goes as a key a
+ * character. A key's letting go is the same key as its press. */
+static struct {
+	int64_t id;
+	SDL_Scancode sc;
+	uint32_t code;
+	unsigned mods;
+} page_waiting;                                    /* (id 0: none) */
+static uint32_t page_sent[SDL_SCANCODE_COUNT];     /* the keysym each key held went as */
+static uint32_t page_last_sent;                    /* (one sent at once, whose text may follow too: AltGr's) */
+
+static int page_key_makes_text(uint32_t sym, SDL_Keymod mods)
+{
+	int character = (sym >= 0x20 && sym < 0x7f) || (sym >= 0xa0 && sym <= 0xff) || (sym & 0xff000000u) == 0x01000000u;
+	return character && !(mods & (SDL_KMOD_CTRL | SDL_KMOD_GUI | SDL_KMOD_LALT));
+}
+
 static void page_key(int64_t id, int down, SDL_Keycode k, SDL_Keymod mods)
 {
 	Item *it = &items[id - 1];
 	if (!it->page)
 		return;
-	uint32_t sym = page_keysym(k, key_scancode, key_mod);
-	if (sym)
-		it->page->key(it->page->self, down, sym, page_keycode(key_scancode), mod_bits(mods));
+	SDL_Scancode sc = key_scancode < SDL_SCANCODE_COUNT ? key_scancode : SDL_SCANCODE_UNKNOWN;
+	uint32_t code = page_keycode(sc);
+	if (!down) {
+		uint32_t was = page_sent[sc];
+		if (page_waiting.id == id && page_waiting.sc == sc)
+			page_waiting.id = 0;   /* (it made no text: nothing went) */
+		if (was) {
+			page_sent[sc] = 0;
+			it->page->key(it->page->self, 0, was, code, mod_bits(mods));
+		}
+		return;
+	}
+	uint32_t sym = page_keysym(k, sc, key_mod);
+	if (!sym)
+		return;
+	if (page_key_makes_text(sym, key_mod)) {
+		page_waiting.id = id;
+		page_waiting.sc = sc;
+		page_waiting.code = code;
+		page_waiting.mods = mod_bits(mods);
+		return;
+	}
+	page_sent[sc] = sym;
+	page_last_sent = sym;
+	it->page->key(it->page->self, 1, sym, code, mod_bits(mods));
+}
+
+static uint32_t keysym_of_character(uint32_t c)
+{
+	return (c >= 0x20 && c < 0x7f) || (c >= 0xa0 && c <= 0xff) ? c : 0x01000000u | c;
+}
+
+static void page_text(int64_t id, const char *text)
+{
+	Item *it = &items[id - 1];
+	if (!it->page)
+		return;
+	int first = 1;
+	while (*text) {
+		uint32_t c = SDL_StepUTF8(&text, NULL);
+		if (!c)
+			break;
+		uint32_t sym = keysym_of_character(c);
+		if (first && page_waiting.id == id) {
+			/* the key that made it: let go when the key is */
+			page_sent[page_waiting.sc] = sym;
+			it->page->key(it->page->self, 1, sym, page_waiting.code, page_waiting.mods);
+			page_waiting.id = 0;
+		} else if (first && page_last_sent == sym) {
+			/* (its key went already, as itself) */
+		} else {
+			it->page->key(it->page->self, 1, sym, 0, 0);
+			it->page->key(it->page->self, 0, sym, 0, 0);
+		}
+		page_last_sent = 0;
+		first = 0;
+	}
 }
 
 static void draw_page(Item *it)
@@ -6911,6 +7107,23 @@ static void draw_page(Item *it)
 		SDL_FRect src = { 0, 0, (float)(clip.w * scale), (float)(clip.h * scale) };
 		SDL_RenderTexture(renderer, it->vtex, &src, &clip);
 	}
+	/* an input method's word, still being composed: by where the page was
+	 * clicked (its field, most likely), underlined, and its choices there */
+	Item *wi = &items[it->win - 1];
+	if (wi->focus == id_of(it)) {
+		double cx = it->x + it->page_click_x, cy = it->y + it->page_click_y + 14;
+		if (cx > it->x + it->w - 40)
+			cx = it->x + it->w - 40;
+		if (cy > it->y + it->h - FIELD_H)
+			cy = it->y + it->h - FIELD_H;
+		if (composing && composing[0] && composing_win == it->win) {
+			double tw_ = tw(composing);
+			boxed(cx, cy, tw_ + 16, FIELD_H, RADIUS, C_ACCENT, C_FIELD, 1);
+			draw_text(uifont(), UI_SIZE, cx + 8, cy + (FIELD_H - lh()) / 2, composing, C_TEXT);
+			fill_rect(cx + 8, cy + FIELD_H - 9, tw_, 1, C_TEXT);
+		}
+		tell_input_area(wi, cx, cy, FIELD_H, cx);
+	}
 }
 
 /* each of the window's pages told at once whether it has the keys (before
@@ -6940,6 +7153,10 @@ static int pages_tick(void)
 {
 	if (!page_pump)
 		return 0;
+	/* (a key that made no text by now: a dead key, or one an input method
+	 * took; it goes nowhere) */
+	page_waiting.id = 0;
+	page_last_sent = 0;
 	page_pump();
 	for (int64_t id = 1; id <= nitems; id++) {
 		if (items[id - 1].kind != K_PAGE || !items[id - 1].page)

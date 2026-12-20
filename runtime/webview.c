@@ -61,6 +61,7 @@ static void (*host_menu_close)(int64_t id);
 static void (*host_dialog)(int64_t id, int ask, const char *text);
 static void (*host_file)(int64_t id);
 static void (*host_cursor)(int64_t id, const char *name);
+static void (*host_prompt)(int64_t id, const char *text, const char *initial);
 
 static void find_host(void)
 {
@@ -78,11 +79,12 @@ static void find_host(void)
 	host_dialog = (void (*)(int64_t, int, const char *))dlsym(RTLD_DEFAULT, "cby_gui_page_dialog");
 	host_file = (void (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gui_page_file");
 	host_cursor = (void (*)(int64_t, const char *))dlsym(RTLD_DEFAULT, "cby_gui_page_cursor");
+	host_prompt = (void (*)(int64_t, const char *, const char *))dlsym(RTLD_DEFAULT, "cby_gui_page_prompt");
 	host_window_of = (int64_t (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gui_window_of");
 	host_call = (void (*)(void *, void *, int64_t))dlsym(RTLD_DEFAULT, "cby_gui_call");
 	if (!host_add_page || !host_add_page_beside || !host_remove_page || !host_focus || !host_clipboard ||
 	    !host_set_clipboard || !host_window_of || !host_call || !host_menu || !host_menu_close || !host_dialog || !host_file ||
-	    !host_cursor) {
+	    !host_cursor || !host_prompt) {
 		fprintf(stderr, "web: the gui library isn't loaded (a web view goes in a gui window: use gui)\n");
 		exit(1);
 	}
@@ -842,6 +844,10 @@ struct Page {
 	WebKitOptionMenu *menu;            /* its drop-down list, open */
 	WebKitScriptDialog *dialog;        /* its question, waiting for an answer */
 	WebKitFileChooserRequest *chooser; /* its file picker, waiting for a file */
+	int menu_shown;                    /* its right-click menu is open: what's in it, below */
+	int actions[16];
+	int nactions;
+	char *link, *picture;              /* the link, and the picture, it was opened on */
 };
 
 static WPEDisplay *display;
@@ -1008,6 +1014,19 @@ static void page_scroll(void *self, double x, double y, double dx, double dy, un
 		deliver(wv, wpe_event_scroll_new(wv, WPE_INPUT_SOURCE_MOUSE, now_ms(), (WPEModifiers)mods, -dx, dy, FALSE, FALSE, x, y));
 }
 
+/* what's on the desktop's clipboard (another program's, perhaps) handed
+ * to WPE's, for pasting */
+static void paste_from_desktop(void)
+{
+	if (!clipboard)
+		return;
+	WPEClipboardContent *c = wpe_clipboard_content_new();
+	wpe_clipboard_content_set_text(c, host_clipboard());
+	wpe_clipboard_set_content(clipboard, c);
+	wpe_clipboard_content_unref(c);
+	clipboard_seen = wpe_clipboard_get_change_count(clipboard);
+}
+
 static void page_key(void *self, int down, uint32_t sym, uint32_t code, unsigned mods)
 {
 	WPEView *wv = wpe_of(self);
@@ -1016,13 +1035,8 @@ static void page_key(void *self, int down, uint32_t sym, uint32_t code, unsigned
 	/* pasting: what's on the clipboard (another program's, perhaps) handed
 	 * to WPE's first */
 	int paste = ((mods & CBY_PAGE_CTRL) && (sym == 'v' || sym == 'V')) || ((mods & CBY_PAGE_SHIFT) && sym == 0xff63);
-	if (down && paste && clipboard) {
-		WPEClipboardContent *c = wpe_clipboard_content_new();
-		wpe_clipboard_content_set_text(c, host_clipboard());
-		wpe_clipboard_set_content(clipboard, c);
-		wpe_clipboard_content_unref(c);
-		clipboard_seen = wpe_clipboard_get_change_count(clipboard);
-	}
+	if (down && paste)
+		paste_from_desktop();
 	deliver(wv, wpe_event_keyboard_new(down ? WPE_EVENT_KEYBOARD_KEY_DOWN : WPE_EVENT_KEYBOARD_KEY_UP, wv,
 					   WPE_INPUT_SOURCE_KEYBOARD, now_ms(), (WPEModifiers)mods, code, sym));
 }
@@ -1078,6 +1092,7 @@ static gboolean show_menu(WebKitWebView *w, WebKitOptionMenu *m, WebKitRectangle
 	(void)w;
 	Page *p = data;
 	SAY("a drop-down list at %d, %d", r->x, r->y);
+	p->menu_shown = 0;
 	if (p->menu) {
 		WebKitOptionMenu *was = p->menu;
 		p->menu = NULL;
@@ -1110,9 +1125,107 @@ static gboolean show_menu(WebKitWebView *w, WebKitOptionMenu *m, WebKitRectangle
 	return TRUE;
 }
 
+/* ---- the right-click menu: Cabweb's own choices for where it was opened
+ * (a link, a picture, words chosen, a field), shown by gui as a page's
+ * list is. (WPE shows none of WebKit's.) */
+
+enum { DO_OPEN_LINK, DO_COPY_LINK, DO_SAVE_LINK, DO_OPEN_PICTURE, DO_COPY_PICTURE, DO_SAVE_PICTURE, DO_COPY, DO_CUT,
+       DO_PASTE, DO_SELECT_ALL, DO_BACK, DO_FORWARD, DO_RELOAD };
+
+static const char *const action_names[] = { "Open link in new tab", "Copy link address", "Download link",
+					     "Open picture in new tab", "Copy picture address", "Download picture",
+					     "Copy", "Cut", "Paste", "Select all", "Back", "Forward", "Reload" };
+
+static void paste_from_desktop(void);
+
+static void context_action(Page *p, int what)
+{
+	View *v = view(p->id);
+	const char *link = p->link ? p->link : "", *picture = p->picture ? p->picture : "";
+	switch (what) {
+	case DO_OPEN_LINK:
+	case DO_OPEN_PICTURE:
+		set_str(&v->wanted, what == DO_OPEN_LINK ? link : picture);
+		call(v, &v->open);
+		break;
+	case DO_COPY_LINK: host_set_clipboard(link); break;
+	case DO_COPY_PICTURE: host_set_clipboard(picture); break;
+	case DO_SAVE_LINK: webkit_web_view_download_uri(v->v, link); break;
+	case DO_SAVE_PICTURE: webkit_web_view_download_uri(v->v, picture); break;
+	case DO_COPY: webkit_web_view_execute_editing_command(v->v, WEBKIT_EDITING_COMMAND_COPY); break;
+	case DO_CUT: webkit_web_view_execute_editing_command(v->v, WEBKIT_EDITING_COMMAND_CUT); break;
+	case DO_PASTE:
+		paste_from_desktop();
+		webkit_web_view_execute_editing_command(v->v, WEBKIT_EDITING_COMMAND_PASTE);
+		break;
+	case DO_SELECT_ALL: webkit_web_view_execute_editing_command(v->v, WEBKIT_EDITING_COMMAND_SELECT_ALL); break;
+	case DO_BACK: webkit_web_view_go_back(v->v); break;
+	case DO_FORWARD: webkit_web_view_go_forward(v->v); break;
+	case DO_RELOAD: webkit_web_view_reload(v->v); break;
+	}
+}
+
+static gboolean context_menu(WebKitWebView *w, WebKitContextMenu *m, WebKitHitTestResult *hit, gpointer data)
+{
+	(void)m;
+	Page *p = data;
+	int n = 0, acts[16];
+	char off[16] = { 0 };
+	free(p->link);
+	free(p->picture);
+	p->link = p->picture = NULL;
+	if (webkit_hit_test_result_context_is_link(hit) && webkit_hit_test_result_get_link_uri(hit)) {
+		p->link = strdup(webkit_hit_test_result_get_link_uri(hit));
+		acts[n++] = DO_OPEN_LINK;
+		acts[n++] = DO_COPY_LINK;
+		acts[n++] = DO_SAVE_LINK;
+	}
+	if (webkit_hit_test_result_context_is_image(hit) && webkit_hit_test_result_get_image_uri(hit)) {
+		p->picture = strdup(webkit_hit_test_result_get_image_uri(hit));
+		acts[n++] = DO_OPEN_PICTURE;
+		acts[n++] = DO_COPY_PICTURE;
+		acts[n++] = DO_SAVE_PICTURE;
+	}
+	int editable = webkit_hit_test_result_context_is_editable(hit);
+	if (editable)
+		acts[n++] = DO_CUT;
+	if (editable || webkit_hit_test_result_context_is_selection(hit))
+		acts[n++] = DO_COPY;
+	if (editable) {
+		acts[n++] = DO_PASTE;
+		acts[n++] = DO_SELECT_ALL;
+	}
+	if (!n) {
+		/* (on the page itself) */
+		off[n] = !webkit_web_view_can_go_back(w);
+		acts[n++] = DO_BACK;
+		off[n] = !webkit_web_view_can_go_forward(w);
+		acts[n++] = DO_FORWARD;
+		acts[n++] = DO_RELOAD;
+		acts[n++] = DO_SELECT_ALL;
+	}
+	const char *labels[16];
+	for (int i = 0; i < n; i++)
+		labels[i] = action_names[acts[i]];
+	SAY("a right-click menu at %.0f, %.0f: %d choices", p->x, p->y, n);
+	/* (shown first: a menu open before, closed by it, is told so first) */
+	host_menu(view(p->id)->gid, labels, off, n, -1, (int)p->x, (int)p->y, 0, 0);
+	memcpy(p->actions, acts, sizeof acts);
+	p->nactions = n;
+	p->menu_shown = 1;
+	return TRUE;
+}
+
 static void page_chosen(void *self, int i)
 {
 	Page *p = self;
+	if (p->menu_shown && !p->menu) {
+		p->menu_shown = 0;
+		SAY("chosen from the right-click menu: %d", i);
+		if (i >= 0 && i < p->nactions)
+			context_action(p, p->actions[i]);
+		return;
+	}
 	WebKitOptionMenu *m = p->menu;
 	SAY("chosen from the list: %d%s", i, m ? "" : " (no list)");
 	if (!m)
@@ -1140,6 +1253,20 @@ static void page_answered(void *self, int yes)
 	webkit_script_dialog_unref(d);
 }
 
+/* a prompt answered: its words (NULL: cancelled, and the page hears null) */
+static void page_prompted(void *self, const char *text)
+{
+	Page *p = self;
+	WebKitScriptDialog *d = p->dialog;
+	if (!d)
+		return;
+	p->dialog = NULL;
+	if (text)
+		webkit_script_dialog_prompt_set_text(d, text);
+	webkit_script_dialog_close(d);
+	webkit_script_dialog_unref(d);
+}
+
 static gboolean script_dialog(WebKitWebView *w, WebKitScriptDialog *d, gpointer data)
 {
 	(void)w;
@@ -1151,11 +1278,14 @@ static gboolean script_dialog(WebKitWebView *w, WebKitScriptDialog *d, gpointer 
 		host_dialog(view(p->id)->gid, 0, text ? text : "");
 		return TRUE;
 	}
-	if (type == WEBKIT_SCRIPT_DIALOG_PROMPT)
-		return FALSE;   /* (WebKit's own answer: none, as if cancelled) */
 	if (p->dialog)
 		page_answered(p, 0);
 	p->dialog = webkit_script_dialog_ref(d);
+	if (type == WEBKIT_SCRIPT_DIALOG_PROMPT) {
+		const char *was = webkit_script_dialog_prompt_get_default_text(d);
+		host_prompt(view(p->id)->gid, text ? text : "", was ? was : "");
+		return TRUE;
+	}
 	if (type == WEBKIT_SCRIPT_DIALOG_BEFORE_UNLOAD_CONFIRM)
 		text = "Leave this page? What you've typed in it may not be kept.";
 	host_dialog(view(p->id)->gid, 1, text ? text : "");
@@ -1212,7 +1342,7 @@ static int64_t add_page(WebKitWebView *w, int64_t sess, int64_t beside, int64_t 
 	Page *p = calloc(1, sizeof *p);
 	p->src = (CbyPageSource){ CBY_PAGE_MAGIC, p,          page_pump,   page_picture,  page_serial, page_resize,
 				  page_shown,     page_focus, page_pointer, page_scroll, page_key,  page_chosen,
-				  page_answered,  page_file };
+				  page_answered,  page_file,  page_prompted };
 	p->id = nviews + 1;
 	int64_t gid = beside ? host_add_page_beside(beside, &p->src) : host_add_page(box, &p->src);
 	int64_t id = setup_view(w, sess, gid);
@@ -1224,6 +1354,7 @@ static int64_t add_page(WebKitWebView *w, int64_t sess, int64_t beside, int64_t 
 	g_signal_connect(w, "show-option-menu", G_CALLBACK(show_menu), p);
 	g_signal_connect(w, "script-dialog", G_CALLBACK(script_dialog), p);
 	g_signal_connect(w, "run-file-chooser", G_CALLBACK(file_chooser), p);
+	g_signal_connect(w, "context-menu", G_CALLBACK(context_menu), p);
 	return id;
 }
 
