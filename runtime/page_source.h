@@ -53,6 +53,9 @@ typedef struct CbyPageSource {
 	/* the words its prompt was answered with (cby_gui_page_prompt; NULL:
 	 * cancelled) */
 	void (*prompted)(void *self, const char *text);
+	/* text put in where the page's cursor is, all at once (an input
+	 * method's word: one change to the field, not a key a character) */
+	void (*insert)(void *self, const char *text);
 } CbyPageSource;
 
 #endif

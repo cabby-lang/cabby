@@ -35,7 +35,8 @@ What's different in gui windows:
   and Reload.
 - Typing goes to the page as keys, each as the character it made: the
   keyboard's layout, a dead key (´ then e) or an input method (Chinese,
-  Japanese) decides it. A word an input method is still composing shows
+  Japanese) decides it; an input method's word is put in all at once. A
+  word an input method is still composing shows
   by where the page was last clicked, underlined, until it's done.
 - What a page copies is put on the clipboard, and Ctrl+V pastes what's
   there; copying pictures, or dragging between programs, isn't yet.

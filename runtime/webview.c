@@ -1253,6 +1253,14 @@ static void page_answered(void *self, int yes)
 	webkit_script_dialog_unref(d);
 }
 
+/* text put in at the page's cursor all at once: an input method's word */
+static void page_insert(void *self, const char *text)
+{
+	Page *p = self;
+	SAY("text put in: %s", text);
+	webkit_web_view_execute_editing_command_with_argument(view(p->id)->v, "InsertText", text);
+}
+
 /* a prompt answered: its words (NULL: cancelled, and the page hears null) */
 static void page_prompted(void *self, const char *text)
 {
@@ -1342,7 +1350,7 @@ static int64_t add_page(WebKitWebView *w, int64_t sess, int64_t beside, int64_t 
 	Page *p = calloc(1, sizeof *p);
 	p->src = (CbyPageSource){ CBY_PAGE_MAGIC, p,          page_pump,   page_picture,  page_serial, page_resize,
 				  page_shown,     page_focus, page_pointer, page_scroll, page_key,  page_chosen,
-				  page_answered,  page_file,  page_prompted };
+				  page_answered,  page_file,  page_prompted, page_insert };
 	p->id = nviews + 1;
 	int64_t gid = beside ? host_add_page_beside(beside, &p->src) : host_add_page(box, &p->src);
 	int64_t id = setup_view(w, sess, gid);

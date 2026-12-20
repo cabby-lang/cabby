@@ -7034,26 +7034,23 @@ static void page_text(int64_t id, const char *text)
 	Item *it = &items[id - 1];
 	if (!it->page)
 		return;
-	int first = 1;
-	while (*text) {
-		uint32_t c = SDL_StepUTF8(&text, NULL);
-		if (!c)
-			break;
-		uint32_t sym = keysym_of_character(c);
-		if (first && page_waiting.id == id) {
-			/* the key that made it: let go when the key is */
-			page_sent[page_waiting.sc] = sym;
-			it->page->key(it->page->self, 1, sym, page_waiting.code, page_waiting.mods);
-			page_waiting.id = 0;
-		} else if (first && page_last_sent == sym) {
-			/* (its key went already, as itself) */
-		} else {
-			it->page->key(it->page->self, 1, sym, 0, 0);
-			it->page->key(it->page->self, 0, sym, 0, 0);
-		}
-		page_last_sent = 0;
-		first = 0;
+	const char *rest = text;
+	uint32_t c = SDL_StepUTF8(&rest, NULL);
+	if (!c)
+		return;
+	uint32_t sym = keysym_of_character(c);
+	if (page_waiting.id == id) {
+		/* its first character, as the key that made it (let go when the
+		 * key is) */
+		page_sent[page_waiting.sc] = sym;
+		it->page->key(it->page->self, 1, sym, page_waiting.code, page_waiting.mods);
+		page_waiting.id = 0;
+	} else if (page_last_sent != sym) {
+		rest = text;   /* (no key of its own: all of it put in at once) */
 	}
+	page_last_sent = 0;
+	if (*rest)
+		it->page->insert(it->page->self, rest);
 }
 
 static void draw_page(Item *it)
