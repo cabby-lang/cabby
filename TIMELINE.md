@@ -228,6 +228,7 @@ a section of their own.
 | 1.100.1 | 20 December | A library that wasn't built (WebKitGTK or FFmpeg missing when Cabby was) says what to install, compiling or running, and `make` says so last |
 | 1.100.2 | 20 December | A page's pop-ups (a sign-in with Google) are views of their own, still talking to the page that opened them (`on_new_view`, `on_close`) |
 | 1.101.0 | 20 December | `use web` in gui windows too: the same web views, drawn by WPE WebKit off screen and shown by gui |
+| 1.102.0 | 20 December | In gui windows, a page's right-click menu, its prompt, and input methods; under Cabpatch, gtk windows have no GTK title bar, and their on_focus is heard |
 
 ---
 
@@ -3647,6 +3648,21 @@ picker, the mouse pointer's shape) gui shows over the window. gui's
 script presses keys in a page (`text`, `press-key`), and its `wait` is a
 real one while there are pages. The tests run on Arch too now, for WPE.
 A canvas added 0 wide fills its room's width in gui, as in gtk.
+
+*Version 1.102.0.* What was still missing from web pages in gui windows:
+a right-click menu (the library's own, as WPE shows none: a link opened in
+a new tab, copied or downloaded, the same for a picture, Cut, Copy and
+Paste, Back, Forward and Reload), a page's `prompt` (gui's question with a
+field to answer in), and typing through an input method or a dead key:
+a key that makes a character waits for the text it makes, and goes to
+the page as that character; a word being composed shows by where the
+page was clicked. gui's script has `right-click` and `commit` for them.
+
+gtk windows under Cabpatch have none of GTK's own title bar and shadowed
+edge (GTK draws them itself on Wayland, whatever Cabpatch's rules said),
+and take the program's name as their app id, as gui's do, for Cabpatch's
+rules to match. A gtk window's `on_focus` handler is called now (it never
+was), so a program can light its cards while it has the keys.
 
 ## Along the way (dates not recorded)
 

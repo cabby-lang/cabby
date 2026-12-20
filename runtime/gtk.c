@@ -116,6 +116,7 @@ typedef struct Item {
 	int mouse_x, mouse_y;
 	char key[32];        /* the last key pressed in it (or, for a window, its own keys) */
 	Handler clicked, moved, keyed;   /* on_click, on_mouse_move, on_key (fn NULL: none); a window's on_key */
+	Handler focus_h;     /* windows: on_focus */
 	/* colors of the program's own (set_text_color, set_background) */
 	GtkCssProvider *css;
 	int has_ink, has_paper;
@@ -228,10 +229,32 @@ static void clear_strings(Item *it)
 static int started;
 static gboolean look_tick_start(gpointer data);
 
+/* under Cabpatch: it draws the title, or (a rule's headerless) none at all */
+static int under_cabpatch(void)
+{
+	const char *desktop = getenv("XDG_CURRENT_DESKTOP");
+	return getenv("CABPATCH_VERSION") || (desktop && strstr(desktop, "cabpatch"));
+}
+
 static void start(void)
 {
 	if (started)
 		return;
+#ifdef __linux__
+	/* the program's name as its app id (Wayland's, and X11's class), as
+	 * window managers' rules match it (`rule cabweb borderless`), as gui's
+	 * windows have: GTK's own, without an application, wasn't the
+	 * program's name */
+	if (!g_get_prgname() || strchr(g_get_prgname(), '/')) {
+		char exe[4096];
+		ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+		if (n > 0) {
+			exe[n] = 0;
+			const char *name = strrchr(exe, '/');
+			g_set_prgname(name ? name + 1 : exe);
+		}
+	}
+#endif
 	if (!gtk_init_check()) {
 		fprintf(stderr, "gtk: can't open a window: no display was found (is a graphical session running?)\n");
 		exit(1);
@@ -288,6 +311,14 @@ int64_t cby_gtk_window_new(void)
 	start();
 	GtkWidget *w = gtk_window_new();
 	gtk_window_set_default_size(GTK_WINDOW(w), 420, 300);
+	/* Under Cabpatch, none of GTK's own title bar, nor its shadowed edge
+	 * (GTK draws them itself on Wayland, whatever the window manager's
+	 * rules say): Cabpatch draws the title in its Cabby style, and a rule
+	 * (headerless, borderless) takes it away; in its minimal style a
+	 * window has none, as gui's have none. ($CABBY_GTK_TITLE=1 keeps
+	 * GTK's.) */
+	if (under_cabpatch() && !getenv("CABBY_GTK_TITLE"))
+		gtk_window_set_decorated(GTK_WINDOW(w), FALSE);
 	GtkWidget *frame = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);   /* a menu bar goes above the box */
 	GtkWidget *box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
 	gtk_widget_set_margin_top(box, 12);
@@ -1324,7 +1355,26 @@ int cby_gtk_canvas_drag_out(int64_t id, const char *paths) { (void)paths; item(i
 void cby_gtk_canvas_on_dragged_out(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
 int cby_gtk_canvas_dragged_as(int64_t id) { item(id, K_CANVAS); return 0; }
 int cby_gtk_window_has_focus(int64_t win) { return gtk_window_is_active(GTK_WINDOW(item(win, K_WINDOW)->w)); }
-void cby_gtk_window_on_focus(int64_t win, void *obj, void *fn) { (void)obj; (void)fn; item(win, K_WINDOW); }
+
+/* the window getting the keys, or losing them: its handler (a card's edge
+ * lit, or not) */
+static void focus_changed(GObject *o, GParamSpec *ps, gpointer data)
+{
+	(void)o;
+	(void)ps;
+	int64_t win = (int64_t)(intptr_t)data;
+	if (win >= 1 && win <= nitems && items[win - 1].focus_h.fn)
+		invoke(&items[win - 1].focus_h);
+}
+
+void cby_gtk_window_on_focus(int64_t win, void *obj, void *fn)
+{
+	Item *w = item(win, K_WINDOW);
+	int first = !w->focus_h.fn;
+	w->focus_h = (Handler){ obj, fn, win };
+	if (first)
+		g_signal_connect(w->w, "notify::is-active", G_CALLBACK(focus_changed), (gpointer)(intptr_t)win);
+}
 
 /* the keyboard's Ctrl and Shift, held now */
 static GdkModifierType modifiers(void)

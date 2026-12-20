@@ -1135,6 +1135,8 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `drag <x1> <y1> <x2> <y2>` | presses the mouse at one place and lets go at the other (gui only) |
 | `press-key <key>` | presses a key in the window, as SDL names it: `Return`, `Left`, `Ctrl+Z`, `Alt+Left` (gui only) |
 | `text <words>` | types the words into what has the keys; into a web page, as each one's key pressed (gui only) |
+| `right-click <x> <y>` | a right click there in the window, as a person would make it (gui only) |
+| `commit <text>` | an input method's word, done: typed as it sends it, with no keys (gui only) |
 | `compose <text>` | an input method composing (shown underlined, not yet typed); `compose` alone ends it (gui only) |
 | `wait <ms>` | lets the window run (and its timers fire) for that long |
 | `pause <ms>` | really waits that long, answering what's asked meanwhile: a screen reader's questions, another program's D-Bus calls (gui only) |

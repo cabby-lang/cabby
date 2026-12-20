@@ -1,0 +1,41 @@
+// More of what a page asks of a gui window: its right-click menu (on a
+// link: "Open link in new tab", the program's on_open), a prompt (answered
+// in words), and an input method's word typed into a field.
+//script: wait 4000; right-click 40 15; wait 800; press-key Down; press-key Return; wait 500; mouse 60 65; wait 800; answer Thomas; wait 800; mouse 60 115; wait 300; text a; commit 你好; wait 1500; close
+use gui
+use web
+
+str page {
+	return "<html><body style='margin:0'>" +
+	"<a href='http://localhost:1/elsewhere.html' style='position:absolute;left:0;top:0;width:150px;height:30px;display:block'>Elsewhere</a>" +
+	"<button style='position:absolute;left:0;top:50px;width:150px;height:30px' onclick='tell(\"named \" + prompt(\"Name?\", \"Tom\"))'>Ask</button>" +
+	"<input style='position:absolute;left:0;top:100px;width:200px;height:30px' oninput='tell(\"typed \" + this.value)'>" +
+	"<script>function tell(t) { window.webkit.messageHandlers.cabby.postMessage(t) }</script></body></html>"
+}
+
+object tester : gui.window {
+	web.view Page
+	void build {
+		set_size 400, 300
+		set_margin 0
+		Page = web.add_view self
+		Page.on_message heard
+		Page.on_open opened
+		Page.show_html page, ""
+	}
+	void heard {
+		println Page.message
+	}
+	void opened {
+		println "wants", Page.wanted
+	}
+}
+
+int main {
+	tester t
+	t.run
+}
+//> wants http://localhost:1/elsewhere.html
+//> named Thomas
+//> typed a
+//> typed a你好
