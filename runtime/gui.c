@@ -200,6 +200,10 @@ typedef struct Item {
 	int page_w, page_h, page_shown, page_focus;
 	double page_scale;
 	unsigned page_mods;   /* the mouse buttons held over it */
+	char *page_off;       /* its drop-down list's choices that can't be chosen (opts: the choices) */
+	int menu_x, menu_y, menu_w, menu_h;   /* where on the page the list drops from */
+	int page_asking;      /* what it's asked the window: a question (1), or for a file (2) */
+	int page_cursor;      /* the mouse pointer's shape over it (an SDL_SystemCursor) */
 } Item;
 
 /* (videos: below) */
@@ -256,8 +260,17 @@ static void dirty(int64_t id)
 	}
 }
 
+/* (a page's question or file dialog: answered to the page, not to Cabby) */
+static int page_tag;
+static void page_answered(int64_t id, int64_t win, int yes);
+
 static void call(Handler h, int64_t win)
 {
+	if (h.obj == &page_tag) {
+		page_answered((int64_t)(intptr_t)h.fn, win, 1);
+		dirty(win);
+		return;
+	}
 	if (h.fn && window_alive(win))
 		invoke(h);
 	dirty(win);
@@ -1626,7 +1639,9 @@ static void answer_dialog(int64_t win, int button)
 	Handler h = w->dialog_h;
 	w->dialog = 0;
 	w->dirty = 1;
-	if (kind == D_ASK && button == 1)
+	if (h.obj == &page_tag && kind == D_ASK)
+		page_answered((int64_t)(intptr_t)h.fn, win, button == 1);
+	else if (kind == D_ASK && button == 1)
 		call(h, win);
 }
 
@@ -3842,6 +3857,7 @@ static void draw_item_now(int64_t id, int64_t win)
  * button's choices, or a menu */
 
 static int popup_hover = -1;
+static int popup_top;   /* (a long list scrolled: its first row shown) */
 
 /* the menu's rows: an item is ROW_H tall, a dividing line 9 */
 static double menu_row_y(Item *m, int i)
@@ -3889,6 +3905,17 @@ static void popup_rect(int64_t win, double *x, double *y, double *w, double *h)
 	} else if (p->kind == K_FONT) {
 		*w = 240;
 		*h = n * ROW_H + 8;
+	} else if (p->kind == K_PAGE) {
+		/* (from where the page's own list is: under it, or over it) */
+		double widest = p->menu_w;
+		for (int i = 0; i < n; i++)
+			if (tw(p->opts[i]) + 52 > widest)
+				widest = tw(p->opts[i]) + 52;
+		*w = widest;
+		*h = n * ROW_H + 8;
+		ax = p->x + p->menu_x;
+		ay = p->y + p->menu_y + p->menu_h + 2;
+		above = p->y + p->menu_y - 2;
 	} else {
 		*w = p->w;
 		*h = n * ROW_H + 8;
@@ -3924,8 +3951,33 @@ static int popup_at(int64_t win, double mx, double my)
 		}
 		return -1;
 	}
-	int i = (int)floor((my - y - 4) / ROW_H);
+	int i = (int)floor((my - y - 4) / ROW_H) + popup_top;
+	if (p->kind == K_PAGE && i >= 0 && i < p->nopts && p->page_off && p->page_off[i])
+		return -1;
 	return i >= 0 && i < popup_count(p) ? i : -1;
+}
+
+/* how many of a list's rows show at once */
+static int popup_rows(int64_t win)
+{
+	double x, y, w, h;
+	popup_rect(win, &x, &y, &w, &h);
+	int rows = (int)floor((h - 8) / ROW_H);
+	return rows < 1 ? 1 : rows;
+}
+
+/* a long list scrolled so that its row i shows */
+static void popup_show_row(int64_t win, int i)
+{
+	int rows = popup_rows(win), n = popup_count(&items[items[win - 1].popup - 1]);
+	if (i >= 0 && i < popup_top)
+		popup_top = i;
+	if (i >= popup_top + rows)
+		popup_top = i - rows + 1;
+	if (popup_top > n - rows)
+		popup_top = n - rows;
+	if (popup_top < 0)
+		popup_top = 0;
 }
 
 static void draw_popup(int64_t win)
@@ -3960,8 +4012,10 @@ static void draw_popup(int64_t win)
 		}
 	} else {
 		int n = popup_count(p);
-		for (int i = 0; i < n; i++) {
-			double ry = y + 4 + i * ROW_H;
+		for (int i = popup_top; i < n; i++) {
+			double ry = y + 4 + (i - popup_top) * ROW_H;
+			if (ry > y + h)
+				break;
 			if (i == popup_hover)
 				fill_rect(x + 1, ry, w - 2, ROW_H, C_SELECTION);
 			if (p->kind == K_FONT) {
@@ -3971,7 +4025,8 @@ static void draw_popup(int64_t win)
 				if (!strcmp(offered_fonts[i], p->text))
 					draw_check_mark(x + w - 28, ry + (ROW_H - 18) / 2, C_TEXT);
 			} else {
-				draw_text(uifont(), UI_SIZE, x + 12, ry + (ROW_H - lh()) / 2, p->opts[i], C_TEXT);
+				int off = p->kind == K_PAGE && p->page_off && p->page_off[i];
+				draw_text(uifont(), UI_SIZE, x + 12, ry + (ROW_H - lh()) / 2, p->opts[i], off ? C_DIM : C_TEXT);
 				if (i == p->selected)
 					draw_check_mark(x + w - 28, ry + (ROW_H - 18) / 2, C_TEXT);
 			}
@@ -4111,8 +4166,11 @@ static void open_popup(int64_t win, int64_t id)
 		return;
 	items[win - 1].popup = id;
 	popup_hover = -1;
-	if (p->kind == K_CHOICE)
+	popup_top = 0;
+	if (p->kind == K_CHOICE || p->kind == K_PAGE)
 		popup_hover = p->selected;
+	if (popup_hover >= 0)
+		popup_show_row(win, popup_hover);
 	else if (p->kind == K_FONT)
 		for (int i = 0; offered_fonts[i]; i++)
 			if (!strcmp(offered_fonts[i], p->text))
@@ -4122,14 +4180,27 @@ static void open_popup(int64_t win, int64_t id)
 
 static void close_popup(int64_t win)
 {
+	int64_t id = items[win - 1].popup;
 	items[win - 1].popup = 0;
 	items[win - 1].dirty = 1;
+	/* (a page's list closed with nothing chosen: the page is told) */
+	if (id && items[id - 1].kind == K_PAGE && items[id - 1].page)
+		items[id - 1].page->chosen(items[id - 1].page->self, -1);
 }
 
 /* the popup's choice i, chosen */
 static void choose(int64_t win, int i)
 {
 	int64_t id = items[win - 1].popup;
+	if (id && items[id - 1].kind == K_PAGE) {
+		if (i >= 0 && i < items[id - 1].nopts && items[id - 1].page_off && items[id - 1].page_off[i])
+			return;   /* (a group's heading: not a choice) */
+		items[win - 1].popup = 0;
+		items[win - 1].dirty = 1;
+		if (items[id - 1].page)
+			items[id - 1].page->chosen(items[id - 1].page->self, i);
+		return;
+	}
 	close_popup(win);
 	if (i < 0)
 		return;
@@ -4383,6 +4454,13 @@ static double wheel_dx;   /* (the wheel's sideways steps, for a page) */
 
 static void wheel(int64_t win, double mx, double my, double dy)
 {
+	if (items[win - 1].popup && items[items[win - 1].popup - 1].kind != K_MENU) {
+		/* (a long list, scrolled) */
+		popup_top -= (int)(dy > 0 ? ceil(dy) : floor(dy)) * 3;
+		popup_show_row(win, -1);
+		items[win - 1].dirty = 1;
+		return;
+	}
 	if (items[win - 1].dialog == D_FILES) {
 		files_wheel(dy);
 		items[win - 1].dirty = 1;
@@ -4508,6 +4586,8 @@ static void popup_key(int64_t win, SDL_Keycode k)
 	} else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
 		choose(win, popup_hover);
 	}
+	if (items[win - 1].popup && across == 1 && p->kind != K_MENU)
+		popup_show_row(win, popup_hover);
 	items[win - 1].dirty = 1;
 }
 
@@ -6271,7 +6351,9 @@ static void run_script_steps(int64_t win)
 			if (kind == D_NONE) {
 				fprintf(stderr, "gui script: '%s' but no dialog is open\n", cmd);
 			} else if (cmd[0] == 'a') {
-				if (kind == D_ASK && strcmp(cmd + 7, "yes") == 0)
+				if (kind == D_ASK && h.obj == &page_tag)
+					page_answered((int64_t)(intptr_t)h.fn, pw, strcmp(cmd + 7, "yes") == 0);
+				else if (kind == D_ASK && strcmp(cmd + 7, "yes") == 0)
 					call(h, pw);
 			} else if (cmd[0] == 'p' && kind != D_ASK) {
 				set_chosen(pw, cmd + 5);
@@ -6496,6 +6578,8 @@ void cby_gui_remove_page(int64_t id)
 			}
 	}
 	Item *w = &items[it->win - 1];
+	if (w->popup == id)
+		w->popup = 0;
 	if (w->focus == id)
 		w->focus = 0;
 	if (w->hover == id)
@@ -6525,11 +6609,128 @@ void cby_gui_call(void *obj, void *fn, int64_t win)
 			items[i - 1].dirty = 1;
 }
 
+/* a page's own drop-down list (a <select>): its choices (off: those that
+ * can't be chosen, as a group's heading), dropping from x, y, w, h on the
+ * page. The page hears which was chosen (-1: none) */
+void cby_gui_page_menu(int64_t id, const char *const *labels, const char *off, int n, int selected, int x, int y, int w,
+		       int h)
+{
+	Item *it = item(id, K_PAGE);
+	for (int i = 0; i < it->nopts; i++)
+		free(it->opts[i]);
+	free(it->opts);
+	free(it->page_off);
+	it->opts = calloc((size_t)(n > 0 ? n : 1), sizeof *it->opts);
+	it->page_off = calloc((size_t)(n > 0 ? n : 1), 1);
+	for (int i = 0; i < n; i++) {
+		it->opts[i] = strdup(labels[i] ? labels[i] : "");
+		it->page_off[i] = off ? off[i] : 0;
+	}
+	it->nopts = n;
+	it->selected = selected;
+	it->menu_x = x;
+	it->menu_y = y;
+	it->menu_w = w;
+	it->menu_h = h;
+	int64_t win = it->win;
+	if (items[win - 1].popup)
+		close_popup(win);
+	if (n > 0)
+		open_popup(win, id);
+	else if (it->page)
+		it->page->chosen(it->page->self, -1);
+}
+
+/* the page's list closed by the page itself (it went elsewhere) */
+void cby_gui_page_menu_close(int64_t id)
+{
+	Item *it = item(id, K_PAGE);
+	if (items[it->win - 1].popup == id) {
+		items[it->win - 1].popup = 0;
+		items[it->win - 1].dirty = 1;
+	}
+}
+
+/* a page's alert (ask 0: a message), or its question (ask 1: OK or
+ * Cancel), over the window: the page hears the answer */
+void cby_gui_page_dialog(int64_t id, int ask, const char *text)
+{
+	Item *it = item(id, K_PAGE);
+	it->page_asking = 1;
+	if (!ask) {
+		cby_gui_show_message(it->win, text);
+		return;
+	}
+	cby_gui_ask(it->win, text, &page_tag, (void *)(intptr_t)id);
+}
+
+/* a page's file picker (an <input type=file>): the page hears the file */
+void cby_gui_page_file(int64_t id)
+{
+	Item *it = item(id, K_PAGE);
+	it->page_asking = 2;
+	file_dialog(it->win, D_OPEN, NULL, &page_tag, (void *)(intptr_t)id);
+}
+
+static void page_answered(int64_t id, int64_t win, int yes)
+{
+	if (id < 1 || id > nitems || items[id - 1].kind != K_PAGE || !items[id - 1].page)
+		return;
+	Item *it = &items[id - 1];
+	if (it->page_asking == 2)
+		it->page->file(it->page->self, yes && items[win - 1].chosen ? items[win - 1].chosen : NULL);
+	else
+		it->page->answered(it->page->self, yes);
+}
+
 /* the clipboard's text, for a page to paste ("" when there's none) */
 const char *cby_gui_page_clipboard(void)
 {
 	cby_gui_clipboard_length();
 	return clip_text ? clip_text : "";
+}
+
+/* the mouse pointer's shape: the page's over it, the usual elsewhere */
+static void pointer_shape(int shape)
+{
+	static SDL_Cursor *made[SDL_SYSTEM_CURSOR_COUNT];
+	static int now = -1;
+	if (shape < 0 || shape >= SDL_SYSTEM_CURSOR_COUNT || shape == now || scripted())
+		return;
+	if (!made[shape])
+		made[shape] = SDL_CreateSystemCursor((SDL_SystemCursor)shape);
+	if (made[shape]) {
+		SDL_SetCursor(made[shape]);
+		now = shape;
+	}
+}
+
+/* the shape a page wants (by CSS's names, as WebKit gives them) */
+void cby_gui_page_cursor(int64_t id, const char *name)
+{
+	static const struct { const char *name; SDL_SystemCursor shape; } shapes[] = {
+		{ "pointer", SDL_SYSTEM_CURSOR_POINTER }, { "text", SDL_SYSTEM_CURSOR_TEXT },
+		{ "vertical-text", SDL_SYSTEM_CURSOR_TEXT }, { "wait", SDL_SYSTEM_CURSOR_WAIT },
+		{ "progress", SDL_SYSTEM_CURSOR_PROGRESS }, { "crosshair", SDL_SYSTEM_CURSOR_CROSSHAIR },
+		{ "cell", SDL_SYSTEM_CURSOR_CROSSHAIR }, { "move", SDL_SYSTEM_CURSOR_MOVE },
+		{ "grab", SDL_SYSTEM_CURSOR_MOVE }, { "grabbing", SDL_SYSTEM_CURSOR_MOVE },
+		{ "all-scroll", SDL_SYSTEM_CURSOR_MOVE }, { "not-allowed", SDL_SYSTEM_CURSOR_NOT_ALLOWED },
+		{ "no-drop", SDL_SYSTEM_CURSOR_NOT_ALLOWED }, { "ew-resize", SDL_SYSTEM_CURSOR_EW_RESIZE },
+		{ "col-resize", SDL_SYSTEM_CURSOR_EW_RESIZE }, { "e-resize", SDL_SYSTEM_CURSOR_E_RESIZE },
+		{ "w-resize", SDL_SYSTEM_CURSOR_W_RESIZE }, { "ns-resize", SDL_SYSTEM_CURSOR_NS_RESIZE },
+		{ "row-resize", SDL_SYSTEM_CURSOR_NS_RESIZE }, { "n-resize", SDL_SYSTEM_CURSOR_N_RESIZE },
+		{ "s-resize", SDL_SYSTEM_CURSOR_S_RESIZE }, { "nesw-resize", SDL_SYSTEM_CURSOR_NESW_RESIZE },
+		{ "ne-resize", SDL_SYSTEM_CURSOR_NE_RESIZE }, { "sw-resize", SDL_SYSTEM_CURSOR_SW_RESIZE },
+		{ "nwse-resize", SDL_SYSTEM_CURSOR_NWSE_RESIZE }, { "nw-resize", SDL_SYSTEM_CURSOR_NW_RESIZE },
+		{ "se-resize", SDL_SYSTEM_CURSOR_SE_RESIZE },
+	};
+	Item *it = item(id, K_PAGE);
+	it->page_cursor = SDL_SYSTEM_CURSOR_DEFAULT;
+	for (size_t i = 0; i < sizeof shapes / sizeof *shapes; i++)
+		if (name && strcmp(name, shapes[i].name) == 0)
+			it->page_cursor = shapes[i].shape;
+	if (items[it->win - 1].hover == id)
+		pointer_shape(it->page_cursor);
 }
 
 static unsigned mod_bits(SDL_Keymod m)
@@ -6555,6 +6756,7 @@ static void page_mouse(int64_t id, int what, double mx, double my, int button)
 			set_focus(it->win, id);
 		it->page_mods |= held;
 	}
+	pointer_shape(what == CBY_PAGE_LEAVE ? SDL_SYSTEM_CURSOR_DEFAULT : it->page_cursor);
 	double x = what == CBY_PAGE_LEAVE ? -1 : mx - it->x, y = what == CBY_PAGE_LEAVE ? -1 : my - it->y;
 	it->page->pointer(it->page->self, what, x, y, button, mod_bits(SDL_GetModState()) | it->page_mods,
 			  what == CBY_PAGE_DOWN && button == 1 ? clicks : 1);

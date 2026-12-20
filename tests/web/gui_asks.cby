@@ -1,0 +1,37 @@
+// What a page asks of the window, in gui windows (WebKitGTK shows these
+// itself; in WPE gui does): its drop-down list, its question (confirm)
+// and its file picker.
+//script: wait 4000; mouse 60 15; wait 800; press-key Down; press-key Return; wait 800; mouse 60 65; wait 800; answer yes; wait 800; mouse 40 115; wait 800; pick /etc/hostname; wait 1500; close
+use gui
+use web
+
+str page {
+	return "<html><body style='margin:0'>" +
+	"<select id=s style='position:absolute;left:0;top:0;width:150px;height:30px' onchange='tell(\"chose \" + this.value)'>" +
+	"<option value=a>A</option><option value=b>B</option><option value=c>C</option></select>" +
+	"<button style='position:absolute;left:0;top:50px;width:150px;height:30px' onclick='tell(\"confirmed \" + confirm(\"Sure?\"))'>Ask</button>" +
+	"<input type=file style='position:absolute;left:0;top:100px;width:250px;height:30px' onchange='tell(\"file \" + this.files[0].name)'>" +
+	"<script>function tell(t) { window.webkit.messageHandlers.cabby.postMessage(t) }</script></body></html>"
+}
+
+object tester : gui.window {
+	web.view Page
+	void build {
+		set_size 400, 300
+		set_margin 0
+		Page = web.add_view self
+		Page.on_message heard
+		Page.show_html page, ""
+	}
+	void heard {
+		println Page.message
+	}
+}
+
+int main {
+	tester t
+	t.run
+}
+//> chose b
+//> confirmed true
+//> file hostname

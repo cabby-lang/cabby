@@ -25,6 +25,10 @@ WebKit 2.52 or later, with its WPE Platform: `wpewebkit` on Arch. Debian
 
 What's different in gui windows:
 
+- A page's drop-down lists, its alerts and questions (`alert`,
+  `confirm`), and its file picker are gui's own, over the window. A
+  page's `prompt` isn't asked yet (the page hears no answer), and there's
+  no right-click menu.
 - Typing goes to the page as keys (as a keyboard sends them), so an input
   method's composing (for Chinese, say) isn't passed on yet.
 - What a page copies is put on the clipboard, and Ctrl+V pastes what's

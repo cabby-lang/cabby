@@ -55,6 +55,12 @@ static void (*host_remove_page)(int64_t id);
 static void (*host_focus)(int64_t id);
 static const char *(*host_clipboard)(void);
 static void (*host_set_clipboard)(const char *text);
+static void (*host_menu)(int64_t id, const char *const *labels, const char *off, int n, int selected, int x, int y, int w,
+			 int h);
+static void (*host_menu_close)(int64_t id);
+static void (*host_dialog)(int64_t id, int ask, const char *text);
+static void (*host_file)(int64_t id);
+static void (*host_cursor)(int64_t id, const char *name);
 
 static void find_host(void)
 {
@@ -66,10 +72,17 @@ static void find_host(void)
 	host_focus = (void (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gui_focus_item");
 	host_clipboard = (const char *(*)(void))dlsym(RTLD_DEFAULT, "cby_gui_page_clipboard");
 	host_set_clipboard = (void (*)(const char *))dlsym(RTLD_DEFAULT, "cby_gui_set_clipboard");
+	host_menu = (void (*)(int64_t, const char *const *, const char *, int, int, int, int, int, int))dlsym(RTLD_DEFAULT,
+														  "cby_gui_page_menu");
+	host_menu_close = (void (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gui_page_menu_close");
+	host_dialog = (void (*)(int64_t, int, const char *))dlsym(RTLD_DEFAULT, "cby_gui_page_dialog");
+	host_file = (void (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gui_page_file");
+	host_cursor = (void (*)(int64_t, const char *))dlsym(RTLD_DEFAULT, "cby_gui_page_cursor");
 	host_window_of = (int64_t (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gui_window_of");
 	host_call = (void (*)(void *, void *, int64_t))dlsym(RTLD_DEFAULT, "cby_gui_call");
 	if (!host_add_page || !host_add_page_beside || !host_remove_page || !host_focus || !host_clipboard ||
-	    !host_set_clipboard || !host_window_of || !host_call) {
+	    !host_set_clipboard || !host_window_of || !host_call || !host_menu || !host_menu_close || !host_dialog || !host_file ||
+	    !host_cursor) {
 		fprintf(stderr, "web: the gui library isn't loaded (a web view goes in a gui window: use gui)\n");
 		exit(1);
 	}
@@ -826,6 +839,9 @@ struct Page {
 	double x, y;          /* where the mouse was */
 	int clicks;
 	int focus, shown;
+	WebKitOptionMenu *menu;            /* its drop-down list, open */
+	WebKitScriptDialog *dialog;        /* its question, waiting for an answer */
+	WebKitFileChooserRequest *chooser; /* its file picker, waiting for a file */
 };
 
 static WPEDisplay *display;
@@ -1030,6 +1046,142 @@ static void rendered(WPEView *wv, WPEBuffer *b, gpointer data)
 	}
 }
 
+/* ---- what WebKitGTK shows by itself, and WPE leaves to the program: a
+ * page's drop-down lists, its alerts and questions, its file picker. gui
+ * shows them over the window. */
+
+static void menu_closed(WebKitOptionMenu *m, gpointer data)
+{
+	Page *p = data;
+	if (p->menu != m)
+		return;
+	p->menu = NULL;
+	host_menu_close(view(p->id)->gid);
+	g_object_unref(m);
+}
+
+static gboolean show_menu(WebKitWebView *w, WebKitOptionMenu *m, WebKitRectangle *r, gpointer data)
+{
+	(void)w;
+	Page *p = data;
+	if (p->menu) {
+		WebKitOptionMenu *was = p->menu;
+		p->menu = NULL;
+		webkit_option_menu_close(was);
+		g_object_unref(was);
+	}
+	p->menu = g_object_ref(m);
+	g_signal_connect(m, "close", G_CALLBACK(menu_closed), p);
+	guint n = webkit_option_menu_get_n_items(m);
+	const char **labels = calloc(n ? n : 1, sizeof *labels);
+	char **made = calloc(n ? n : 1, sizeof *made);
+	char *off = calloc(n ? n : 1, 1);
+	int selected = -1;
+	for (guint i = 0; i < n; i++) {
+		WebKitOptionMenuItem *it = webkit_option_menu_get_item(m, i);
+		const char *l = webkit_option_menu_item_get_label(it);
+		/* (a group's choices under its heading, set in) */
+		made[i] = g_strdup_printf("%s%s", webkit_option_menu_item_is_group_child(it) ? "    " : "", l ? l : "");
+		labels[i] = made[i];
+		off[i] = webkit_option_menu_item_is_group_label(it) || !webkit_option_menu_item_is_enabled(it);
+		if (webkit_option_menu_item_is_selected(it))
+			selected = (int)i;
+	}
+	host_menu(view(p->id)->gid, labels, off, (int)n, selected, r->x, r->y, r->width, r->height);
+	for (guint i = 0; i < n; i++)
+		g_free(made[i]);
+	free(made);
+	free(labels);
+	free(off);
+	return TRUE;
+}
+
+static void page_chosen(void *self, int i)
+{
+	Page *p = self;
+	WebKitOptionMenu *m = p->menu;
+	if (!m)
+		return;
+	g_object_ref(m);
+	if (i >= 0 && (guint)i < webkit_option_menu_get_n_items(m))
+		webkit_option_menu_activate_item(m, (guint)i);
+	webkit_option_menu_close(m);
+	if (p->menu == m) {   /* (closed, but not by its "close") */
+		p->menu = NULL;
+		g_object_unref(m);
+	}
+	g_object_unref(m);
+}
+
+static void page_answered(void *self, int yes)
+{
+	Page *p = self;
+	WebKitScriptDialog *d = p->dialog;
+	if (!d)
+		return;
+	p->dialog = NULL;
+	webkit_script_dialog_confirm_set_confirmed(d, yes);
+	webkit_script_dialog_close(d);
+	webkit_script_dialog_unref(d);
+}
+
+static gboolean script_dialog(WebKitWebView *w, WebKitScriptDialog *d, gpointer data)
+{
+	(void)w;
+	Page *p = data;
+	WebKitScriptDialogType type = webkit_script_dialog_get_dialog_type(d);
+	const char *text = webkit_script_dialog_get_message(d);
+	if (type == WEBKIT_SCRIPT_DIALOG_ALERT) {
+		host_dialog(view(p->id)->gid, 0, text ? text : "");
+		return TRUE;
+	}
+	if (type == WEBKIT_SCRIPT_DIALOG_PROMPT)
+		return FALSE;   /* (WebKit's own answer: none, as if cancelled) */
+	if (p->dialog)
+		page_answered(p, 0);
+	p->dialog = webkit_script_dialog_ref(d);
+	if (type == WEBKIT_SCRIPT_DIALOG_BEFORE_UNLOAD_CONFIRM)
+		text = "Leave this page? What you've typed in it may not be kept.";
+	host_dialog(view(p->id)->gid, 1, text ? text : "");
+	return TRUE;
+}
+
+static void page_file(void *self, const char *path)
+{
+	Page *p = self;
+	WebKitFileChooserRequest *r = p->chooser;
+	if (!r)
+		return;
+	p->chooser = NULL;
+	if (path) {
+		const char *files[] = { path, NULL };
+		webkit_file_chooser_request_select_files(r, files);
+	} else {
+		webkit_file_chooser_request_cancel(r);
+	}
+	g_object_unref(r);
+}
+
+static gboolean file_chooser(WebKitWebView *w, WebKitFileChooserRequest *r, gpointer data)
+{
+	(void)w;
+	Page *p = data;
+	if (p->chooser)
+		page_file(p, NULL);
+	p->chooser = g_object_ref(r);
+	host_file(view(p->id)->gid);
+	return TRUE;
+}
+
+/* the mouse pointer's shape a page wants (a hand over a link): WPE's
+ * headless view keeps it to itself, so its class is given this */
+static void cursor_named(WPEView *wv, const char *name)
+{
+	for (int i = 0; i < nviews; i++)
+		if (views[i].page && webkit_web_view_get_wpe_view(views[i].v) == wv)
+			host_cursor(views[i].gid, name);
+}
+
 /* a view made (by add_view, or as a page opened it), put in the gui
  * window: in the box, or beside the item beside */
 static int64_t add_page(WebKitWebView *w, int64_t sess, int64_t beside, int64_t box)
@@ -1041,13 +1193,20 @@ static int64_t add_page(WebKitWebView *w, int64_t sess, int64_t beside, int64_t 
 		exit(1);
 	}
 	Page *p = calloc(1, sizeof *p);
-	p->src = (CbyPageSource){ CBY_PAGE_MAGIC, p,          page_pump, page_picture, page_serial, page_resize,
-				  page_shown,     page_focus, page_pointer, page_scroll, page_key };
+	p->src = (CbyPageSource){ CBY_PAGE_MAGIC, p,          page_pump,   page_picture,  page_serial, page_resize,
+				  page_shown,     page_focus, page_pointer, page_scroll, page_key,  page_chosen,
+				  page_answered,  page_file };
 	p->id = nviews + 1;
 	int64_t gid = beside ? host_add_page_beside(beside, &p->src) : host_add_page(box, &p->src);
 	int64_t id = setup_view(w, sess, gid);
 	view(id)->page = p;
 	g_signal_connect(wv, "buffer-rendered", G_CALLBACK(rendered), p);
+	WPEViewClass *k = WPE_VIEW_GET_CLASS(wv);
+	if (k->set_cursor_from_name != cursor_named)
+		k->set_cursor_from_name = cursor_named;
+	g_signal_connect(w, "show-option-menu", G_CALLBACK(show_menu), p);
+	g_signal_connect(w, "script-dialog", G_CALLBACK(script_dialog), p);
+	g_signal_connect(w, "run-file-chooser", G_CALLBACK(file_chooser), p);
 	return id;
 }
 

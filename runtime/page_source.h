@@ -43,6 +43,13 @@ typedef struct CbyPageSource {
 	/* a key: keysym is X's (XKB's) name for it, as the layout makes it with
 	 * the keys held; keycode the key's own number (Linux's, plus 8) */
 	void (*key)(void *self, int down, uint32_t keysym, uint32_t keycode, unsigned mods);
+	/* answers to what the page asked the window (cby_gui_page_menu,
+	 * cby_gui_page_dialog, cby_gui_page_file): the choice from its
+	 * drop-down list (-1: none), yes or no to its question, the file
+	 * chosen (NULL: none) */
+	void (*chosen)(void *self, int index);
+	void (*answered)(void *self, int yes);
+	void (*file)(void *self, const char *path);
 } CbyPageSource;
 
 #endif
