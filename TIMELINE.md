@@ -227,6 +227,7 @@ a section of their own.
 | 1.100.0 | 19 December | `use web`: web pages in gtk windows (WebKitGTK), private sessions, proxies, screen sharing; the look in gtk; `use vpn`; secrets locked with a key, and kept in the keyring |
 | 1.100.1 | 20 December | A library that wasn't built (WebKitGTK or FFmpeg missing when Cabby was) says what to install, compiling or running, and `make` says so last |
 | 1.100.2 | 20 December | A page's pop-ups (a sign-in with Google) are views of their own, still talking to the page that opened them (`on_new_view`, `on_close`) |
+| 1.101.0 | 20 December | `use web` in gui windows too: the same web views, drawn by WPE WebKit off screen and shown by gui |
 
 ---
 
@@ -3633,6 +3634,19 @@ Where there's no desktop session (no D-Bus session bus, as in a plain
 virtual display), using the keyring waited for ever: GLib tried to start
 a bus on the display. `secrets.can_use_keyring` is false there now, at
 once.
+
+*Version 1.101.0.* `use web` after `use gui` is the web library for gui
+windows: the same `web.view` and everything else, so a program goes from
+gtk windows to gui ones with its `use gtk` changed. Its pages are drawn
+by WPE WebKit (2.52 or later, with its WPE Platform: Arch has it, Debian
+not yet) on WPE's headless display, off screen, and gui shows each one as
+an item of its own, handing it the mouse, the wheel and the keys, and the
+clipboard both ways. What WebKitGTK shows by itself and WPE leaves to the
+program (a page's drop-down lists, its alerts and questions, its file
+picker, the mouse pointer's shape) gui shows over the window. gui's
+script presses keys in a page (`text`, `press-key`), and its `wait` is a
+real one while there are pages. The tests run on Arch too now, for WPE.
+A canvas added 0 wide fills its room's width in gui, as in gtk.
 
 ## Along the way (dates not recorded)
 

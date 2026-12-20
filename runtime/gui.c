@@ -16,6 +16,7 @@
 #include "sdl_common.h"
 #include "sdl_browser.h"
 #include "video_source.h"
+#include "page_source.h"
 #include <ctype.h>
 #include <stddef.h>
 #include <dlfcn.h>
@@ -53,7 +54,7 @@ static int uifont(void)
 enum {
 	K_WINDOW = 1, K_BOX, K_LABEL, K_BUTTON, K_ENTRY, K_CHECK, K_CHOICE, K_TEXT_AREA, K_LIST, K_SLIDER,
 	K_PROGRESS, K_IMAGE, K_SEPARATOR, K_CANVAS, K_MENU, K_MENU_ITEM, K_SHORTCUT, K_TABS, K_TABLE, K_NUMBER,
-	K_COLOR, K_FONT, K_VIDEO
+	K_COLOR, K_FONT, K_VIDEO, K_PAGE
 };
 
 typedef struct TRow {
@@ -116,6 +117,7 @@ typedef struct Item {
 	/* canvases (and a window's own keys: keyed and key) */
 	int cw, ch;
 	int fills;            /* added at 0 by 0: as big as the room it's given */
+	int fills_across;     /* added 0 wide (and some height): as wide as the room */
 	Handler draw, clicked, moved, keyed;
 	Handler wheeled;      /* canvases: on_wheel */
 	Handler right_clicked;   /* canvases: on_right_click */
@@ -192,6 +194,16 @@ typedef struct Item {
 	int64_t vserial, vends;
 	SDL_AudioStream *vsound;
 	Handler ended;
+	/* web pages: what's shown (the web library's, by page_source.h); its
+	 * picture uses vtex, vtw, vth and vserial, as a video's does */
+	CbyPageSource *page;
+	int page_w, page_h, page_shown, page_focus;
+	double page_scale;
+	unsigned page_mods;   /* the mouse buttons held over it */
+	char *page_off;       /* its drop-down list's choices that can't be chosen (opts: the choices) */
+	int menu_x, menu_y, menu_w, menu_h;   /* where on the page the list drops from */
+	int page_asking;      /* what it's asked the window: a question (1), or for a file (2) */
+	int page_cursor;      /* the mouse pointer's shape over it (an SDL_SystemCursor) */
 } Item;
 
 /* (videos: below) */
@@ -200,6 +212,15 @@ static void draw_video(int64_t id, struct Item *it, int focused);
 static void video_click(struct Item *it, double mx, double my);
 static int video_key(struct Item *it, SDL_Keycode k);
 static int videos_tick(int64_t win);
+/* (pages: below) */
+static void draw_page(struct Item *it);
+static int pages_tick(void);
+static void (*page_pump)(void);   /* GLib's loop turned (0: no pages yet) */
+static void page_mouse(int64_t id, int what, double mx, double my, int button);
+static int page_focused(int64_t win);
+static void page_key(int64_t id, int down, SDL_Keycode k, SDL_Keymod mods);
+static unsigned mod_bits(SDL_Keymod m);
+static void pages_focus_now(int64_t win);
 
 static Item *items;
 static int nitems;
@@ -239,8 +260,17 @@ static void dirty(int64_t id)
 	}
 }
 
+/* (a page's question or file dialog: answered to the page, not to Cabby) */
+static int page_tag;
+static void page_answered(int64_t id, int64_t win, int yes);
+
 static void call(Handler h, int64_t win)
 {
+	if (h.obj == &page_tag) {
+		page_answered((int64_t)(intptr_t)h.fn, win, 1);
+		dirty(win);
+		return;
+	}
 	if (h.fn && window_alive(win))
 		invoke(h);
 	dirty(win);
@@ -537,6 +567,10 @@ static void natural(int64_t id, int *w, int *h)
 		*w = 160;
 		*h = 8;
 		break;
+	case K_PAGE:
+		*w = 320;
+		*h = 240;
+		break;
 	case K_VIDEO: {
 		/* its picture's shape, up to 480 wide to begin with, and its
 		 * controls under it */
@@ -651,11 +685,11 @@ static void natural(int64_t id, int *w, int *h)
 static int grows_wide(int64_t id)
 {
 	Item *it = &items[id - 1];
-	if (it->kind == K_CANVAS && it->fills)
+	if (it->kind == K_CANVAS && (it->fills || it->fills_across))
 		return 1;
 	switch (it->kind) {
 	case K_ENTRY: case K_TEXT_AREA: case K_LIST: case K_SLIDER: case K_PROGRESS: case K_TABS: case K_TABLE:
-	case K_VIDEO:
+	case K_VIDEO: case K_PAGE:
 		return 1;
 	case K_BOX:
 		if (it->is_row || it->scrolls)
@@ -674,7 +708,7 @@ static int grows_tall(int64_t id)
 	if (it->kind == K_CANVAS && it->fills)
 		return 1;
 	switch (it->kind) {
-	case K_TEXT_AREA: case K_LIST: case K_TABS: case K_TABLE: case K_VIDEO:
+	case K_TEXT_AREA: case K_LIST: case K_TABS: case K_TABLE: case K_VIDEO: case K_PAGE:
 		return 1;
 	case K_BOX:
 		if (it->scrolls)
@@ -727,9 +761,10 @@ static void place_kids(Item *it, int x, int y, int w, int h)
 			if (++given == growers)
 				extra = spare - extra * (growers - 1);   /* (the last takes what's left over) */
 		}
-		int own = own_size(ki->kind) && !(ki->kind == K_CANVAS && ki->fills);
+		int across = ki->kind == K_CANVAS && ki->fills_across;
+		int own = own_size(ki->kind) && !(ki->kind == K_CANVAS && ki->fills) && !across;
 		if (it->is_row) {
-			int ch = own ? kh : h;
+			int ch = own || across ? kh : h;
 			place(k, at, y, kw + extra, ch);
 			at += kw + extra + SPACING;
 		} else {
@@ -751,6 +786,8 @@ static void place(int64_t id, int x, int y, int w, int h)
 		it->cw = w < 1 ? 1 : w;
 		it->ch = h < 1 ? 1 : h;
 	}
+	if (it->kind == K_CANVAS && it->fills_across)
+		it->cw = w < 1 ? 1 : w;
 	if (it->kind == K_TABS) {
 		/* the page showing, under the tabs; the others nowhere */
 		for (int i = 0; i < it->nkids; i++) {
@@ -1245,6 +1282,7 @@ int64_t cby_gui_add_canvas(int64_t box, int width, int height)
 {
 	int64_t id = add_to(box, K_CANVAS, "");
 	items[id - 1].fills = width <= 0 && height <= 0;
+	items[id - 1].fills_across = width <= 0 && height > 0;   /* (0 wide, so tall: as wide as its room, that tall: a bar) */
 	items[id - 1].cw = width < 1 ? 1 : width;
 	items[id - 1].ch = height < 1 ? 1 : height;
 	return id;
@@ -1601,7 +1639,9 @@ static void answer_dialog(int64_t win, int button)
 	Handler h = w->dialog_h;
 	w->dialog = 0;
 	w->dirty = 1;
-	if (kind == D_ASK && button == 1)
+	if (h.obj == &page_tag && kind == D_ASK)
+		page_answered((int64_t)(intptr_t)h.fn, win, button == 1);
+	else if (kind == D_ASK && button == 1)
 		call(h, win);
 }
 
@@ -2826,7 +2866,7 @@ static int takes_focus(int64_t id)
 {
 	switch (items[id - 1].kind) {
 	case K_BUTTON: case K_ENTRY: case K_CHECK: case K_CHOICE: case K_TEXT_AREA: case K_LIST: case K_SLIDER:
-	case K_TABS: case K_TABLE: case K_NUMBER: case K_COLOR: case K_FONT: case K_VIDEO:
+	case K_TABS: case K_TABLE: case K_NUMBER: case K_COLOR: case K_FONT: case K_VIDEO: case K_PAGE:
 		return usable(id);
 	case K_CANVAS:
 		return usable(id) && (items[id - 1].keyed.fn || items[id - 1].clicked.fn);
@@ -2912,6 +2952,8 @@ static void set_focus(int64_t win, int64_t id)
 	if (composing_win == win)
 		composing_done(win);
 	w->focus = id;
+	pages_focus_now(win);
+	w = &items[win - 1];
 	/* in a scrolling column, scrolled to */
 	for (int64_t p = id ? items[id - 1].parent : 0; p; p = items[p - 1].parent) {
 		Item *b = &items[p - 1];
@@ -3773,6 +3815,9 @@ static void draw_item_now(int64_t id, int64_t win)
 	case K_VIDEO:
 		draw_video(id, it, focused);
 		break;
+	case K_PAGE:
+		draw_page(it);
+		break;
 	case K_IMAGE:
 		if (it->picture >= 0) {
 			Picture *p = &pictures[it->picture];
@@ -3812,6 +3857,7 @@ static void draw_item_now(int64_t id, int64_t win)
  * button's choices, or a menu */
 
 static int popup_hover = -1;
+static int popup_top;   /* (a long list scrolled: its first row shown) */
 
 /* the menu's rows: an item is ROW_H tall, a dividing line 9 */
 static double menu_row_y(Item *m, int i)
@@ -3859,6 +3905,17 @@ static void popup_rect(int64_t win, double *x, double *y, double *w, double *h)
 	} else if (p->kind == K_FONT) {
 		*w = 240;
 		*h = n * ROW_H + 8;
+	} else if (p->kind == K_PAGE) {
+		/* (from where the page's own list is: under it, or over it) */
+		double widest = p->menu_w;
+		for (int i = 0; i < n; i++)
+			if (tw(p->opts[i]) + 52 > widest)
+				widest = tw(p->opts[i]) + 52;
+		*w = widest;
+		*h = n * ROW_H + 8;
+		ax = p->x + p->menu_x;
+		ay = p->y + p->menu_y + p->menu_h + 2;
+		above = p->y + p->menu_y - 2;
 	} else {
 		*w = p->w;
 		*h = n * ROW_H + 8;
@@ -3894,8 +3951,33 @@ static int popup_at(int64_t win, double mx, double my)
 		}
 		return -1;
 	}
-	int i = (int)floor((my - y - 4) / ROW_H);
+	int i = (int)floor((my - y - 4) / ROW_H) + popup_top;
+	if (p->kind == K_PAGE && i >= 0 && i < p->nopts && p->page_off && p->page_off[i])
+		return -1;
 	return i >= 0 && i < popup_count(p) ? i : -1;
+}
+
+/* how many of a list's rows show at once */
+static int popup_rows(int64_t win)
+{
+	double x, y, w, h;
+	popup_rect(win, &x, &y, &w, &h);
+	int rows = (int)floor((h - 8) / ROW_H);
+	return rows < 1 ? 1 : rows;
+}
+
+/* a long list scrolled so that its row i shows */
+static void popup_show_row(int64_t win, int i)
+{
+	int rows = popup_rows(win), n = popup_count(&items[items[win - 1].popup - 1]);
+	if (i >= 0 && i < popup_top)
+		popup_top = i;
+	if (i >= popup_top + rows)
+		popup_top = i - rows + 1;
+	if (popup_top > n - rows)
+		popup_top = n - rows;
+	if (popup_top < 0)
+		popup_top = 0;
 }
 
 static void draw_popup(int64_t win)
@@ -3930,8 +4012,10 @@ static void draw_popup(int64_t win)
 		}
 	} else {
 		int n = popup_count(p);
-		for (int i = 0; i < n; i++) {
-			double ry = y + 4 + i * ROW_H;
+		for (int i = popup_top; i < n; i++) {
+			double ry = y + 4 + (i - popup_top) * ROW_H;
+			if (ry > y + h)
+				break;
 			if (i == popup_hover)
 				fill_rect(x + 1, ry, w - 2, ROW_H, C_SELECTION);
 			if (p->kind == K_FONT) {
@@ -3941,7 +4025,8 @@ static void draw_popup(int64_t win)
 				if (!strcmp(offered_fonts[i], p->text))
 					draw_check_mark(x + w - 28, ry + (ROW_H - 18) / 2, C_TEXT);
 			} else {
-				draw_text(uifont(), UI_SIZE, x + 12, ry + (ROW_H - lh()) / 2, p->opts[i], C_TEXT);
+				int off = p->kind == K_PAGE && p->page_off && p->page_off[i];
+				draw_text(uifont(), UI_SIZE, x + 12, ry + (ROW_H - lh()) / 2, p->opts[i], off ? C_DIM : C_TEXT);
 				if (i == p->selected)
 					draw_check_mark(x + w - 28, ry + (ROW_H - 18) / 2, C_TEXT);
 			}
@@ -4081,8 +4166,11 @@ static void open_popup(int64_t win, int64_t id)
 		return;
 	items[win - 1].popup = id;
 	popup_hover = -1;
-	if (p->kind == K_CHOICE)
+	popup_top = 0;
+	if (p->kind == K_CHOICE || p->kind == K_PAGE)
 		popup_hover = p->selected;
+	if (popup_hover >= 0)
+		popup_show_row(win, popup_hover);
 	else if (p->kind == K_FONT)
 		for (int i = 0; offered_fonts[i]; i++)
 			if (!strcmp(offered_fonts[i], p->text))
@@ -4092,14 +4180,27 @@ static void open_popup(int64_t win, int64_t id)
 
 static void close_popup(int64_t win)
 {
+	int64_t id = items[win - 1].popup;
 	items[win - 1].popup = 0;
 	items[win - 1].dirty = 1;
+	/* (a page's list closed with nothing chosen: the page is told) */
+	if (id && items[id - 1].kind == K_PAGE && items[id - 1].page)
+		items[id - 1].page->chosen(items[id - 1].page->self, -1);
 }
 
 /* the popup's choice i, chosen */
 static void choose(int64_t win, int i)
 {
 	int64_t id = items[win - 1].popup;
+	if (id && items[id - 1].kind == K_PAGE) {
+		if (i >= 0 && i < items[id - 1].nopts && items[id - 1].page_off && items[id - 1].page_off[i])
+			return;   /* (a group's heading: not a choice) */
+		items[win - 1].popup = 0;
+		items[win - 1].dirty = 1;
+		if (items[id - 1].page)
+			items[id - 1].page->chosen(items[id - 1].page->self, i);
+		return;
+	}
 	close_popup(win);
 	if (i < 0)
 		return;
@@ -4253,6 +4354,9 @@ static void mouse_down(int64_t win, double mx, double my)
 	case K_VIDEO:
 		video_click(it, mx, my);
 		break;
+	case K_PAGE:
+		page_mouse(id, CBY_PAGE_DOWN, mx, my, 1);
+		break;
 	}
 }
 
@@ -4267,6 +4371,10 @@ static void mouse_up(int64_t win, double mx, double my)
 		return;
 	Item *it = &items[id - 1];
 	int inside = mx >= it->x && my >= it->y && mx < it->x + it->w && my < it->y + it->h;
+	if (it->kind == K_PAGE) {
+		page_mouse(id, CBY_PAGE_UP, mx, my, 1);
+		return;
+	}
 	if (it->kind == K_CANVAS && it->released.fn) {
 		/* (where, in its pixels, inside it or not: a drag ended) */
 		it->mouse_x = (int)floor(mx - it->x);
@@ -4307,6 +4415,12 @@ static void mouse_move(int64_t win, double mx, double my)
 		canvas_event(w->pressed, 1, mx - it->x, my - it->y);
 		return;
 	}
+	/* a page pressed and dragged (choosing words in it): it has the mouse
+	 * till it's let go */
+	if (w->dragging && w->pressed && items[w->pressed - 1].kind == K_PAGE) {
+		page_mouse(w->pressed, CBY_PAGE_MOVE, mx, my, 0);
+		return;
+	}
 	int64_t h = at(w->box, mx, my);
 	if (h != w->hover) {
 		int64_t was = w->hover;
@@ -4315,7 +4429,13 @@ static void mouse_move(int64_t win, double mx, double my)
 		/* (a canvas the mouse has left is told: mouse_x and mouse_y are -1) */
 		if (was && items[was - 1].kind == K_CANVAS && items[was - 1].moved.fn)
 			canvas_event(was, 1, -1, -1);
+		if (was && items[was - 1].kind == K_PAGE)
+			page_mouse(was, CBY_PAGE_LEAVE, -1, -1, 0);
+		if (h && items[h - 1].kind == K_PAGE)
+			page_mouse(h, CBY_PAGE_ENTER, mx, my, 0);
 	}
+	if (h && items[h - 1].kind == K_PAGE)
+		page_mouse(h, CBY_PAGE_MOVE, mx, my, 0);
 	if (w->dragging && w->pressed) {
 		Item *it = &items[w->pressed - 1];
 		if (it->kind == K_SLIDER)
@@ -4330,8 +4450,17 @@ static void mouse_move(int64_t win, double mx, double my)
 		canvas_event(h, 1, mx - items[h - 1].x, my - items[h - 1].y);
 }
 
+static double wheel_dx;   /* (the wheel's sideways steps, for a page) */
+
 static void wheel(int64_t win, double mx, double my, double dy)
 {
+	if (items[win - 1].popup && items[items[win - 1].popup - 1].kind != K_MENU) {
+		/* (a long list, scrolled) */
+		popup_top -= (int)(dy > 0 ? ceil(dy) : floor(dy)) * 3;
+		popup_show_row(win, -1);
+		items[win - 1].dirty = 1;
+		return;
+	}
 	if (items[win - 1].dialog == D_FILES) {
 		files_wheel(dy);
 		items[win - 1].dirty = 1;
@@ -4344,6 +4473,11 @@ static void wheel(int64_t win, double mx, double my, double dy)
 	int64_t id = at(items[win - 1].box, mx, my);
 	for (; id; id = items[id - 1].parent) {
 		Item *it = &items[id - 1];
+		if (it->kind == K_PAGE) {
+			if (it->page)
+				it->page->scroll(it->page->self, mx - it->x, my - it->y, wheel_dx, dy, mod_bits(SDL_GetModState()));
+			return;
+		}
 		if (it->kind == K_CANVAS && it->wheeled.fn) {
 			it->steps = dy;
 			it->mouse_x = (int)floor(mx - it->x);
@@ -4382,7 +4516,7 @@ static void gui_key_name(SDL_Keycode k, SDL_Keymod mods, char *out, size_t size)
 static int takes_text(int64_t id)
 {
 	int k = id ? items[id - 1].kind : 0;
-	return k == K_ENTRY || k == K_TEXT_AREA || k == K_NUMBER;
+	return k == K_ENTRY || k == K_TEXT_AREA || k == K_NUMBER || k == K_PAGE;
 }
 
 /* whether what has the keys does something with this key (so it isn't
@@ -4410,6 +4544,8 @@ static int uses_key(int64_t id, SDL_Keycode k)
 		return k == SDLK_LEFT || k == SDLK_RIGHT;
 	case K_CANVAS:
 		return it->keyed.fn != NULL;
+	case K_PAGE:
+		return 1;   /* (a page takes every key: its own fields, its own shortcuts) */
 	}
 	return 0;
 }
@@ -4450,6 +4586,8 @@ static void popup_key(int64_t win, SDL_Keycode k)
 	} else if (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) {
 		choose(win, popup_hover);
 	}
+	if (items[win - 1].popup && across == 1 && p->kind != K_MENU)
+		popup_show_row(win, popup_hover);
 	items[win - 1].dirty = 1;
 }
 
@@ -4497,7 +4635,8 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 			return;
 		}
 	}
-	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL) && !(w->texted.fn && !takes_text(w->focus)) && !(w->keyed.fn && focusables(win) <= 1)) {
+	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL) && !(w->texted.fn && !takes_text(w->focus)) && !(w->keyed.fn && focusables(win) <= 1) &&
+	    !page_focused(win)) {
 		/* (with nothing else to move to, one canvas alone, a window with
 		 * on_key has Tab itself: a photo viewer's own tools) */
 		/* (a window taking text itself has Tab too: a terminal's completion) */
@@ -4535,6 +4674,9 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 	Item *it = &items[id - 1];
 	int activate = k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE;
 	switch (it->kind) {
+	case K_PAGE:
+		page_key(id, 1, k, mods);
+		break;
 	case K_VIDEO:
 		if (video_key(it, k))
 			dirty(id);
@@ -4634,6 +4776,8 @@ static void text_typed(int64_t win, const char *text)
 	if (items[win - 1].dialog)
 		return;
 	int64_t id = items[win - 1].focus;
+	if (page_focused(win))
+		return;   /* (a page makes the text from the keys themselves) */
 	if (id && usable(id) && items[id - 1].kind == K_NUMBER) {
 		/* digits on the end of the number */
 		Item *it = &items[id - 1];
@@ -5070,6 +5214,19 @@ char cby_gui_canvas_drop_char(int64_t id, long i, long k)
 	return i >= 0 && i < it->ndrops && k >= 0 && k < (long)strlen(it->drops[i]) ? it->drops[i][k] : 0;
 }
 
+static SDL_Scancode key_scancode;   /* (the key being handled: a page needs it) */
+static SDL_Keymod key_mod;
+
+/* the page at x, y in the window (0: none) */
+static int64_t page_at(int64_t win, double x, double y)
+{
+	Item *w = &items[win - 1];
+	if (w->dialog || w->popup || y < bar_h(win))
+		return 0;
+	int64_t id = at(w->box, x, y);
+	return id && items[id - 1].kind == K_PAGE && items[id - 1].page ? id : 0;
+}
+
 static void handle(SDL_Event *e)
 {
 	if (e->type == SDL_EVENT_QUIT) {
@@ -5167,6 +5324,10 @@ static void handle(SDL_Event *e)
 		for (int i = 0; i < w->nheld; i++)
 			if (w->held[i] == e->key.key)
 				w->held[i--] = w->held[--w->nheld];
+		if (page_focused(win)) {
+			key_scancode = e->key.scancode;
+			page_key(w->focus, 0, e->key.key, e->key.mod);
+		}
 		break;
 	case SDL_EVENT_WINDOW_FOCUS_GAINED: case SDL_EVENT_WINDOW_FOCUS_LOST:
 		w->has_keys = e->type == SDL_EVENT_WINDOW_FOCUS_GAINED;
@@ -5207,6 +5368,8 @@ static void handle(SDL_Event *e)
 		} else if (w->nheld < 8) {
 			w->held[w->nheld++] = e->key.key;
 		}
+		key_scancode = e->key.scancode;
+		key_mod = e->key.mod;
 		key_down(win, e->key.key, mac_keys(e->key.mod));
 		break;
 	case SDL_EVENT_TEXT_INPUT:
@@ -5220,6 +5383,9 @@ static void handle(SDL_Event *e)
 			clicks = e->button.clicks;
 			mouse_down(win, e->button.x, e->button.y);
 			clicks = 1;
+		} else if (page_at(win, e->button.x, e->button.y)) {
+			page_mouse(page_at(win, e->button.x, e->button.y), CBY_PAGE_DOWN, e->button.x, e->button.y,
+				   e->button.button == SDL_BUTTON_RIGHT ? 3 : 2);
 		} else if (e->button.button == SDL_BUTTON_RIGHT)
 			right_click(win, e->button.x, e->button.y);
 		break;
@@ -5245,11 +5411,15 @@ static void handle(SDL_Event *e)
 	case SDL_EVENT_MOUSE_BUTTON_UP:
 		if (e->button.button == SDL_BUTTON_LEFT)
 			mouse_up(win, e->button.x, e->button.y);
+		else if (page_at(win, e->button.x, e->button.y))
+			page_mouse(page_at(win, e->button.x, e->button.y), CBY_PAGE_UP, e->button.x, e->button.y,
+				   e->button.button == SDL_BUTTON_RIGHT ? 3 : 2);
 		break;
 	case SDL_EVENT_MOUSE_MOTION:
 		mouse_move(win, e->motion.x, e->motion.y);
 		break;
 	case SDL_EVENT_MOUSE_WHEEL:
+		wheel_dx = e->wheel.x;
 		wheel(win, e->wheel.mouse_x, e->wheel.mouse_y, e->wheel.y);
 		break;
 	}
@@ -5544,6 +5714,10 @@ void cby_gui_window_run(int64_t win)
 				wait = events_wait(wait);
 			if (videos_tick(win) && (wait < 0 || wait > 5))
 				wait = 5;
+			/* (a page's WebKit runs on GLib's loop: turned often while
+			 * there are pages, so they load and draw) */
+			if (pages_tick() && (wait < 0 || wait > 8))
+				wait = 8;
 			SDL_Event e;
 			if (ev_step) {
 				/* The wait is on the program's own files (a screen
@@ -5922,6 +6096,20 @@ static void type_into(Item *e, const char *text)
 static void wait_ms(int64_t win, int ms)
 {
 	Uint64 until = fake_now + (Uint64)(ms < 0 ? 0 : ms);
+	/* With web pages, the wait is a real one: WebKit fetches and draws
+	 * them meanwhile, in its own time, as the script's clock goes on with
+	 * it (till the window's closed: a test done) */
+	while (page_pump && fake_now < until && !items[win - 1].closing && !items[win - 1].destroyed) {
+		Uint64 step = until - fake_now < 10 ? until - fake_now : 10;
+		Uint64 began = SDL_GetTicks();
+		fake_now += step;
+		run_timers(fake_now);
+		pages_tick();
+		draw_window(win);
+		Uint64 took = SDL_GetTicks() - began;
+		if (took < step)
+			SDL_Delay((Uint32)(step - took));
+	}
 	for (;;) {
 		Uint64 next = run_timers(fake_now);
 		if (!next || next > until || items[win - 1].closing)
@@ -5938,6 +6126,16 @@ static void wait_ms(int64_t win, int ms)
 }
 
 static void run_script_steps(int64_t win);
+
+/* a key pressed in the window by the script (and let go: a page is told) */
+static void script_key(int64_t win, SDL_Keycode key, SDL_Keymod mods)
+{
+	key_scancode = SDL_GetScancodeFromKey(key, NULL);
+	key_mod = mods;
+	key_down(win, key, mods);
+	if (page_focused(win))
+		page_key(items[win - 1].focus, 0, key, mods);
+}
 
 /* the script's commands, until it ends or the window closes; at its end,
  * the copy of it is freed */
@@ -6153,7 +6351,9 @@ static void run_script_steps(int64_t win)
 			if (kind == D_NONE) {
 				fprintf(stderr, "gui script: '%s' but no dialog is open\n", cmd);
 			} else if (cmd[0] == 'a') {
-				if (kind == D_ASK && strcmp(cmd + 7, "yes") == 0)
+				if (kind == D_ASK && h.obj == &page_tag)
+					page_answered((int64_t)(intptr_t)h.fn, pw, strcmp(cmd + 7, "yes") == 0);
+				else if (kind == D_ASK && strcmp(cmd + 7, "yes") == 0)
 					call(h, pw);
 			} else if (cmd[0] == 'p' && kind != D_ASK) {
 				set_chosen(pw, cmd + 5);
@@ -6185,6 +6385,10 @@ static void run_script_steps(int64_t win)
 			sscanf(cmd + 6, "%lf %lf", &x, &y);
 			mouse_move(win, x, y);
 			mouse_down(win, x, y);
+			/* (on a web page, held a moment, as a person's finger is: the
+			 * page takes the press before it hears of the letting go) */
+			if (page_at(win, x, y))
+				wait_ms(win, 60);
 			mouse_up(win, x, y);
 		} else if (strncmp(cmd, "double ", 7) == 0 || strncmp(cmd, "triple ", 7) == 0) {
 			/* double <x> <y>, triple <x> <y>: a double (or triple) click there */
@@ -6225,7 +6429,17 @@ static void run_script_steps(int64_t win)
 			if (code == SDLK_UNKNOWN)
 				fprintf(stderr, "gui script: no key '%s'\n", k);
 			else
-				key_down(win, code, mods);
+				script_key(win, code, mods);
+		} else if (strncmp(cmd, "text ", 5) == 0 && page_focused(win)) {
+			/* text <words>, to a web page: each character's key pressed (a
+			 * page takes keys, and makes the text itself) */
+			for (const char *c = cmd + 5; *c; c++) {
+				int upper = *c >= 'A' && *c <= 'Z';
+				SDL_Keymod mods = SDL_KMOD_NONE;
+				SDL_Keycode key = upper ? (SDL_Keycode)(*c - 'A' + 'a') : (SDL_Keycode)(unsigned char)*c;
+				SDL_GetScancodeFromKey(key, &mods);
+				script_key(win, key, mods | (upper ? SDL_KMOD_LSHIFT : 0));
+			}
 		} else if (strncmp(cmd, "text ", 5) == 0) {
 			/* text <words>: typed into what has the keys */
 			text_typed(win, cmd + 5);
@@ -6310,3 +6524,437 @@ static void run_script_steps(int64_t win)
 }
 
 #include "accessibility.h"
+
+/* ------------------------------------------------------------- web pages */
+
+/* A page (`use web`, with `use gui`) is drawn by WebKit off screen, in WPE
+ * (WebKit for things without a desktop of their own): the web library
+ * hands each one in as a CbyPageSource (page_source.h), and the window
+ * shows its picture and passes on the mouse and the keys. The web library
+ * finds these functions by name, as gtk's are found for the gtk one. */
+
+int64_t cby_gui_add_page(int64_t box, void *source)
+{
+	CbyPageSource *src = source;
+	if (!src || src->magic != CBY_PAGE_MAGIC)
+		fail("%s", "add_page needs a page (use web)");
+	int64_t id = add_to(box, K_PAGE, "");
+	items[id - 1].page = src;
+	items[id - 1].page_shown = items[id - 1].page_focus = -1;   /* (told at once, either way) */
+	page_pump = src->pump;
+	return id;
+}
+
+/* the item given the keys (a page, focused by the program) */
+void cby_gui_focus_item(int64_t id)
+{
+	if (id < 1 || id > nitems || !takes_focus(id))
+		return;
+	set_focus(items[id - 1].win, id);
+	dirty(id);
+}
+
+/* another, in the same row or column as the item id (a page a page
+ * opened: a sign-in's pop-up) */
+int64_t cby_gui_add_page_beside(int64_t id, void *source)
+{
+	if (id < 1 || id > nitems || !items[id - 1].parent)
+		return 0;
+	return cby_gui_add_page(items[id - 1].parent, source);
+}
+
+/* a page taken out of its window (a tab closed): never drawn again */
+void cby_gui_remove_page(int64_t id)
+{
+	Item *it = item(id, K_PAGE);
+	it->page = NULL;
+	it->hidden = 1;
+	if (it->vtex && it->vtex_r == renderer)
+		SDL_DestroyTexture(it->vtex);
+	it->vtex = NULL;
+	if (it->parent) {
+		Item *p = &items[it->parent - 1];
+		for (int i = 0; i < p->nkids; i++)
+			if (p->kids[i] == id) {
+				memmove(p->kids + i, p->kids + i + 1, sizeof *p->kids * (size_t)(p->nkids - i - 1));
+				p->nkids--;
+				break;
+			}
+	}
+	Item *w = &items[it->win - 1];
+	if (w->popup == id)
+		w->popup = 0;
+	if (w->focus == id)
+		w->focus = 0;
+	if (w->hover == id)
+		w->hover = 0;
+	if (w->pressed == id) {
+		w->pressed = 0;
+		w->dragging = 0;
+	}
+	w->dirty = 1;
+}
+
+int64_t cby_gui_window_of(int64_t id) { return id >= 1 && id <= nitems ? items[id - 1].win : 0; }
+
+/* a Cabby handler called, as the gui library's own are (0 for the window:
+ * one not of any window's, as a download's; every window drawn again) */
+void cby_gui_call(void *obj, void *fn, int64_t win)
+{
+	Handler h = { obj, fn };
+	if (win) {
+		call(h, win);
+		return;
+	}
+	if (fn)
+		invoke(h);
+	for (int64_t i = 1; i <= nitems; i++)
+		if (items[i - 1].kind == K_WINDOW)
+			items[i - 1].dirty = 1;
+}
+
+/* a page's own drop-down list (a <select>): its choices (off: those that
+ * can't be chosen, as a group's heading), dropping from x, y, w, h on the
+ * page. The page hears which was chosen (-1: none) */
+void cby_gui_page_menu(int64_t id, const char *const *labels, const char *off, int n, int selected, int x, int y, int w,
+		       int h)
+{
+	Item *it = item(id, K_PAGE);
+	for (int i = 0; i < it->nopts; i++)
+		free(it->opts[i]);
+	free(it->opts);
+	free(it->page_off);
+	it->opts = calloc((size_t)(n > 0 ? n : 1), sizeof *it->opts);
+	it->page_off = calloc((size_t)(n > 0 ? n : 1), 1);
+	for (int i = 0; i < n; i++) {
+		it->opts[i] = strdup(labels[i] ? labels[i] : "");
+		it->page_off[i] = off ? off[i] : 0;
+	}
+	it->nopts = n;
+	it->selected = selected;
+	it->menu_x = x;
+	it->menu_y = y;
+	it->menu_w = w;
+	it->menu_h = h;
+	int64_t win = it->win;
+	if (items[win - 1].popup)
+		close_popup(win);
+	if (n > 0)
+		open_popup(win, id);
+	else if (it->page)
+		it->page->chosen(it->page->self, -1);
+}
+
+/* the page's list closed by the page itself (it went elsewhere) */
+void cby_gui_page_menu_close(int64_t id)
+{
+	Item *it = item(id, K_PAGE);
+	if (items[it->win - 1].popup == id) {
+		items[it->win - 1].popup = 0;
+		items[it->win - 1].dirty = 1;
+	}
+}
+
+/* a page's alert (ask 0: a message), or its question (ask 1: OK or
+ * Cancel), over the window: the page hears the answer */
+void cby_gui_page_dialog(int64_t id, int ask, const char *text)
+{
+	Item *it = item(id, K_PAGE);
+	it->page_asking = 1;
+	if (!ask) {
+		cby_gui_show_message(it->win, text);
+		return;
+	}
+	cby_gui_ask(it->win, text, &page_tag, (void *)(intptr_t)id);
+}
+
+/* a page's file picker (an <input type=file>): the page hears the file */
+void cby_gui_page_file(int64_t id)
+{
+	Item *it = item(id, K_PAGE);
+	it->page_asking = 2;
+	file_dialog(it->win, D_OPEN, NULL, &page_tag, (void *)(intptr_t)id);
+}
+
+static void page_answered(int64_t id, int64_t win, int yes)
+{
+	if (id < 1 || id > nitems || items[id - 1].kind != K_PAGE || !items[id - 1].page)
+		return;
+	Item *it = &items[id - 1];
+	if (it->page_asking == 2)
+		it->page->file(it->page->self, yes && items[win - 1].chosen ? items[win - 1].chosen : NULL);
+	else
+		it->page->answered(it->page->self, yes);
+}
+
+/* the clipboard's text, for a page to paste ("" when there's none) */
+const char *cby_gui_page_clipboard(void)
+{
+	cby_gui_clipboard_length();
+	return clip_text ? clip_text : "";
+}
+
+/* the mouse pointer's shape: the page's over it, the usual elsewhere */
+static void pointer_shape(int shape)
+{
+	static SDL_Cursor *made[SDL_SYSTEM_CURSOR_COUNT];
+	static int now = -1;
+	if (shape < 0 || shape >= SDL_SYSTEM_CURSOR_COUNT || shape == now || scripted())
+		return;
+	if (!made[shape])
+		made[shape] = SDL_CreateSystemCursor((SDL_SystemCursor)shape);
+	if (made[shape]) {
+		SDL_SetCursor(made[shape]);
+		now = shape;
+	}
+}
+
+/* the shape a page wants (by CSS's names, as WebKit gives them) */
+void cby_gui_page_cursor(int64_t id, const char *name)
+{
+	static const struct { const char *name; SDL_SystemCursor shape; } shapes[] = {
+		{ "pointer", SDL_SYSTEM_CURSOR_POINTER }, { "text", SDL_SYSTEM_CURSOR_TEXT },
+		{ "vertical-text", SDL_SYSTEM_CURSOR_TEXT }, { "wait", SDL_SYSTEM_CURSOR_WAIT },
+		{ "progress", SDL_SYSTEM_CURSOR_PROGRESS }, { "crosshair", SDL_SYSTEM_CURSOR_CROSSHAIR },
+		{ "cell", SDL_SYSTEM_CURSOR_CROSSHAIR }, { "move", SDL_SYSTEM_CURSOR_MOVE },
+		{ "grab", SDL_SYSTEM_CURSOR_MOVE }, { "grabbing", SDL_SYSTEM_CURSOR_MOVE },
+		{ "all-scroll", SDL_SYSTEM_CURSOR_MOVE }, { "not-allowed", SDL_SYSTEM_CURSOR_NOT_ALLOWED },
+		{ "no-drop", SDL_SYSTEM_CURSOR_NOT_ALLOWED }, { "ew-resize", SDL_SYSTEM_CURSOR_EW_RESIZE },
+		{ "col-resize", SDL_SYSTEM_CURSOR_EW_RESIZE }, { "e-resize", SDL_SYSTEM_CURSOR_E_RESIZE },
+		{ "w-resize", SDL_SYSTEM_CURSOR_W_RESIZE }, { "ns-resize", SDL_SYSTEM_CURSOR_NS_RESIZE },
+		{ "row-resize", SDL_SYSTEM_CURSOR_NS_RESIZE }, { "n-resize", SDL_SYSTEM_CURSOR_N_RESIZE },
+		{ "s-resize", SDL_SYSTEM_CURSOR_S_RESIZE }, { "nesw-resize", SDL_SYSTEM_CURSOR_NESW_RESIZE },
+		{ "ne-resize", SDL_SYSTEM_CURSOR_NE_RESIZE }, { "sw-resize", SDL_SYSTEM_CURSOR_SW_RESIZE },
+		{ "nwse-resize", SDL_SYSTEM_CURSOR_NWSE_RESIZE }, { "nw-resize", SDL_SYSTEM_CURSOR_NW_RESIZE },
+		{ "se-resize", SDL_SYSTEM_CURSOR_SE_RESIZE },
+	};
+	Item *it = item(id, K_PAGE);
+	it->page_cursor = SDL_SYSTEM_CURSOR_DEFAULT;
+	for (size_t i = 0; i < sizeof shapes / sizeof *shapes; i++)
+		if (name && strcmp(name, shapes[i].name) == 0)
+			it->page_cursor = shapes[i].shape;
+	if (items[it->win - 1].hover == id)
+		pointer_shape(it->page_cursor);
+}
+
+static unsigned mod_bits(SDL_Keymod m)
+{
+	return ((m & SDL_KMOD_CTRL) ? CBY_PAGE_CTRL : 0) | ((m & SDL_KMOD_SHIFT) ? CBY_PAGE_SHIFT : 0) |
+	       ((m & SDL_KMOD_ALT) ? CBY_PAGE_ALT : 0) | ((m & SDL_KMOD_GUI) ? CBY_PAGE_META : 0);
+}
+
+static int page_focused(int64_t win)
+{
+	int64_t id = items[win - 1].focus;
+	return id && items[id - 1].kind == K_PAGE && items[id - 1].page && usable(id);
+}
+
+static void page_mouse(int64_t id, int what, double mx, double my, int button)
+{
+	Item *it = &items[id - 1];
+	if (!it->page)
+		return;
+	unsigned held = (unsigned)CBY_PAGE_BUTTON1 << (button > 0 ? button - 1 : 0);
+	/* (the buttons held as they are after it: as Wayland tells them, and
+	 * WebKit expects, a button let go isn't held in its own letting go) */
+	if (what == CBY_PAGE_DOWN) {
+		if (takes_focus(id))
+			set_focus(it->win, id);
+		it = &items[id - 1];
+		it->page_mods |= held;
+	} else if (what == CBY_PAGE_UP) {
+		it->page_mods &= ~held;
+	}
+	pointer_shape(what == CBY_PAGE_LEAVE ? SDL_SYSTEM_CURSOR_DEFAULT : it->page_cursor);
+	double x = what == CBY_PAGE_LEAVE ? -1 : mx - it->x, y = what == CBY_PAGE_LEAVE ? -1 : my - it->y;
+	it->page->pointer(it->page->self, what, x, y, button, mod_bits(SDL_GetModState()) | it->page_mods,
+			  what == CBY_PAGE_DOWN && button == 1 ? clicks : 1);
+}
+
+/* Linux's number for the key (evdev's, plus 8, as X numbers keys) */
+static uint32_t page_keycode(SDL_Scancode sc)
+{
+	static const unsigned char letters[26] = { 30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50,
+						   49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44 };
+	static const unsigned char from40[] = { 28, 1, 14, 15, 57, 12, 13, 26, 27, 43, 43, 39, 40, 41, 51, 52, 53, 58,
+						59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 87, 88, 99, 70, 119, 110, 102, 104,
+						111, 107, 109, 106, 105, 108, 103, 69, 98, 55, 74, 78, 96, 79, 80, 81, 75,
+						76, 77, 71, 72, 73, 82, 83, 86, 127 };
+	static const unsigned char mods[8] = { 29, 42, 56, 125, 97, 54, 100, 126 };
+	unsigned e = 0;
+	if (sc >= 4 && sc <= 29)
+		e = letters[sc - 4];
+	else if (sc >= 30 && sc <= 39)
+		e = sc == 39 ? 11 : sc - 30 + 2;
+	else if (sc >= 40 && sc < 40 + (int)sizeof from40)
+		e = from40[sc - 40];
+	else if (sc >= 224 && sc <= 231)
+		e = mods[sc - 224];
+	return e ? e + 8 : 0;
+}
+
+/* X's name for the key, as the layout makes it with Shift (and AltGr) held */
+static uint32_t page_keysym(SDL_Keycode k, SDL_Scancode sc, SDL_Keymod mods)
+{
+	SDL_Keycode shifted = sc ? SDL_GetKeyFromScancode(sc, mods, false) : k;
+	if (shifted != SDLK_UNKNOWN)
+		k = shifted;
+	if (!(k & SDLK_SCANCODE_MASK)) {
+		switch (k) {
+		case SDLK_RETURN: return 0xff0d;
+		case SDLK_BACKSPACE: return 0xff08;
+		case SDLK_TAB: return (mods & SDL_KMOD_SHIFT) ? 0xfe20 : 0xff09;   /* (Shift+Tab: ISO_Left_Tab) */
+		case SDLK_ESCAPE: return 0xff1b;
+		case SDLK_DELETE: return 0xffff;
+		}
+		if ((k >= 0x20 && k < 0x7f) || (k >= 0xa0 && k <= 0xff))
+			return (uint32_t)k;
+		return k ? 0x01000000u | (uint32_t)k : 0;
+	}
+	if (k >= SDLK_F1 && k <= SDLK_F12)
+		return 0xffbe + (uint32_t)(k - SDLK_F1);
+	if (k >= SDLK_KP_1 && k <= SDLK_KP_9)
+		return 0xffb1 + (uint32_t)(k - SDLK_KP_1);
+	switch (k) {
+	case SDLK_LEFT: return 0xff51;
+	case SDLK_UP: return 0xff52;
+	case SDLK_RIGHT: return 0xff53;
+	case SDLK_DOWN: return 0xff54;
+	case SDLK_HOME: return 0xff50;
+	case SDLK_END: return 0xff57;
+	case SDLK_PAGEUP: return 0xff55;
+	case SDLK_PAGEDOWN: return 0xff56;
+	case SDLK_INSERT: return 0xff63;
+	case SDLK_LCTRL: return 0xffe3;
+	case SDLK_RCTRL: return 0xffe4;
+	case SDLK_LSHIFT: return 0xffe1;
+	case SDLK_RSHIFT: return 0xffe2;
+	case SDLK_LALT: return 0xffe9;
+	case SDLK_RALT: return 0xffea;
+	case SDLK_LGUI: return 0xffeb;
+	case SDLK_RGUI: return 0xffec;
+	case SDLK_CAPSLOCK: return 0xffe5;
+	case SDLK_NUMLOCKCLEAR: return 0xff7f;
+	case SDLK_SCROLLLOCK: return 0xff14;
+	case SDLK_PAUSE: return 0xff13;
+	case SDLK_PRINTSCREEN: return 0xff61;
+	case SDLK_APPLICATION: return 0xff67;
+	case SDLK_KP_ENTER: return 0xff8d;
+	case SDLK_KP_0: return 0xffb0;
+	case SDLK_KP_PERIOD: return 0xffae;
+	case SDLK_KP_DIVIDE: return 0xffaf;
+	case SDLK_KP_MULTIPLY: return 0xffaa;
+	case SDLK_KP_MINUS: return 0xffad;
+	case SDLK_KP_PLUS: return 0xffab;
+	}
+	return 0;
+}
+
+static void page_key(int64_t id, int down, SDL_Keycode k, SDL_Keymod mods)
+{
+	Item *it = &items[id - 1];
+	if (!it->page)
+		return;
+	uint32_t sym = page_keysym(k, key_scancode, key_mod);
+	if (sym)
+		it->page->key(it->page->self, down, sym, page_keycode(key_scancode), mod_bits(mods));
+}
+
+static void draw_page(Item *it)
+{
+	CbyPageSource *p = it->page;
+	if (!p)
+		return;
+	double scale = items[it->win - 1].density > 0 ? items[it->win - 1].density : 1;
+	if (it->w != it->page_w || it->h != it->page_h || scale != it->page_scale) {
+		it->page_w = it->w;
+		it->page_h = it->h;
+		it->page_scale = scale;
+		p->resize(p->self, it->w, it->h, scale);
+	}
+	int w = 0, h = 0;
+	const uint8_t *px = p->picture(p->self, &w, &h);
+	if (!px || w < 1 || h < 1) {
+		fill_rect(it->x, it->y, it->w, it->h, (SDL_FColor){ 1, 1, 1, 1 });   /* (a page not yet drawn: blank) */
+		return;
+	}
+	if (it->vtex && (it->vtex_r != renderer || it->vtw != w || it->vth != h)) {
+		if (it->vtex_r == renderer)
+			SDL_DestroyTexture(it->vtex);
+		it->vtex = NULL;
+	}
+	if (!it->vtex) {
+		it->vtex = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+		it->vtex_r = renderer;
+		it->vtw = w;
+		it->vth = h;
+		it->vserial = -1;
+		if (it->vtex)
+			SDL_SetTextureBlendMode(it->vtex, SDL_BLENDMODE_NONE);
+	}
+	int64_t serial = p->serial(p->self);
+	if (it->vtex && serial != it->vserial) {
+		SDL_UpdateTexture(it->vtex, NULL, px, w * 4);
+		it->vserial = serial;
+	}
+	if (it->vtex) {
+		/* (its picture as WebKit drew it, at the size it was drawn for:
+		 * while the window's being made bigger, a moment too small) */
+		SDL_FRect r = { (float)it->x, (float)it->y, (float)(w / scale), (float)(h / scale) };
+		if (r.w < it->w || r.h < it->h)
+			fill_rect(it->x, it->y, it->w, it->h, (SDL_FColor){ 1, 1, 1, 1 });
+		SDL_FRect clip = r;
+		if (clip.w > it->w)
+			clip.w = (float)it->w;
+		if (clip.h > it->h)
+			clip.h = (float)it->h;
+		SDL_FRect src = { 0, 0, (float)(clip.w * scale), (float)(clip.h * scale) };
+		SDL_RenderTexture(renderer, it->vtex, &src, &clip);
+	}
+}
+
+/* each of the window's pages told at once whether it has the keys (before
+ * the keys that follow a click go to it) */
+static void page_tell_focus(int64_t id)
+{
+	Item *it = &items[id - 1];
+	Item *w = &items[it->win - 1];
+	int f = it->page_shown == 1 && w->focus == id && (w->has_keys || scripted());
+	if (f != it->page_focus) {
+		it->page_focus = f;
+		it->page->focus(it->page->self, f);
+	}
+}
+
+static void pages_focus_now(int64_t win)
+{
+	for (int64_t id = 1; id <= nitems; id++)
+		if (items[id - 1].kind == K_PAGE && items[id - 1].page && items[id - 1].win == win)
+			page_tell_focus(id);
+}
+
+/* GLib's loop turned for WebKit, and each page told whether it's shown and
+ * has the keys, and drawn again when its picture's changed. True while
+ * there are pages (so the window keeps looking). */
+static int pages_tick(void)
+{
+	if (!page_pump)
+		return 0;
+	page_pump();
+	for (int64_t id = 1; id <= nitems; id++) {
+		if (items[id - 1].kind != K_PAGE || !items[id - 1].page)
+			continue;
+		CbyPageSource *p = items[id - 1].page;
+		int64_t win = items[id - 1].win;
+		Item *w = &items[win - 1];
+		int on = w->open && !w->closing && !w->destroyed && shown(id);
+		if (on != items[id - 1].page_shown) {
+			items[id - 1].page_shown = on;
+			p->shown(p->self, on);
+		}
+		page_tell_focus(id);
+		if (on && p->serial(p->self) != items[id - 1].vserial)
+			dirty(id);
+	}
+	return 1;
+}

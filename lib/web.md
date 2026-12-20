@@ -14,6 +14,28 @@ The pages are drawn by WebKitGTK, the engine GNOME Web is built on: the
 same WebKit as Safari's, kept up to date by the system (`webkitgtk-6.0` on
 Arch, `libwebkitgtk-6.0-dev` on Debian). It isn't on a Mac yet.
 
+**In gui windows.** After `use gui` instead, `use web` is the same
+library for [gui](gui.md) windows: the same `web.view`, `web.session` and
+everything below, so a program goes from one to the other with its `use
+gtk` (and its `gtk.` names) changed alone. There the pages are drawn by
+WPE WebKit (WebKit for things without a desktop of their own) off screen,
+and gui shows them and hands them the mouse and the keys. It needs WPE
+WebKit 2.52 or later, with its WPE Platform: `wpewebkit` on Arch. Debian
+13's is older, so there it's gtk windows for now.
+
+What's different in gui windows:
+
+- A page's drop-down lists, its alerts and questions (`alert`,
+  `confirm`), and its file picker are gui's own, over the window. A
+  page's `prompt` isn't asked yet (the page hears no answer), and there's
+  no right-click menu.
+- Typing goes to the page as keys (as a keyboard sends them), so an input
+  method's composing (for Chinese, say) isn't passed on yet.
+- What a page copies is put on the clipboard, and Ctrl+V pastes what's
+  there; copying pictures, or dragging between programs, isn't yet.
+- A page is drawn by the computer's processor or its graphics card, as
+  WPE finds; its picture is copied into the window each time it changes.
+
 ```cabby
 use gtk
 use web
@@ -178,5 +200,9 @@ there gets " (2)" added).
 
 A window with web views follows `CABBY_GUI_SCRIPT` as gtk's do; pages load
 in their own time, so a test waits for them (`wait 2000`) or ends the
-window itself from `on_loaded`. `tests/web` has examples, their pages
+window itself from `on_loaded`. In gui windows a `wait` with pages is a
+real one; `text Hello` and `press-key Ctrl+A` press keys in the page
+that has them, as a keyboard would; `mouse X Y` clicks and `pixel X Y`
+says what's drawn there. `CABBY_WEB_DEBUG=1` tells on stderr what's
+handed to WPE (clicks) and what a page asks for (lists, questions, files). `tests/web` has examples, their pages
 served by a small web server on the same computer.

@@ -1,0 +1,28 @@
+// A page in a gui window: drawn (its red shown where it is), and typed
+// into (clicked first, so its field has the keys), its script telling
+// what's in the field as it changes.
+//script: wait 4000; mouse 60 20; wait 500; text Hi; wait 2000; pixel 300 200; close
+use gui
+use web
+
+object tester : gui.window {
+	web.view Page
+	void build {
+		set_size 400, 300
+		set_margin 0
+		Page = web.add_view self
+		Page.on_message heard
+		Page.show_html "<html><body style='margin:0;background:#ff0000'><input id=f style='position:absolute;left:0;top:0;width:200px;height:40px' oninput='window.webkit.messageHandlers.cabby.postMessage(this.value)'></body></html>", ""
+	}
+	void heard {
+		println "typed", Page.message
+	}
+}
+
+int main {
+	tester t
+	t.run
+}
+//> typed H
+//> typed Hi
+//> pixel 300 200: #ff0000

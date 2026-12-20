@@ -216,6 +216,9 @@ static const char *missing_library_hint(const char *header, const char *name, in
 			    "'brew install ffmpeg' on a Mac), then Cabby built and installed again" },
 		{ "gtk", "the gtk library isn't installed: it needs GTK 4 (gtk4 on Arch, libgtk-4-dev on Debian, "
 			 "'brew install gtk4' on a Mac), then Cabby built and installed again. Or 'use gui', drawn with SDL 3" },
+		{ "guiweb", "the web library for gui windows isn't installed: it needs WPE WebKit 2.52 or later, with its "
+			    "WPE Platform (wpewebkit on Arch; Debian's is older for now), then Cabby built and installed "
+			    "again. Or 'use gtk' before 'use web', for pages drawn by WebKitGTK" },
 	};
 	for (size_t i = 0; i < sizeof needs / sizeof *needs; i++) {
 		if ((int)strlen(needs[i].name) != n || memcmp(name, needs[i].name, (size_t)n) != 0)
@@ -3518,6 +3521,8 @@ static void parse_top_inner(Parser *P)
 	case TOK_USE: {
 		advance(P);
 		char *path;
+		const char *file = t.v.str.data;   /* (the header's file: a library's own, or gui's web) */
+		size_t file_len = t.v.str.len;
 		/* A file of one's own gives its name as a prefix (`use local
 		 * shapes/geo` gives geo.area), as a library's name does */
 		if (t.use_local) {
@@ -3560,6 +3565,16 @@ static void parse_top_inner(Parser *P)
 			}
 		} else {
 			path = NULL;
+			/* `use web` after `use gui` is gui's web library (guiweb.hby,
+			 * libcabbyguiweb): its pages drawn by WPE WebKit and shown by
+			 * gui, where after `use gtk` they're WebKitGTK's widgets. Either
+			 * way they're web.view, so a program goes from one to the other
+			 * with its `use gtk` alone changed. */
+			if (t.v.str.len == 7 && memcmp(t.v.str.data, "web.hby", 7) == 0 && loader_is_namespace(P->ld, "gui", 3) &&
+			    !loader_is_namespace(P->ld, "gtk", 3)) {
+				file = "guiweb.hby";
+				file_len = 10;
+			}
 			const char *retired = retired_header_hint(t.v.str.data, (int)t.v.str.len - 4);
 			if (retired) {
 				/* an old copy may still be installed: it's never used */
@@ -3570,10 +3585,10 @@ static void parse_top_inner(Parser *P)
 			}
 			for (const char *const *d = P->ld->lib_dirs; d && *d; d++) {
 				size_t dl = strlen(*d);
-				char *cand = arena_alloc(P->arena, dl + t.v.str.len + 2);
+				char *cand = arena_alloc(P->arena, dl + file_len + 2);
 				memcpy(cand, *d, dl);
 				cand[dl] = '/';
-				memcpy(cand + dl + 1, t.v.str.data, t.v.str.len + 1);
+				memcpy(cand + dl + 1, file, file_len + 1);
 				struct stat st;
 				if (stat(cand, &st) == 0) {
 					path = cand;
@@ -3592,7 +3607,7 @@ static void parse_top_inner(Parser *P)
 		 * and game, GTK 4 for gtk) has its header anyway: without its native
 		 * code, say what to install, here at the `use` */
 		if (!t.use_local) {
-			const char *needs = missing_library_hint(path, t.v.str.data, (int)t.v.str.len - 4);
+			const char *needs = missing_library_hint(path, file, (int)file_len - 4);
 			if (needs) {
 				error_at(P, t, "%s", needs);
 				expect_newline(P, "use");
@@ -3626,7 +3641,7 @@ static void parse_top_inner(Parser *P)
 		if (!t.use_local) {
 			/* a library header may come with native code: libcabby<name>.so/.a */
 			const char *slash = strrchr(path, '/');
-			NativeLib nl = { arena_strndup(P->arena, t.v.str.data, t.v.str.len - 4),
+			NativeLib nl = { arena_strndup(P->arena, file, file_len - 4),
 					 slash ? arena_strndup(P->arena, path, (size_t)(slash - path)) : ".", NULL, NULL };
 			bool seen = false;
 			for (int i = 0; i < P->ld->prog->natives.len; i++)

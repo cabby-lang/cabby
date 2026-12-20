@@ -21,6 +21,7 @@ optdepends=(
 	'gtk4: windows that look like the desktop'"'"'s own (use gtk)'
 	'ffmpeg: videos (use videos)'
 	'webkitgtk-6.0: web pages in gtk windows (use web)'
+	'wpewebkit: web pages in gui windows (use web, after use gui)'
 	'libsecret: the desktop'"'"'s keyring (secrets.keep_in_keyring)'
 	'networkmanager: VPNs (use vpn)'
 	'sqlite: databases (use databases)'

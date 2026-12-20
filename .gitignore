@@ -8,6 +8,7 @@
 /lib/libcabby*
 /lib/*.link
 /lib/gtk.hby
+/lib/guiweb.hby
 /lib/tgame.hby
 /lib/sdlgui.hby
 __pycache__/
