@@ -33,6 +33,27 @@ jobs:
       - name: Test
         run: make test
 
+  arch:
+    # Arch, for what Debian hasn't yet: WPE WebKit with its WPE Platform
+    # (2.52 or later), which the web library for gui windows is built on.
+    # Its pages are drawn off screen, by the processor (no graphics card)
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    timeout-minutes: 60
+    steps:
+      - name: Install what Cabby builds with
+        run: |
+          pacman -Syu --noconfirm --needed base-devel clang pkgconf libffi git python sdl3 sdl3_ttf \
+            wpewebkit mesa ttf-dejavu
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make -j"$(nproc)"
+      - name: Test the web library in gui windows
+        run: |
+          test -f lib/libcabbyguiweb.so
+          tests/run_web_tests.sh ./cabby run
+          tests/run_web_tests.sh ./cabby compile
+
   mac:
     runs-on: macos-15
     timeout-minutes: 60

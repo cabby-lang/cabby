@@ -20,6 +20,9 @@ static const char *const lib_needs[][2] = {
 	{ "sound", "" },
 	{ "processes", "" },
 	{ "web", "WebKitGTK 6.0 (webkitgtk-6.0 on Arch; libwebkitgtk-6.0-dev on Debian; not on a Mac yet)" },
+	/* (`use web` after `use gui`) */
+	{ "guiweb", "WPE WebKit 2.52 or later, with its WPE Platform (wpewebkit on Arch; Debian's is older for now: use gtk "
+		    "there, with which `use web` is drawn by WebKitGTK)" },
 	{ NULL, NULL },
 };
 

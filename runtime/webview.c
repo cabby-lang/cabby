@@ -20,8 +20,23 @@
  * Screen sharing, the camera and the microphone are turned on (the page
  * still has to ask, and the program says yes or no): sharing the screen
  * goes through the desktop portal and PipeWire, which a Wayland desktop
- * (Cabpatch) gives it. */
+ * (Cabpatch) gives it.
+ *
+ * Built a second time with CABBY_WEB_WPE, it's the web library for gui
+ * windows (`use web` after `use gui`): the same WebKit, in WPE (WebKit for
+ * things without a desktop of their own; 2.52 or later, with its WPE
+ * Platform). There each page is drawn off screen, on WPE's headless
+ * display, and handed to gui.c as a CbyPageSource (page_source.h): gui.c
+ * shows its picture and hands back the mouse and the keys. Everything else
+ * is as with WebKitGTK: WebKit's API is the same in both. */
+#ifdef CABBY_WEB_WPE
+#include <wpe/webkit.h>
+#include <wpe/wpe-platform.h>
+#include <wpe/headless/wpe-headless.h>
+#include "page_source.h"
+#else
 #include <webkit/webkit.h>
+#endif
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,26 +44,54 @@
 #include <string.h>
 #include <sys/stat.h>
 
-/* ------------------------------------------------------------- gtk.c's */
+/* ------------------------------------------------------------- gtk.c's (or gui.c's) */
 
+static int64_t (*host_window_of)(int64_t id);
+static void (*host_call)(void *obj, void *fn, int64_t win);
+#ifdef CABBY_WEB_WPE
+static int64_t (*host_add_page)(int64_t box, void *page);
+static int64_t (*host_add_page_beside)(int64_t id, void *page);
+static void (*host_remove_page)(int64_t id);
+static void (*host_focus)(int64_t id);
+static const char *(*host_clipboard)(void);
+static void (*host_set_clipboard)(const char *text);
+
+static void find_host(void)
+{
+	if (host_call)
+		return;
+	host_add_page = (int64_t (*)(int64_t, void *))dlsym(RTLD_DEFAULT, "cby_gui_add_page");
+	host_add_page_beside = (int64_t (*)(int64_t, void *))dlsym(RTLD_DEFAULT, "cby_gui_add_page_beside");
+	host_remove_page = (void (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gui_remove_page");
+	host_focus = (void (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gui_focus_item");
+	host_clipboard = (const char *(*)(void))dlsym(RTLD_DEFAULT, "cby_gui_page_clipboard");
+	host_set_clipboard = (void (*)(const char *))dlsym(RTLD_DEFAULT, "cby_gui_set_clipboard");
+	host_window_of = (int64_t (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gui_window_of");
+	host_call = (void (*)(void *, void *, int64_t))dlsym(RTLD_DEFAULT, "cby_gui_call");
+	if (!host_add_page || !host_add_page_beside || !host_remove_page || !host_focus || !host_clipboard ||
+	    !host_set_clipboard || !host_window_of || !host_call) {
+		fprintf(stderr, "web: the gui library isn't loaded (a web view goes in a gui window: use gui)\n");
+		exit(1);
+	}
+}
+#else
 static int64_t (*gtk_add_widget)(int64_t box, void *widget);
 static int64_t (*gtk_add_widget_beside)(int64_t id, void *widget);
-static int64_t (*gtk_window_of)(int64_t id);
-static void (*gtk_call)(void *obj, void *fn, int64_t win);
 
-static void find_gtk(void)
+static void find_host(void)
 {
-	if (gtk_call)
+	if (host_call)
 		return;
 	gtk_add_widget = (int64_t (*)(int64_t, void *))dlsym(RTLD_DEFAULT, "cby_gtk_add_widget");
 	gtk_add_widget_beside = (int64_t (*)(int64_t, void *))dlsym(RTLD_DEFAULT, "cby_gtk_add_widget_beside");
-	gtk_window_of = (int64_t (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gtk_window_of");
-	gtk_call = (void (*)(void *, void *, int64_t))dlsym(RTLD_DEFAULT, "cby_gtk_call");
-	if (!gtk_add_widget || !gtk_add_widget_beside || !gtk_window_of || !gtk_call) {
+	host_window_of = (int64_t (*)(int64_t))dlsym(RTLD_DEFAULT, "cby_gtk_window_of");
+	host_call = (void (*)(void *, void *, int64_t))dlsym(RTLD_DEFAULT, "cby_gtk_call");
+	if (!gtk_add_widget || !gtk_add_widget_beside || !host_window_of || !host_call) {
 		fprintf(stderr, "web: the gtk library isn't loaded (a web view goes in a gtk window: use gtk)\n");
 		exit(1);
 	}
 }
+#endif
 
 typedef struct Handler {
 	void *obj, *fn;
@@ -149,8 +192,17 @@ void cby_page_session_forget(int64_t id)
 
 /* ------------------------------------------------------------- views */
 
+#ifdef CABBY_WEB_WPE
+typedef struct Page Page;
+#endif
+
 typedef struct View {
 	WebKitWebView *v;
+#ifdef CABBY_WEB_WPE
+	Page *page;            /* what gui.c shows (kept where it is: views move) */
+	uint8_t *icon;         /* the site's icon, BGRA as WebKit gives it (premultiplied) */
+	int icon_w, icon_h;
+#endif
 	int64_t gid;           /* its id in gtk.c's table */
 	int64_t session;
 	Handler changed, loaded, open, ask, message;
@@ -187,7 +239,7 @@ static void call(View *v, Handler *h)
 		return;
 	int64_t was = calling;
 	calling = (v - views) + 1;
-	gtk_call(h->obj, h->fn, gtk_window_of(v->gid));
+	host_call(h->obj, h->fn, host_window_of(v->gid));
 	calling = was;
 }
 
@@ -217,12 +269,20 @@ static void list_changed(WebKitBackForwardList *l, WebKitBackForwardListItem *ad
 	call(v, &v->changed);
 }
 
+#ifdef CABBY_WEB_WPE
+static void ask_icon(int64_t id);
+#endif
+
 static void load_changed(WebKitWebView *w, WebKitLoadEvent ev, gpointer data)
 {
 	(void)w;
 	View *v = view((int64_t)(intptr_t)data);
 	if (ev == WEBKIT_LOAD_STARTED)
 		v->crashed = 0;
+#ifdef CABBY_WEB_WPE
+	if (ev == WEBKIT_LOAD_COMMITTED || ev == WEBKIT_LOAD_FINISHED)
+		ask_icon((int64_t)(intptr_t)data);
+#endif
 	if (ev == WEBKIT_LOAD_FINISHED) {
 		v->loaded_once = 1;
 		call(v, &v->loaded);
@@ -264,20 +324,37 @@ static int64_t setup_view(WebKitWebView *w, int64_t sess, int64_t gid);
  * on_new_view, a view of its own, beside it, still its opener's (a sign-in
  * with Google answers its opener, then closes itself), handed to the
  * program; without, its address for on_open; without either, nothing */
+#ifdef CABBY_WEB_WPE
+static WPEDisplay *the_display(void);
+static int64_t add_page(WebKitWebView *w, int64_t sess, int64_t beside, int64_t box);
+static WebKitWebView *create(WebKitWebView *w, WebKitNavigationAction *a, gpointer data)
+#else
 static GtkWidget *create(WebKitWebView *w, WebKitNavigationAction *a, gpointer data)
+#endif
 {
 	int64_t id = (int64_t)(intptr_t)data;
 	View *v = view(id);
 	if (v->opened_view.fn) {
 		WebKitUserContentManager *ucm = webkit_user_content_manager_new();
+#ifdef CABBY_WEB_WPE
+		WebKitWebView *n = g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", w, "user-content-manager", ucm,
+						"display", the_display(), NULL);
+		g_object_unref(ucm);
+		int64_t nid = add_page(n, v->session, v->gid, 0);
+#else
 		WebKitWebView *n = g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", w, "user-content-manager", ucm, NULL);
 		g_object_unref(ucm);
 		int64_t gid = gtk_add_widget_beside(v->gid, n);
 		int64_t nid = setup_view(n, v->session, gid);
+#endif
 		v = view(id);   /* (moved, perhaps, by the view added) */
 		v->last_opened = nid;
 		call(v, &v->opened_view);
+#ifdef CABBY_WEB_WPE
+		return n;   /* (WebKit takes no reference: it stays ours) */
+#else
 		return GTK_WIDGET(n);
+#endif
 	}
 	if (v->open.fn)
 		wants(v, a);
@@ -381,13 +458,20 @@ static void crashed(WebKitWebView *w, WebKitWebProcessTerminationReason why, gpo
 /* a view in the window, row or column box, in the session (0: the usual) */
 int64_t cby_page_add_view(int64_t box, int64_t sess)
 {
-	find_gtk();
+	find_host();
 	Session *s = session(sess);
 	WebKitUserContentManager *ucm = webkit_user_content_manager_new();
+#ifdef CABBY_WEB_WPE
+	WebKitWebView *w = g_object_new(WEBKIT_TYPE_WEB_VIEW, "network-session", s->s, "user-content-manager", ucm,
+					"display", the_display(), NULL);
+	g_object_unref(ucm);
+	return add_page(w, sess, 0, box);
+#else
 	WebKitWebView *w = g_object_new(WEBKIT_TYPE_WEB_VIEW, "network-session", s->s, "user-content-manager", ucm, NULL);
 	g_object_unref(ucm);
 
 	return setup_view(w, sess, gtk_add_widget(box, w));
+#endif
 }
 
 /* a view made (by add_view, or as a page opened it): its settings, and
@@ -398,7 +482,9 @@ static int64_t setup_view(WebKitWebView *w, int64_t sess, int64_t gid)
 	webkit_settings_set_enable_media_stream(set, TRUE);
 	webkit_settings_set_enable_webrtc(set, TRUE);
 	webkit_settings_set_enable_mediasource(set, TRUE);
+#ifndef CABBY_WEB_WPE
 	webkit_settings_set_enable_back_forward_navigation_gestures(set, TRUE);
+#endif
 	webkit_settings_set_enable_developer_extras(set, TRUE);   /* (Inspect Element, on the right click) */
 	webkit_settings_set_javascript_can_open_windows_automatically(set, FALSE);
 	views = realloc(views, sizeof *views * (size_t)(nviews + 1));
@@ -407,7 +493,10 @@ static int64_t setup_view(WebKitWebView *w, int64_t sess, int64_t gid)
 	gpointer id = (gpointer)(intptr_t)nviews;
 
 	const char *props[] = { "notify::title", "notify::uri", "notify::estimated-load-progress", "notify::is-loading",
-				"notify::favicon", "notify::display-capture-state", "notify::camera-capture-state",
+#ifndef CABBY_WEB_WPE
+				"notify::favicon",   /* (WPE has no favicon: its icon's asked for as a page loads) */
+#endif
+				"notify::display-capture-state", "notify::camera-capture-state",
 				"notify::microphone-capture-state", "notify::zoom-level", "notify::is-playing-audio",
 				"notify::is-muted", NULL };
 	for (const char **p = props; *p; p++)
@@ -440,10 +529,19 @@ void cby_page_close(int64_t id)
 	}
 	v->changed = v->loaded = v->open = v->ask = v->message = v->opened_view = v->closing = (Handler){ NULL, NULL };
 	webkit_web_view_stop_loading(v->v);
+#ifdef CABBY_WEB_WPE
+	host_remove_page(v->gid);
+	WPEView *wv = webkit_web_view_get_wpe_view(v->v);
+	if (wv) {
+		wpe_view_focus_out(wv);
+		wpe_view_unmap(wv);
+	}
+#else
 	GtkWidget *w = GTK_WIDGET(v->v);
 	GtkWidget *parent = gtk_widget_get_parent(w);
 	if (parent && GTK_IS_BOX(parent))
 		gtk_box_remove(GTK_BOX(parent), w);
+#endif
 }
 
 /* the gtk widget's id, for gtk.widget's methods */
@@ -464,7 +562,11 @@ int cby_page_crashed(int64_t id) { return view(id)->crashed; }
 int64_t cby_page_session_of(int64_t id) { return view(id)->session; }
 void cby_page_set_zoom(int64_t id, double z) { webkit_web_view_set_zoom_level(view(id)->v, z); }
 double cby_page_zoom(int64_t id) { return webkit_web_view_get_zoom_level(view(id)->v); }
+#ifdef CABBY_WEB_WPE
+void cby_page_focus(int64_t id) { host_focus(view(id)->gid); }
+#else
 void cby_page_focus(int64_t id) { gtk_widget_grab_focus(GTK_WIDGET(view(id)->v)); }
+#endif
 int cby_page_secure(int64_t id)
 {
 	GTlsCertificateFlags errors = 0;
@@ -542,11 +644,20 @@ void cby_page_run_script(int64_t id, const char *js)
 }
 
 /* the site's icon, saved as a PNG; false if it has none (yet) */
+#ifdef CABBY_WEB_WPE
+static int save_png(const char *path, const uint8_t *bgra, int w, int h);
+int cby_page_save_icon(int64_t id, const char *path)
+{
+	View *v = view(id);
+	return v->icon && save_png(path, v->icon, v->icon_w, v->icon_h);
+}
+#else
 int cby_page_save_icon(int64_t id, const char *path)
 {
 	GdkTexture *t = webkit_web_view_get_favicon(view(id)->v);
 	return t && gdk_texture_save_to_png(t, path);
 }
+#endif
 
 void cby_page_on_change(int64_t id, void *obj, void *fn) { view(id)->changed = (Handler){ obj, fn }; }
 void cby_page_on_loaded(int64_t id, void *obj, void *fn) { view(id)->loaded = (Handler){ obj, fn }; }
@@ -604,7 +715,7 @@ static Handler on_download;
 static void tell_download(void)
 {
 	if (on_download.fn)
-		gtk_call(on_download.obj, on_download.fn, 0);
+		host_call(on_download.obj, on_download.fn, 0);
 }
 
 static int download_index(WebKitDownload *d)
@@ -699,3 +810,401 @@ double cby_page_download_progress(int64_t i) { return dl(i)->done ? 1.0 : webkit
 int cby_page_download_done(int64_t i) { return dl(i)->done; }
 int cby_page_download_failed(int64_t i) { return dl(i)->failed; }
 void cby_page_download_cancel(int64_t i) { webkit_download_cancel(dl(i)->d); }
+
+#ifdef CABBY_WEB_WPE
+/* ------------------------------------------------------------- WPE: pages drawn off screen */
+
+/* what gui.c has of a page: kept where it is (views move as they're added) */
+struct Page {
+	CbyPageSource src;
+	int64_t id;           /* its view */
+	uint8_t *px;          /* its picture, ARGB8888, w * h * 4 */
+	int w, h;
+	int64_t serial;
+	double x, y;          /* where the mouse was */
+	int clicks;
+	int focus, shown;
+};
+
+static WPEDisplay *display;
+static WPEClipboard *clipboard;
+static gint64 clipboard_seen = -1;
+
+/* WPE's headless display: nothing of its own on screen, its pages drawn
+ * into buffers gui.c shows */
+static WPEDisplay *the_display(void)
+{
+	if (display)
+		return display;
+	display = wpe_display_headless_new();
+	GError *e = NULL;
+	if (!wpe_display_connect(display, &e)) {
+		fprintf(stderr, "web: WPE's display didn't start: %s\n", e ? e->message : "(no reason given)");
+		exit(1);
+	}
+	wpe_display_set_primary(display);
+	clipboard = wpe_display_get_clipboard(display);
+	return display;
+}
+
+static WPEView *wpe_of(Page *p) { return webkit_web_view_get_wpe_view(view(p->id)->v); }
+
+static guint32 now_ms(void) { return (guint32)(g_get_monotonic_time() / 1000); }
+
+static void deliver(WPEView *wv, WPEEvent *e)
+{
+	if (!e)
+		return;
+	wpe_view_event(wv, e);
+	wpe_event_unref(e);
+}
+
+/* the keys to the page that has them in its window, and not to the rest
+ * (WPE's headless view takes them, unasked, as it's made) */
+static void apply_focus(Page *p)
+{
+	WPEView *wv = wpe_of(p);
+	int want = p->focus && p->shown;
+	if (!wv || !wpe_view_get_has_focus(wv) == !want)
+		return;
+	if (want)
+		wpe_view_focus_in(wv);
+	else
+		wpe_view_focus_out(wv);
+}
+
+/* GLib's loop turned (WebKit's fetching, drawing and answering), from the
+ * gui window's own */
+static void page_pump(void)
+{
+	for (int i = 0; i < 200 && g_main_context_iteration(NULL, FALSE); i++)
+		;
+	for (int i = 0; i < nviews; i++)
+		if (views[i].page)
+			apply_focus(views[i].page);
+	/* what a page copied: on the clipboard, for pasting anywhere */
+	if (clipboard) {
+		gint64 c = wpe_clipboard_get_change_count(clipboard);
+		if (c != clipboard_seen) {
+			clipboard_seen = c;
+			gsize n = 0;
+			char *t = wpe_clipboard_read_text(clipboard, "text/plain;charset=utf-8", &n);
+			if (t) {
+				char *z = g_strndup(t, n);
+				host_set_clipboard(z);
+				g_free(z);
+				g_free(t);
+			}
+		}
+	}
+}
+
+static const uint8_t *page_picture(void *self, int *w, int *h)
+{
+	Page *p = self;
+	*w = p->w;
+	*h = p->h;
+	return p->px;
+}
+
+static int64_t page_serial(void *self) { return ((Page *)self)->serial; }
+
+static void page_resize(void *self, int w, int h, double scale)
+{
+	WPEView *wv = wpe_of(self);
+	WPEToplevel *t = wv ? wpe_view_get_toplevel(wv) : NULL;
+	if (!t || w < 1 || h < 1)
+		return;
+	if (scale > 0 && scale != wpe_toplevel_get_scale(t))
+		wpe_toplevel_scale_changed(t, scale);
+	wpe_toplevel_resize(t, w, h);
+}
+
+/* a page not shown (a tab behind another) isn't drawn at all */
+static void page_shown(void *self, int on)
+{
+	Page *p = self;
+	p->shown = on;
+	WPEView *wv = wpe_of(p);
+	if (!wv)
+		return;
+	if (on)
+		wpe_view_map(wv);
+	else
+		wpe_view_unmap(wv);
+	apply_focus(p);
+}
+
+static void page_focus(void *self, int in)
+{
+	Page *p = self;
+	p->focus = in;
+	apply_focus(p);
+}
+
+static void page_pointer(void *self, int what, double x, double y, int button, unsigned mods, int clicks)
+{
+	Page *p = self;
+	WPEView *wv = wpe_of(p);
+	if (!wv)
+		return;
+	WPEEvent *e;
+	if (what == CBY_PAGE_DOWN || what == CBY_PAGE_UP) {
+		if (what == CBY_PAGE_DOWN)
+			p->clicks = clicks > 0 ? clicks : 1;
+		e = wpe_event_pointer_button_new(what == CBY_PAGE_DOWN ? WPE_EVENT_POINTER_DOWN : WPE_EVENT_POINTER_UP, wv,
+						 WPE_INPUT_SOURCE_MOUSE, now_ms(), (WPEModifiers)mods, (guint)button, x, y,
+						 (guint)p->clicks);
+	} else {
+		WPEEventType t = what == CBY_PAGE_ENTER ? WPE_EVENT_POINTER_ENTER
+				 : what == CBY_PAGE_LEAVE ? WPE_EVENT_POINTER_LEAVE
+							  : WPE_EVENT_POINTER_MOVE;
+		double dx = what == CBY_PAGE_MOVE ? x - p->x : 0, dy = what == CBY_PAGE_MOVE ? y - p->y : 0;
+		e = wpe_event_pointer_move_new(t, wv, WPE_INPUT_SOURCE_MOUSE, now_ms(), (WPEModifiers)mods, x, y, dx, dy);
+	}
+	if (what != CBY_PAGE_LEAVE) {
+		p->x = x;
+		p->y = y;
+	}
+	deliver(wv, e);
+}
+
+/* the wheel, in steps: up positive (as WPE has it); right positive here,
+ * left in WPE */
+static void page_scroll(void *self, double x, double y, double dx, double dy, unsigned mods)
+{
+	WPEView *wv = wpe_of(self);
+	if (wv)
+		deliver(wv, wpe_event_scroll_new(wv, WPE_INPUT_SOURCE_MOUSE, now_ms(), (WPEModifiers)mods, -dx, dy, FALSE, FALSE, x, y));
+}
+
+static void page_key(void *self, int down, uint32_t sym, uint32_t code, unsigned mods)
+{
+	WPEView *wv = wpe_of(self);
+	if (!wv)
+		return;
+	/* pasting: what's on the clipboard (another program's, perhaps) handed
+	 * to WPE's first */
+	int paste = ((mods & CBY_PAGE_CTRL) && (sym == 'v' || sym == 'V')) || ((mods & CBY_PAGE_SHIFT) && sym == 0xff63);
+	if (down && paste && clipboard) {
+		WPEClipboardContent *c = wpe_clipboard_content_new();
+		wpe_clipboard_content_set_text(c, host_clipboard());
+		wpe_clipboard_set_content(clipboard, c);
+		wpe_clipboard_content_unref(c);
+		clipboard_seen = wpe_clipboard_get_change_count(clipboard);
+	}
+	deliver(wv, wpe_event_keyboard_new(down ? WPE_EVENT_KEYBOARD_KEY_DOWN : WPE_EVENT_KEYBOARD_KEY_UP, wv,
+					   WPE_INPUT_SOURCE_KEYBOARD, now_ms(), (WPEModifiers)mods, code, sym));
+}
+
+/* WebKit has drawn the page: its picture kept for gui.c */
+static void rendered(WPEView *wv, WPEBuffer *b, gpointer data)
+{
+	(void)wv;
+	Page *p = data;
+	GError *e = NULL;
+	GBytes *bytes = wpe_buffer_import_to_pixels(b, &e);
+	if (!bytes) {
+		static int told;
+		if (!told++)
+			fprintf(stderr, "web: a page's picture couldn't be read: %s\n", e ? e->message : "(no reason given)");
+		g_clear_error(&e);
+		return;
+	}
+	int w = wpe_buffer_get_width(b), h = wpe_buffer_get_height(b);
+	gsize n = 0;
+	const uint8_t *d = g_bytes_get_data(bytes, &n);
+	if (w < 1 || h < 1 || !d || n < (gsize)w * (gsize)h * 4)
+		return;
+	if (w != p->w || h != p->h) {
+		free(p->px);
+		p->px = malloc((size_t)w * (size_t)h * 4);
+		p->w = w;
+		p->h = h;
+	}
+	if (p->px) {
+		memcpy(p->px, d, (size_t)w * (size_t)h * 4);
+		p->serial++;
+	}
+}
+
+/* a view made (by add_view, or as a page opened it), put in the gui
+ * window: in the box, or beside the item beside */
+static int64_t add_page(WebKitWebView *w, int64_t sess, int64_t beside, int64_t box)
+{
+	WPEView *wv = webkit_web_view_get_wpe_view(w);
+	if (!wv) {
+		fprintf(stderr, "web: WebKit made the page without a WPE view (the web library for gui windows needs "
+				"WPE WebKit 2.52 or later, with its WPE Platform)\n");
+		exit(1);
+	}
+	Page *p = calloc(1, sizeof *p);
+	p->src = (CbyPageSource){ CBY_PAGE_MAGIC, p,          page_pump, page_picture, page_serial, page_resize,
+				  page_shown,     page_focus, page_pointer, page_scroll, page_key };
+	p->id = nviews + 1;
+	int64_t gid = beside ? host_add_page_beside(beside, &p->src) : host_add_page(box, &p->src);
+	int64_t id = setup_view(w, sess, gid);
+	view(id)->page = p;
+	g_signal_connect(wv, "buffer-rendered", G_CALLBACK(rendered), p);
+	return id;
+}
+
+/* ---- the site's icon: WPE has no favicon property, so it's asked for as
+ * a page loads, and saved as a PNG when the program wants it */
+
+static void icon_got(GObject *o, GAsyncResult *r, gpointer data)
+{
+	int64_t id = (int64_t)(intptr_t)data;
+	WebKitImageList *l = webkit_favicon_database_get_page_icons_finish(WEBKIT_FAVICON_DATABASE(o), r, NULL);
+	if (!l)
+		return;
+	/* the nearest to 32 wide (a tab's, at twice the size) */
+	WebKitImage *best = NULL;
+	int best_w = 0;
+	for (gsize i = 0; i < webkit_image_list_get_length(l); i++) {
+		WebKitImage *im = webkit_image_list_get(l, i);
+		int w = im ? webkit_image_get_width(im) : 0;
+		if (w > 0 && (!best || abs(w - 32) < abs(best_w - 32))) {
+			best = im;
+			best_w = w;
+		}
+	}
+	if (best && id >= 1 && id <= nviews) {
+		int w = webkit_image_get_width(best), h = webkit_image_get_height(best);
+		guint stride = webkit_image_get_stride(best);
+		gsize n = 0;
+		GBytes *b = webkit_image_as_bytes(best);
+		const uint8_t *d = b ? g_bytes_get_data(b, &n) : NULL;
+		uint8_t *px = d && h > 0 && n >= (gsize)stride * (gsize)(h - 1) + (gsize)w * 4 ? malloc((size_t)w * (size_t)h * 4) : NULL;
+		if (px) {
+			for (int y = 0; y < h; y++)
+				memcpy(px + (size_t)y * (size_t)w * 4, d + (size_t)y * stride, (size_t)w * 4);
+			View *v = view(id);
+			free(v->icon);
+			v->icon = px;
+			v->icon_w = w;
+			v->icon_h = h;
+			call(v, &v->changed);
+		}
+	}
+	webkit_image_list_unref(l);
+}
+
+static void ask_icon(int64_t id)
+{
+	View *v = view(id);
+	const char *uri = webkit_web_view_get_uri(v->v);
+	if (!uri || !*uri)
+		return;
+	WebKitWebsiteDataManager *m = webkit_network_session_get_website_data_manager(session(v->session)->s);
+	WebKitFaviconDatabase *db = webkit_website_data_manager_get_favicon_database(m);
+	if (db)
+		webkit_favicon_database_get_page_icons(db, uri, NULL, icon_got, (gpointer)(intptr_t)id);
+}
+
+/* a PNG of the picture, as plainly as PNG goes: its pixels stored, not
+ * squeezed (an icon's a few kilobytes) */
+static uint32_t crc_of(uint32_t c, const uint8_t *d, size_t n)
+{
+	static uint32_t table[256];
+	if (!table[1])
+		for (uint32_t i = 0; i < 256; i++) {
+			uint32_t k = i;
+			for (int j = 0; j < 8; j++)
+				k = (k & 1) ? 0xedb88320u ^ (k >> 1) : k >> 1;
+			table[i] = k;
+		}
+	c ^= 0xffffffffu;
+	while (n--)
+		c = table[(c ^ *d++) & 255] ^ (c >> 8);
+	return c ^ 0xffffffffu;
+}
+
+static void be32(uint8_t *b, uint32_t v)
+{
+	b[0] = (uint8_t)(v >> 24);
+	b[1] = (uint8_t)(v >> 16);
+	b[2] = (uint8_t)(v >> 8);
+	b[3] = (uint8_t)v;
+}
+
+static void png_chunk(FILE *f, const char *type, const uint8_t *d, uint32_t n)
+{
+	uint8_t b[4];
+	be32(b, n);
+	fwrite(b, 1, 4, f);
+	fwrite(type, 1, 4, f);
+	if (n)
+		fwrite(d, 1, n, f);
+	be32(b, crc_of(crc_of(0, (const uint8_t *)type, 4), d, n));
+	fwrite(b, 1, 4, f);
+}
+
+static int save_png(const char *path, const uint8_t *bgra, int w, int h)
+{
+	size_t row = (size_t)w * 4 + 1, raw_n = row * (size_t)h;
+	uint8_t *raw = malloc(raw_n);
+	if (!raw)
+		return 0;
+	for (int y = 0; y < h; y++) {
+		uint8_t *o = raw + row * (size_t)y;
+		*o++ = 0;   /* (no filter) */
+		for (int x = 0; x < w; x++) {
+			const uint8_t *s = bgra + ((size_t)y * (size_t)w + (size_t)x) * 4;
+			unsigned a = s[3];
+			/* (WebKit's premultiplied: undone) */
+			o[0] = (uint8_t)(a ? (s[2] * 255 + a / 2) / a : 0);
+			o[1] = (uint8_t)(a ? (s[1] * 255 + a / 2) / a : 0);
+			o[2] = (uint8_t)(a ? (s[0] * 255 + a / 2) / a : 0);
+			o[3] = (uint8_t)a;
+			o += 4;
+		}
+	}
+	/* zlib's stream, in stored blocks */
+	size_t blocks = raw_n / 65535 + 1, z_n = 2 + raw_n + blocks * 5 + 4;
+	uint8_t *z = malloc(z_n), *o = z;
+	if (!z) {
+		free(raw);
+		return 0;
+	}
+	*o++ = 0x78;
+	*o++ = 0x01;
+	uint32_t a1 = 1, a2 = 0;
+	for (size_t at = 0; at < raw_n;) {
+		size_t len = raw_n - at > 65535 ? 65535 : raw_n - at;
+		*o++ = at + len >= raw_n ? 1 : 0;
+		*o++ = (uint8_t)len;
+		*o++ = (uint8_t)(len >> 8);
+		*o++ = (uint8_t)~len;
+		*o++ = (uint8_t)(~len >> 8);
+		memcpy(o, raw + at, len);
+		for (size_t i = 0; i < len; i++) {
+			a1 = (a1 + raw[at + i]) % 65521;
+			a2 = (a2 + a1) % 65521;
+		}
+		o += len;
+		at += len;
+	}
+	be32(o, (a2 << 16) | a1);
+	o += 4;
+	uint8_t ihdr[13];
+	be32(ihdr, (uint32_t)w);
+	be32(ihdr + 4, (uint32_t)h);
+	ihdr[8] = 8;   /* (8 bits a channel) */
+	ihdr[9] = 6;   /* (red, green, blue and alpha) */
+	ihdr[10] = ihdr[11] = ihdr[12] = 0;
+	FILE *f = fopen(path, "wb");
+	int ok = f != NULL;
+	if (f) {
+		static const uint8_t sig[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
+		fwrite(sig, 1, 8, f);
+		png_chunk(f, "IHDR", ihdr, 13);
+		png_chunk(f, "IDAT", z, (uint32_t)(o - z));
+		png_chunk(f, "IEND", NULL, 0);
+		ok = fclose(f) == 0;
+	}
+	free(z);
+	free(raw);
+	return ok;
+}
+#endif
