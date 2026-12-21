@@ -229,6 +229,7 @@ a section of their own.
 | 1.100.2 | 20 December | A page's pop-ups (a sign-in with Google) are views of their own, still talking to the page that opened them (`on_new_view`, `on_close`) |
 | 1.101.0 | 20 December | `use web` in gui windows too: the same web views, drawn by WPE WebKit off screen and shown by gui |
 | 1.102.0 | 20 December | In gui windows, a page's right-click menu, its prompt, and input methods; under Cabpatch, gtk windows have no GTK title bar, and their on_focus is heard |
+| 1.103.0 | 21 December | A web session can allow cookies to sites shown inside another page (`allow_other_sites_cookies`), for sites that won't work without them |
 
 ---
 
@@ -3663,6 +3664,12 @@ edge (GTK draws them itself on Wayland, whatever Cabpatch's rules said),
 and take the program's name as their app id, as gui's do, for Cabpatch's
 rules to match. A gtk window's `on_focus` handler is called now (it never
 was), so a program can light its cards while it has the keys.
+
+*Version 1.103.0.* A web session's `allow_other_sites_cookies true` lets a
+site shown inside another page (an embedded part from another address)
+keep cookies and storage: some sites say "allow cookies" and go no further
+without them (an embedded preview or sign-in). The usual, `false`, keeps
+them apart from trackers as before.
 
 ## Along the way (dates not recorded)
 

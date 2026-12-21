@@ -30,6 +30,7 @@ extern void cby_page_set_storage str name
 extern long cby_page_private_session void
 extern void cby_page_session_set_proxy long session, str proxy
 extern bool cby_page_session_private long session
+extern void cby_page_session_set_other_sites_cookies long session, bool allow
 extern void cby_page_session_forget long session
 extern long cby_page_add_view long box, long session
 extern long cby_page_widget long view
@@ -113,6 +114,14 @@ object web.session {
 
 	bool is_private const {
 		return cby_page_session_private(Id)
+	}
+
+	// Whether a site shown inside another page (an embedded part from
+	// another address) may keep cookies: false (the usual) keeps them
+	// apart from trackers; true is for sites that won't work without
+	// them ("allow cookies", an embedded preview or sign-in).
+	void allow_other_sites_cookies bool Allow {
+		cby_page_session_set_other_sites_cookies Id, Allow
 	}
 
 	// Everything it keeps forgotten: cookies, caches, sites' storage.

@@ -198,6 +198,19 @@ void cby_page_session_set_proxy(int64_t id, const char *proxy)
 
 int cby_page_session_private(int64_t id) { return session(id)->private_; }
 
+/* cookies (and storage) of sites shown inside another one, as a page's
+ * embedded parts: kept apart from trackers (the usual way: Intelligent
+ * Tracking Prevention, and no cookies but the page's own site's), or
+ * allowed, for sites that won't work without them (an embedded sign-in, a
+ * preview from another address) */
+void cby_page_session_set_other_sites_cookies(int64_t id, int allow)
+{
+	Session *s = session(id);
+	webkit_network_session_set_itp_enabled(s->s, allow ? FALSE : TRUE);
+	webkit_cookie_manager_set_accept_policy(webkit_network_session_get_cookie_manager(s->s),
+						allow ? WEBKIT_COOKIE_POLICY_ACCEPT_ALWAYS : WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);
+}
+
 /* everything a session keeps (cookies, caches, storage, logins) forgotten */
 void cby_page_session_forget(int64_t id)
 {
