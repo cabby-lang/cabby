@@ -1084,9 +1084,9 @@ long screens.count {
 }
 
 // which desktop's way they're asked and changed: "sway", "gnome", "kde",
-// "x11", "macos", or "" for none
+// "x11", "macos", "cabpatch", or "" for none
 str screens.desktop {
-	list str Names = {"", "sway", "gnome", "kde", "x11", "macos"}
+	list str Names = {"", "sway", "gnome", "kde", "x11", "macos", "cabpatch"}
 	return Names[cby_desktop_kind].copy
 }
 
