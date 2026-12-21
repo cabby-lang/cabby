@@ -27,6 +27,23 @@
 #include <sys/mman.h>
 #include "path_data.h"
 
+/* (the runtime's: a worker thread runs Cabby only while it holds the lock
+ * the main program lets go of as it waits for the window's next event) */
+bool rt_gil_drop(void);
+void rt_gil_take(bool was);
+
+/* the window's next event, waited for with that lock let go: a worker
+ * (an email program's, fetching mail) carries on meanwhile. Waited for
+ * holding it, a worker started from a timer never ran until something
+ * else woke the window. */
+static bool gui_wait_event(SDL_Event *e, Sint32 wait)
+{
+	bool held = rt_gil_drop();
+	bool got = SDL_WaitEventTimeout(e, wait);
+	rt_gil_take(held);
+	return got;
+}
+
 /* ------------------------------------------------------------- the look */
 
 #define UI_SIZE 14            /* text */
@@ -5827,7 +5844,7 @@ void cby_gui_window_run(int64_t win)
 					ev_step(wait);
 				}
 				read_on();
-			} else if (SDL_WaitEventTimeout(&e, wait)) {
+			} else if (gui_wait_event(&e, wait)) {
 				handle(&e);
 				while (SDL_PollEvent(&e))
 					handle(&e);
@@ -6198,8 +6215,11 @@ static void wait_ms(int64_t win, int ms)
 		pages_tick();
 		draw_window(win);
 		Uint64 took = SDL_GetTicks() - began;
-		if (took < step)
+		if (took < step) {
+			bool held = rt_gil_drop();
 			SDL_Delay((Uint32)(step - took));
+			rt_gil_take(held);
+		}
 	}
 	for (;;) {
 		Uint64 next = run_timers(fake_now);
@@ -6436,10 +6456,13 @@ static void run_script_steps(int64_t win)
 			Uint64 until = SDL_GetTicks() + (Uint64)atoi(cmd + 6);
 			find_events();
 			while (SDL_GetTicks() < until) {
-				if (ev_step)
+				if (ev_step) {
 					ev_step(10);
-				else
+				} else {
+					bool held = rt_gil_drop();   /* (workers carry on while a script pauses) */
 					SDL_Delay(10);
+					rt_gil_take(held);
+				}
 				a11y_tick();
 			}
 		} else if (strncmp(cmd, "answer ", 7) == 0 || strncmp(cmd, "pick ", 5) == 0 || strcmp(cmd, "cancel") == 0) {
