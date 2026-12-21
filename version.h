@@ -8,7 +8,7 @@
 #ifndef CABBY_VERSION_H
 #define CABBY_VERSION_H
 
-#define CABBY_VERSION "1.103.0"
+#define CABBY_VERSION "1.104.0"
 #define CABBY_VERSION_DATE "2026-12-21"
 
 #endif

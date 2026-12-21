@@ -114,6 +114,8 @@ typedef struct Item {
 	Handler on_click, on_change, on_enter, on_toggle, on_select;
 	int has_ink, has_paper;   /* colors of the program's own (set_text_color, set_background) */
 	SDL_FColor ink, paper;
+	int edge_w;               /* a lined edge of the program's own (set_edge): how wide (0: none), its color */
+	SDL_FColor edge;
 	/* canvases (and a window's own keys: keyed and key) */
 	int cw, ch;
 	int fills;            /* added at 0 by 0: as big as the room it's given */
@@ -1315,6 +1317,16 @@ void cby_gui_set_background(int64_t id, const char *c)
 	it->has_paper = c && *c;
 	if (it->has_paper)
 		it->paper = fcolor(color(c));
+	dirty(id);
+}
+
+/* a lined edge, Width pixels, inside it ("" or 0: none) */
+void cby_gui_set_edge(int64_t id, const char *c, int width)
+{
+	Item *it = item(id, 0);
+	it->edge_w = c && *c && width > 0 ? width : 0;
+	if (it->edge_w)
+		it->edge = fcolor(color(c));
 	dirty(id);
 }
 
@@ -3499,7 +3511,23 @@ static SDL_FColor shade(SDL_FColor c, float by)
 /* An item, in the program's own colors if it (or what it's in) has
  * them: its text in its text color, and its background (a button's, a
  * field's) in its own. What has the keys still shows the accent. */
+static void draw_item_inked(int64_t id, int64_t win);
+
+/* drawn, with its own edge over it (set_edge), lined inside it */
 static void draw_item(int64_t id, int64_t win)
+{
+	draw_item_inked(id, win);
+	Item *it = &items[id - 1];
+	if (!it->hidden && it->edge_w > 0) {
+		double e = it->edge_w;
+		fill_rect(it->x, it->y, it->w, e, it->edge);
+		fill_rect(it->x, it->y + it->h - e, it->w, e, it->edge);
+		fill_rect(it->x, it->y + e, e, it->h - 2 * e, it->edge);
+		fill_rect(it->x + it->w - e, it->y + e, e, it->h - 2 * e, it->edge);
+	}
+}
+
+static void draw_item_inked(int64_t id, int64_t win)
 {
 	Item *it = &items[id - 1];
 	if (it->hidden || (!it->has_ink && !it->has_paper)) {
