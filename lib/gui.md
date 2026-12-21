@@ -245,6 +245,7 @@ Every widget (`gui.label`, `gui.button`, `gui.entry`, `gui.check`,
 | `void set_minimum_size int Width, int Height` | The smallest size it may be, in pixels; -1 for no minimum that way. |
 | `void set_text_color const str &Color` | The color its text is written in: `"darkred"`, `"#3366cc"`, as for a canvas's `set_color`. `""` for the usual again. |
 | `void set_background const str &Color` | The color behind it: a button's or text box's own color, or behind a label. `""` for the usual again. |
+| `void set_edge const str &Color, int Width` | A lined edge, `Width` pixels, just inside it and over what it shows: a web page's card lit while it has the keys (`"@accent", 2`). `""` or 0 for none again. |
 
 Rows, columns and windows have `set_text_color` and `set_background` too,
 for everything in them: a window's `set_background "navy"` is the whole

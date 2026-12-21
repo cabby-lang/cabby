@@ -230,6 +230,7 @@ a section of their own.
 | 1.101.0 | 20 December | `use web` in gui windows too: the same web views, drawn by WPE WebKit off screen and shown by gui |
 | 1.102.0 | 20 December | In gui windows, a page's right-click menu, its prompt, and input methods; under Cabpatch, gtk windows have no GTK title bar, and their on_focus is heard |
 | 1.103.0 | 21 December | A web session can allow cookies to sites shown inside another page (`allow_other_sites_cookies`), for sites that won't work without them |
+| 1.104.0 | 21 December | `set_edge`: a lined edge of a widget's own, drawn over what it shows (a web page's card lit while it has the keys) |
 
 ---
 
@@ -3670,6 +3671,11 @@ site shown inside another page (an embedded part from another address)
 keep cookies and storage: some sites say "allow cookies" and go no further
 without them (an embedded preview or sign-in). The usual, `false`, keeps
 them apart from trackers as before.
+
+*Version 1.104.0.* Any widget's `set_edge Color, Width` lines its edge, just
+inside it and over what it shows, in gui and gtk windows alike (GTK's
+outline): a web page's card can light up while it has the keys, as a
+canvas's drawn cards do. `""` or 0 takes it away.
 
 ## Along the way (dates not recorded)
 

@@ -121,6 +121,8 @@ typedef struct Item {
 	GtkCssProvider *css;
 	int has_ink, has_paper;
 	GdkRGBA ink, paper;
+	int edge_w;          /* a lined edge of its own (set_edge): how wide (0: none), its color */
+	GdkRGBA edge;
 	/* windows: their menus and shortcuts */
 	GtkWidget *frame;    /* windows: holds the menu bar, then the contents */
 	GMenu *bar;          /* the menu bar's menus (NULL: none yet) */
@@ -701,6 +703,13 @@ static void restyle(int64_t id)
 				      cls, cls, cls, cls, cls, cls, cls, c);
 		g_free(c);
 	}
+	if (it->edge_w > 0 && n < sizeof rules) {
+		/* (an outline, inside it: drawn over what it shows, and its size the same) */
+		char *c = gdk_rgba_to_string(&it->edge);
+		n += (size_t)snprintf(rules + n, sizeof rules - n, ".%s { outline: %dpx solid %s; outline-offset: -%dpx; }\n",
+				      cls, it->edge_w, c, it->edge_w);
+		g_free(c);
+	}
 	if (has_ink && n < sizeof rules) {
 		char *c = gdk_rgba_to_string(&ink);
 		snprintf(rules + n, sizeof rules - n, ".%s, .%s label, .%s text, .%s button, .%s entry { color: %s; }\n",
@@ -720,6 +729,15 @@ void cby_gtk_set_text_color(int64_t id, const char *c)
 	it->has_ink = c && *c;
 	if (it->has_ink)
 		it->ink = color_of(c);
+	restyle(id);
+}
+
+void cby_gtk_set_edge(int64_t id, const char *c, int width)
+{
+	Item *it = item(id, 0);
+	it->edge_w = c && *c && width > 0 ? width : 0;
+	if (it->edge_w)
+		it->edge = color_of(c);
 	restyle(id);
 }
 

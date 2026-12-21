@@ -113,6 +113,7 @@ extern void cby_gui_set_description long widget, str text
 extern void cby_gui_set_visible long widget, int on
 extern void cby_gui_set_text_color long widget, str color
 extern void cby_gui_set_background long widget, str color
+extern void cby_gui_set_edge long widget, str color, int width
 extern void cby_gui_window_on_key long win, handler h
 extern void cby_gui_window_on_text long win, handler h
 extern long cby_gui_window_text_length long win
@@ -268,6 +269,13 @@ object gui.widget {
 	// The color behind it ("" for the usual again).
 	void set_background const str &Color {
 		cby_gui_set_background Id, Color
+	}
+
+	// A lined edge, Width pixels, just inside it, over what it shows: a
+	// web page's card lit while it has the keys ("@accent", 2). "" or 0:
+	// none again.
+	void set_edge const str &Color, int Width {
+		cby_gui_set_edge Id, Color, Width
 	}
 
 	// The smallest size it may be, in pixels (-1: no minimum that way).
