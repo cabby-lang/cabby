@@ -153,6 +153,7 @@ int main {
 | `long count`, `long unread_count` | how many messages there are in it, and how many unread |
 | `list emails.received unread` | those not yet read, oldest first |
 | `list emails.received latest Count` | the newest so many, oldest first |
+| `list emails.received latest_headers Count` | the same, with only their headers (who, to, the subject, the date, read or not): quick, for a list; `message` gets one whole |
 | `list emails.received all` | every one in the folder |
 | `from Who`, `with_subject Words`, `containing Words` | those from someone (part of a name or address), with words in the subject, or anywhere |
 | `emails.received message Number` | one, by its number |

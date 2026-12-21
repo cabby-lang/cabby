@@ -232,6 +232,7 @@ a section of their own.
 | 1.103.0 | 21 December | A web session can allow cookies to sites shown inside another page (`allow_other_sites_cookies`), for sites that won't work without them |
 | 1.104.0 | 21 December | `set_edge`: a lined edge of a widget's own, drawn over what it shows (a web page's card lit while it has the keys) |
 | 1.104.1 | 22 December | `screens.desktop` under Cabpatch is "cabpatch" (it panicked: tutorial 107 failed there); Bluetooth asks whether BlueZ is running before asking it, not waiting 25 seconds where it can't start |
+| 1.105.0 | 22 December | `emails.mailbox.latest_headers`: the newest messages with only their headers, quick, for a list (CabMail's) |
 
 ---
 
@@ -3684,6 +3685,12 @@ failed when run there; it's "cabpatch" now. And Bluetooth asks the bus
 whether BlueZ is running before each call to it: where it isn't, and the
 bus couldn't start it, every call waited 25 seconds for nothing (a control
 centre took minutes to open).
+
+*Version 1.105.0.* A mailbox's `latest_headers Count` fetches the newest
+messages' headers alone (BODY.PEEK[HEADER]: who, to, the subject, the
+date, read or not), not every message whole with its attachments: a list
+of a folder's mail shows quickly, and `message` gets the one opened.
+CabMail's list is made of them.
 
 ## Along the way (dates not recorded)
 

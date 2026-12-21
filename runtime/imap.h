@@ -413,17 +413,26 @@ int64_t cby_imap_found(int64_t id, int64_t i)
 /* a message, fetched whole and read (emails.c's): its number there, or 0
  * if there's none by that number. Fetched with PEEK: it isn't marked read
  * by being read. */
-int64_t cby_imap_fetch(int64_t id, int64_t uid)
+static int64_t imap_fetch(int64_t id, int64_t uid, int headers);
+
+int64_t cby_imap_fetch(int64_t id, int64_t uid) { return imap_fetch(id, uid, 0); }
+
+/* only its headers (who, to, the subject, the date) and flags: what a
+ * list of messages shows, without fetching every attachment */
+int64_t cby_imap_fetch_headers(int64_t id, int64_t uid) { return imap_fetch(id, uid, 1); }
+
+static int64_t imap_fetch(int64_t id, int64_t uid, int headers)
 {
 	Imap *m = imap_of(id);
-	char cmd[96];
-	snprintf(cmd, sizeof cmd, "UID FETCH %lld (UID FLAGS RFC822.SIZE BODY.PEEK[])", (long long)uid);
+	char cmd[112];
+	snprintf(cmd, sizeof cmd, "UID FETCH %lld (UID FLAGS RFC822.SIZE BODY.PEEK[%s])", (long long)uid,
+		 headers ? "HEADER" : "");
 	if (!imap_run(id, cmd))
 		return 0;
 	for (int i = 0; i < m->n; i++) {
 		/* * 3 FETCH (UID 4 FLAGS (\Seen) RFC822.SIZE 1234 BODY[] {1234}\r\n...) */
 		const char *l = m->lines[i];
-		const char *body = strstr(l, "BODY[]");
+		const char *body = strstr(l, headers ? "BODY[HEADER]" : "BODY[]");
 		if (!strstr(l, " FETCH (") || !body)
 			continue;
 		const char *u = strstr(l, "UID ");
