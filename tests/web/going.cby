@@ -12,6 +12,7 @@ str file_of const str &Address {
 object tester : gtk.window {
 	web.view Page
 	int Step
+	str Last           // the page last loaded: told again (WebKit, going back, now and then does), it's the same step
 	void build {
 		set_size 600, 400
 		Page = web.add_view_in self, web.private_session
@@ -22,6 +23,11 @@ object tester : gtk.window {
 		Page.go "@SITE@/one.html"
 	}
 	void loaded {
+		str Now = file_of(Page.address)
+		if Now == Last || Now == "blank" || Now.length == 0 {
+			return
+		}
+		Last = Now.copy
 		Step += 1
 		println "loaded", file_of(Page.address), "back", Page.can_go_back, "forward", Page.can_go_forward
 		if Step == 1 {
@@ -50,6 +56,10 @@ object tester : gtk.window {
 		println "wants a tab:", file_of(Page.wanted)
 	}
 	void heard {
+		// (a blank page passed through on the way: not one of the test's)
+		if Page.message.ends_with(" blank") {
+			return
+		}
 		println Page.message
 	}
 }
