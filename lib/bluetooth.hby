@@ -67,10 +67,22 @@ str bluetooth_handed long Length {
 json bluetooth_call dbus.message &M {
 	json Answer
 	long Bus = cby_bluetooth_bus
-	if Bus != 0 {
+	if Bus != 0 && bluetooth_running(Bus) {
 		Answer.adopt cby_dbus_try_call(Bus, M.id)
 	}
 	return Answer
+}
+
+// (true if BlueZ is running: asked of the bus itself, which answers at
+// once. A call to org.bluez when it isn't would have the bus try to
+// start it, and where it can't, wait 25 seconds for nothing: a control
+// centre opened took that long, each time it asked)
+bool bluetooth_running long Bus {
+	dbus.message M = dbus.method_call "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner"
+	M.add_str "org.bluez"
+	json Answer
+	Answer.adopt cby_dbus_try_call(Bus, M.id)
+	return Answer.is_list && Answer.length > 0 && Answer[0].bool_or(false)
 }
 
 // what went wrong with the last call ("" if it worked)

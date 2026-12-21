@@ -231,7 +231,7 @@ a section of their own.
 | 1.102.0 | 20 December | In gui windows, a page's right-click menu, its prompt, and input methods; under Cabpatch, gtk windows have no GTK title bar, and their on_focus is heard |
 | 1.103.0 | 21 December | A web session can allow cookies to sites shown inside another page (`allow_other_sites_cookies`), for sites that won't work without them |
 | 1.104.0 | 21 December | `set_edge`: a lined edge of a widget's own, drawn over what it shows (a web page's card lit while it has the keys) |
-| 1.104.1 | 22 December | `screens.desktop` under Cabpatch is "cabpatch" (it panicked: tutorial 107 failed there) |
+| 1.104.1 | 22 December | `screens.desktop` under Cabpatch is "cabpatch" (it panicked: tutorial 107 failed there); Bluetooth asks whether BlueZ is running before asking it, not waiting 25 seconds where it can't start |
 
 ---
 
@@ -3680,7 +3680,10 @@ canvas's drawn cards do. `""` or 0 takes it away.
 
 *Version 1.104.1.* Under Cabpatch, `screens.desktop` said nothing Cabby
 knew and panicked (its list of names had no "cabpatch"), so tutorial 107
-failed when run there; it's "cabpatch" now.
+failed when run there; it's "cabpatch" now. And Bluetooth asks the bus
+whether BlueZ is running before each call to it: where it isn't, and the
+bus couldn't start it, every call waited 25 seconds for nothing (a control
+centre took minutes to open).
 
 ## Along the way (dates not recorded)
 
