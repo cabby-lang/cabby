@@ -11,7 +11,7 @@ DBGFLAGS = -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer
 
 BUILD   := build
 CORE    := arena.c bind.c diag.c util.c lexer.c ast.c ast_print.c parser.c types.c style.c \
-           sema_decl.c sema_expr.c sema_stmt.c sema_flow.c interpreter.c codegen.c repl.c lineedit.c highlight.c runtime/rt.c runtime/dates.c runtime/json.c runtime/csv.c runtime/networks.c runtime/markup.c runtime/bytes.c runtime/patterns.c runtime/hashes.c runtime/archives.c runtime/databases.c runtime/threads.c runtime/dbus.c runtime/bluetooth.c runtime/emails.c runtime/secrets.c runtime/desktop.c runtime/zones.c runtime/connections.c runtime/images.c runtime/os.c runtime/linux.c runtime/camera.c
+           sema_decl.c sema_expr.c sema_stmt.c sema_flow.c interpreter.c codegen.c android.c repl.c lineedit.c highlight.c runtime/rt.c runtime/dates.c runtime/json.c runtime/csv.c runtime/networks.c runtime/markup.c runtime/bytes.c runtime/patterns.c runtime/hashes.c runtime/archives.c runtime/databases.c runtime/threads.c runtime/dbus.c runtime/bluetooth.c runtime/emails.c runtime/secrets.c runtime/desktop.c runtime/zones.c runtime/connections.c runtime/images.c runtime/os.c runtime/linux.c runtime/camera.c
 LDLIBS  := -lffi -lm -ldl -pthread
 
 # macOS: Homebrew's libffi (it isn't on the usual paths), the BSD and
@@ -64,7 +64,13 @@ endif
 CORE_O  := $(CORE:%.c=$(BUILD)/%.o)
 
 
-.PHONY: wasm wasm-site
+.PHONY: wasm wasm-site android
+
+# lib/android: the runtime and the window libraries built for Android, for
+# cabby -c prog.cby --android (android/README.md); needs the Android SDK
+# and NDK
+android:
+	tools/build-android.sh
 .PHONY: install-vim install-extras install-icons uninstall-icons uninstall-vim uninstall all debug test clean install gui gtk game world videos web
 
 # The gtk library (`use gtk`, the gui library drawn by GTK, an option)
@@ -407,6 +413,9 @@ install: all
 	rm -rf $(DESTDIR)$(PREFIX)/lib/cabby/wasm
 	if [ -f lib/wasm/libcabbyrt.a ]; then install -d $(DESTDIR)$(PREFIX)/lib/cabby/wasm && \
 		install -m 644 lib/wasm/libcabbyrt.a $(DESTDIR)$(PREFIX)/lib/cabby/wasm/; fi
+	@# and for Android (cabby -c --android), when make android has built it
+	rm -rf $(DESTDIR)$(PREFIX)/lib/cabby/android
+	if [ -f lib/android/classes.dex ]; then cp -r lib/android $(DESTDIR)$(PREFIX)/lib/cabby/android; fi
 	install -d $(DESTDIR)$(PREFIX)/share/doc/cabby/tutorials/geometry
 	install -m 644 README.md STYLE.md $(DESTDIR)$(PREFIX)/share/doc/cabby/
 	install -m 644 tutorials/README.md tutorials/tutorials.md tutorials/*.cby $(DESTDIR)$(PREFIX)/share/doc/cabby/tutorials/
@@ -608,6 +617,6 @@ wasm/calls.c: tools/make-wasm-calls.py $(wildcard lib/*.hby) $(wildcard tutorial
 		python3 tools/make-wasm-calls.py $@ lib/*.hby tutorials/*.cby tests/*.cby tests/*/*.cby
 
 clean:
-	rm -rf build build-debug cabby cabby.wasm lib/wasm lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link lib/libcabbytui.so lib/libcabbytui.a lib/tui.link $(PROC_TARGETS) $(SOUND_TARGETS) lib/libcabbygame.so lib/libcabbygame.a lib/game.link lib/libcabbygtk.so lib/libcabbygtk.a lib/gtk.link lib/gtk.hby lib/libcabbytgame.so lib/libcabbytgame.a lib/tgame.link lib/tgame.hby lib/libcabbysdlgui.so lib/libcabbysdlgui.a lib/sdlgui.link lib/sdlgui.hby lib/libcabbyworld.so lib/libcabbyworld.a lib/world.link lib/libcabbyvideos.so lib/libcabbyvideos.a lib/videos.link lib/libcabbyweb.so lib/libcabbyweb.a lib/web.link lib/libcabbyguiweb.so lib/libcabbyguiweb.a lib/guiweb.link lib/guiweb.hby
+	rm -rf build build-debug cabby cabby.wasm lib/wasm lib/android lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link lib/libcabbytui.so lib/libcabbytui.a lib/tui.link $(PROC_TARGETS) $(SOUND_TARGETS) lib/libcabbygame.so lib/libcabbygame.a lib/game.link lib/libcabbygtk.so lib/libcabbygtk.a lib/gtk.link lib/gtk.hby lib/libcabbytgame.so lib/libcabbytgame.a lib/tgame.link lib/tgame.hby lib/libcabbysdlgui.so lib/libcabbysdlgui.a lib/sdlgui.link lib/sdlgui.hby lib/libcabbyworld.so lib/libcabbyworld.a lib/world.link lib/libcabbyvideos.so lib/libcabbyvideos.a lib/videos.link lib/libcabbyweb.so lib/libcabbyweb.a lib/web.link lib/libcabbyguiweb.so lib/libcabbyguiweb.a lib/guiweb.link lib/guiweb.hby
 
 -include $(wildcard $(BUILD)/*.d $(BUILD)/tools/*.d $(BUILD)/runtime/*.d)

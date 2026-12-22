@@ -5056,7 +5056,15 @@ static void start_sdl(void)
 		 * surface) can only be a Wayland one. Under Cabpatch with XWayland,
 		 * cabbar's bar and background came as X windows, tiled. */
 		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
-#ifdef __linux__
+#ifdef __ANDROID__
+	/* (a phone: one window, the whole screen, turned either way; the
+	 * keyboard on the screen comes up for a text box, as SDL's text input
+	 * starts; a touch is a click, as SDL makes it) */
+	SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait");
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
+	SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+#endif
+#if defined(__linux__) && !defined(__ANDROID__)
 	/* the program's name as its app id (Wayland's, and X11's class), as
 	 * window managers' rules match it (`rule cabrider borderless`): said
 	 * outright, not left to what SDL's version works out ($SDL_APP_ID

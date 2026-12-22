@@ -1358,6 +1358,80 @@ void cby_rt_init(void)
 	if (cwd && *cwd && chdir(cwd) != 0)
 		fprintf(stderr, "cabby: can't go to the folder '%s'\n", cwd);
 }
+#elif defined(__ANDROID__)
+/* On Android a program is a library (libmain.so) that the app's activity
+ * loads and starts (android/README.md). What it prints goes to the
+ * system's log (adb logcat -s cabby), as there's no terminal; it starts in
+ * its own folder ($HOME, the app's files folder, which the activity sets);
+ * and its crashes are Android's to report (no handler of Cabby's, which
+ * would stand in the way of the system's own). */
+#include <android/log.h>
+#include <dlfcn.h>
+
+static int log_fds[2];
+
+static void *to_log(void *arg)
+{
+	(void)arg;
+	char buf[1024];
+	size_t have = 0;
+	for (;;) {
+		ssize_t n = read(log_fds[0], buf + have, sizeof buf - 1 - have);
+		if (n <= 0)
+			return NULL;
+		have += (size_t)n;
+		/* (a line at a time; a line too long for the buffer, in pieces) */
+		char *start = buf, *nl;
+		while ((nl = memchr(start, '\n', have - (size_t)(start - buf)))) {
+			*nl = 0;
+			__android_log_write(ANDROID_LOG_INFO, "cabby", start);
+			start = nl + 1;
+		}
+		have -= (size_t)(start - buf);
+		memmove(buf, start, have);
+		if (have == sizeof buf - 1) {
+			buf[have] = 0;
+			__android_log_write(ANDROID_LOG_INFO, "cabby", buf);
+			have = 0;
+		}
+	}
+}
+
+/* A function or variable of the program's own (in libmain.so): the
+ * libraries look these up by name, and on Android the app's own library
+ * isn't among those dlsym(RTLD_DEFAULT) looks in */
+void *cby_android_own(const char *name)
+{
+	static void *self;
+	if (!self) {
+		Dl_info info;
+		if (dladdr((void *)cby_android_own, &info) && info.dli_fname)
+			self = dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD);
+	}
+	void *found = self ? dlsym(self, name) : NULL;
+	return found ? found : dlsym(RTLD_DEFAULT, name);
+}
+
+void cby_rt_init(void)
+{
+	(void)on_segv;
+	static int started;
+	if (started)
+		return;   /* (an app started again, as Android can: the same process) */
+	started = 1;
+	setvbuf(stdout, NULL, _IOLBF, 0);
+	setvbuf(stderr, NULL, _IONBF, 0);
+	if (pipe(log_fds) == 0) {
+		dup2(log_fds[1], 1);
+		dup2(log_fds[1], 2);
+		pthread_t t;
+		if (pthread_create(&t, NULL, to_log, NULL) == 0)
+			pthread_detach(t);
+	}
+	const char *home = getenv("HOME");
+	if (home && *home && chdir(home) != 0)
+		fprintf(stderr, "cabby: can't go to the app's folder '%s'\n", home);
+}
 #else
 void cby_rt_init(void)
 {
