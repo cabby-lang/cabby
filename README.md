@@ -18,7 +18,7 @@ cabby --style     prog.cby              list names and calls that don't follow S
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
 cabby bind header.h... [-o lib.hby]     a C library's headers, as Cabby declarations
-cabby --version                         which Cabby this is: "Cabby 1.107.0 (2026-12-22)"
+cabby --version                         which Cabby this is: "Cabby 1.108.0 (2026-12-22)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -1224,6 +1224,14 @@ not). MIME made by Cabby, sent with libcurl, encrypted. A mailbox is read too
 character set they came in, and `save Message, "Sent"` puts one into a
 folder. The reference is `lib/emails.md`.
 
+**Colour schemes: `use schemes`.** The desktop's schemes, shared by
+every program that shows or writes them (Cabpatch, Cabsettings): light,
+"daylight", "silver", "latte", "paper"; dark, "mocha", "graphite",
+"slate", "i3". `schemes.colors Name` gives a look file's lines,
+`schemes.frame Name` a window manager's four colours, and
+`schemes.style_look "cabby"` a style's whole look. The reference is
+`lib/schemes.md`.
+
 **Secrets: `use secrets`.** Random numbers, text and passwords no one can
 guess (`secrets.random_text 22`); passwords kept as hashes
 (`hash_password`, `check_password`); text, bytes and files locked with a
@@ -1382,7 +1390,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.107.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.108.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b

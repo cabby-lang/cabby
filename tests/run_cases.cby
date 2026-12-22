@@ -6695,3 +6695,17 @@ int main {
 	println "before"
 	swap Balls[I], Balls[J]
 }
+
+### schemes_shared
+//> 8 4 4 true false
+//> Cabby Daylight i3
+//> #3584e4 #4c7899 0 0
+//> true true false
+use schemes
+int main {
+	println schemes.names.length, schemes.light_names.length, schemes.dark_names.length, schemes.is_light("silver"), schemes.is_light("mocha")
+	println schemes.title("mocha"), schemes.title("daylight"), schemes.title("i3")
+	println schemes.color("paper", "accent"), schemes.frame("i3")[2], schemes.colors("nope").length, schemes.frame("nope").length
+	println schemes.style_look("minimal").contains("cards no"), schemes.style_look("desktop").contains("accent #89b4fa"), schemes.is("sepia")
+	return 0
+}
