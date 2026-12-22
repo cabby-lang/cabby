@@ -32,6 +32,7 @@ object tester : gtk.window {
 		int I = web.downloads - 1
 		if web.download_done I {
 			println "downloaded", web.download_name(I), files.exists(web.download_path(I))
+			println "from the site:", web.download_address(I).ends_with("/data.bin"), "all of it:", web.download_received(I) > 0 && (web.download_size(I) == 0 || web.download_received(I) == web.download_size(I)), "cancelled:", web.download_cancelled(I)
 			close
 		}
 	}
@@ -44,3 +45,4 @@ int main {
 //> asked for location by localhost
 //> the page heard: geo 1
 //> downloaded data.bin true
+//> from the site: true all of it: true cancelled: false

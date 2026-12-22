@@ -735,7 +735,7 @@ char cby_page_char(int64_t i) { return out[i]; }
 typedef struct Download {
 	WebKitDownload *d;
 	char *name, *path;
-	int done, failed;
+	int done, failed, cancelled;
 } Download;
 
 static Download *downloads;
@@ -803,11 +803,13 @@ static void download_finished(WebKitDownload *d, gpointer data)
 
 static void download_failed(WebKitDownload *d, GError *e, gpointer data)
 {
-	(void)e;
 	(void)data;
 	int i = download_index(d);
-	if (i >= 0)
+	if (i >= 0) {
 		downloads[i].failed = 1;
+		if (e && g_error_matches(e, WEBKIT_DOWNLOAD_ERROR, WEBKIT_DOWNLOAD_ERROR_CANCELLED_BY_USER))
+			downloads[i].cancelled = 1;
+	}
 	tell_download();
 }
 
@@ -840,6 +842,20 @@ double cby_page_download_progress(int64_t i) { return dl(i)->done ? 1.0 : webkit
 int cby_page_download_done(int64_t i) { return dl(i)->done; }
 int cby_page_download_failed(int64_t i) { return dl(i)->failed; }
 void cby_page_download_cancel(int64_t i) { webkit_download_cancel(dl(i)->d); }
+int cby_page_download_cancelled(int64_t i) { return dl(i)->cancelled; }
+/* where it's from (the address asked for) */
+int64_t cby_page_download_address(int64_t i)
+{
+	WebKitURIRequest *r = webkit_download_get_request(dl(i)->d);
+	return give(r && webkit_uri_request_get_uri(r) ? webkit_uri_request_get_uri(r) : "");
+}
+int64_t cby_page_download_received(int64_t i) { return (int64_t)webkit_download_get_received_data_length(dl(i)->d); }
+/* its size, as the server said it (0: not said, or not yet) */
+int64_t cby_page_download_size(int64_t i)
+{
+	WebKitURIResponse *r = webkit_download_get_response(dl(i)->d);
+	return r ? (int64_t)webkit_uri_response_get_content_length(r) : 0;
+}
 
 #ifdef CABBY_WEB_WPE
 /* ------------------------------------------------------------- WPE: pages drawn off screen */

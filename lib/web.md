@@ -201,7 +201,9 @@ there gets " (2)" added).
 | `str web.download_name I`, `str web.download_path I` | its name and where it's saved |
 | `double web.download_progress I` | 0 to 1 |
 | `bool web.download_done I`, `bool web.download_failed I` | |
-| `web.download_cancel I` | |
+| `web.download_cancel I`, `bool web.download_cancelled I` | (a cancelled one has failed too) |
+| `str web.download_address I` | where it's from |
+| `long web.download_received I`, `long web.download_size I` | bytes so far, and its size as the server said it (0: not said) |
 
 ## Testing
 
