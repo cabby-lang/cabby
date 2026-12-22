@@ -100,8 +100,9 @@ object emails.message {
 
 	// a header of the program's own: "In-Reply-To" and "References" (what
 	// it answers, so mail programs keep it with that conversation), or one
-	// of its own ("X-CabMail-Draft"). The rest (From, To, Subject...) are
-	// set by the rest of these.
+	// of its own ("X-CabMail-Draft"); "Message-ID" too, in place of the one
+	// made for it (a draft's, the same each time it's kept, to be found
+	// again). The rest (From, To, Subject...) are set by the rest of these.
 	void set_header const str &Name, const str &Value {
 		cby_email_set_header Id, Name, Value
 	}

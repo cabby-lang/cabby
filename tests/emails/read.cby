@@ -80,11 +80,12 @@ int main {
 	Kept.set_header "In-Reply-To", "<lesson@example.com>"
 	Kept.set_header "X-CabMail-Draft", "d1"
 	Kept.set_header "X-CabMail-Draft", "d2"
+	Kept.set_header "Message-ID", "<draft-d2@example.com>"
 	Kept.set_text "So far"
-	println "header:", Kept.text.contains("X-CabMail-Draft: d2\r\n"), Kept.text.contains("d1"), Kept.text.contains("In-Reply-To: <lesson@example.com>")
+	println "header:", Kept.text.contains("X-CabMail-Draft: d2\r\n"), Kept.text.contains("d1"), Kept.text.contains("In-Reply-To: <lesson@example.com>"), Kept.text.split("Message-ID:").length - 1
 	Mail.save Kept, "Archive"
 	list long Drafts = Mail.with_header "X-CabMail-Draft", "d2"
-	println "found by its header:", Drafts.length, Mail.with_header("X-CabMail-Draft", "nothing").length
+	println "found by its header:", Drafts.length, Mail.with_header("X-CabMail-Draft", "nothing").length, Mail.with_header("Message-ID", "<draft-d2@example.com>").length
 
 	// the server's own search (Gmail's, as this one says it has), with
 	// headers only, in one fetch; the newest so many
@@ -130,8 +131,8 @@ int main {
 //> in Archive: 1 The scales
 //> saved: true true 3 2
 //> saved one: Re: Lesson on Friday | Four is fine. / See you then. | read: false
-//> header: true false true
-//> found by its header: 1 0
+//> header: true false true 1
+//> found by its header: 1 0 1
 //> searched: 1 Λόγος, and café | text: 0
 //> every header at once: 1
 //> nothing new: false ||

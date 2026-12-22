@@ -57,7 +57,7 @@ language.
 | `add_cc Address` | copied in, and shown to everyone as copied |
 | `add_bcc Address` | sent a copy, without the others knowing |
 | `set_reply_to Address` | where answers go, if not to whom it's from |
-| `set_header Name, Value` | a header of the program's own: `In-Reply-To` and `References` (what it answers, so it's kept with that conversation), or its own (`X-CabMail-Draft`); one by that name again replaces it |
+| `set_header Name, Value` | a header of the program's own: `In-Reply-To` and `References` (what it answers, so it's kept with that conversation), its own (`X-CabMail-Draft`), or `Message-ID` in place of the one made for it; one by that name again replaces it |
 | `set_subject Subject` | |
 | `set_text Text` | what it says (`"\n"` between lines) |
 | `set_html Html` | what it says as HTML too (bold, links): mail programs show this, and the text where they can't |

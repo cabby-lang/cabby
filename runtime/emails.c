@@ -175,7 +175,7 @@ void cby_email_set_header(int64_t id, const char *name, const char *value)
 	if (!*name || strpbrk(name, ": \t\r\n"))
 		rt_panic(NULL, 0, 0, "'%s' isn't a header's name (a word, with no ':' or spaces)", name);
 	no_line_ends("header", value);
-	const char *made[] = { "From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "MIME-Version", "Content-Type", "Content-Transfer-Encoding", "Reply-To" };
+	const char *made[] = { "From", "To", "Cc", "Bcc", "Subject", "Date", "MIME-Version", "Content-Type", "Content-Transfer-Encoding", "Reply-To" };
 	for (size_t k = 0; k < sizeof made / sizeof *made; k++)
 		if (strcasecmp(name, made[k]) == 0)
 			rt_panic(NULL, 0, 0, "the %s header is the message's own (set_from, add_to and the rest set it)", name);
@@ -479,7 +479,16 @@ static const char *render(Email *e)
 		put(&b, "\r\n");
 		put(&b, e->heads[i]);
 	}
-	putf(&b, "\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n", id, at ? at + 1 : "cabby");
+	/* (its own Message-ID, if set_header gave it one: a draft's, the same
+	 * each time it's kept, so the one before is found again) */
+	int own_id = 0;
+	for (int i = 0; i < e->nheads; i++)
+		if (strncasecmp(e->heads[i], "Message-ID:", 11) == 0)
+			own_id = 1;
+	if (own_id)
+		put(&b, "\r\nMIME-Version: 1.0\r\n");
+	else
+		putf(&b, "\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n", id, at ? at + 1 : "cabby");
 	free(from);
 	const char *text = e->text ? e->text : "";
 	char mixed[48], alt[48];
