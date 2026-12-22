@@ -182,6 +182,7 @@ typedef struct Item {
 	int fills;            /* added at 0 by 0: as big as the room it's given */
 	int fills_across;     /* added 0 wide (and some height): as wide as the room */
 	Handler draw, clicked, moved, keyed;
+	int typing;           /* a canvas typed into (set_typing): on a phone, the keyboard */
 	Handler wheeled;      /* canvases: on_wheel */
 	Handler right_clicked;   /* canvases: on_right_click */
 	Handler released;        /* canvases: on_release (the button let go, after a press on it) */
@@ -2462,6 +2463,25 @@ void cby_gui_canvas_on_click(int64_t id, void *obj, void *fn) { item(id, K_CANVA
 void cby_gui_canvas_on_mouse_move(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->moved = (Handler){ obj, fn }; }
 void cby_gui_canvas_on_key(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->keyed = (Handler){ obj, fn }; }
 
+/* a canvas being typed into (a browser's address bar drawn on it), or not:
+ * while it has the keys a phone shows its keyboard, as for a text box */
+void cby_gui_canvas_set_typing(int64_t id, int on)
+{
+	Item *it = item(id, K_CANVAS);
+	if (it->typing == !!on)
+		return;
+	it->typing = !!on;
+#ifdef __ANDROID__
+	Item *w = &items[it->win - 1];
+	if (w->sw && w->focus == id) {
+		if (on)
+			SDL_StartTextInput(w->sw);
+		else if (!w->texted.fn)
+			SDL_StopTextInput(w->sw);
+	}
+#endif
+}
+
 /* The window takes what's typed itself, as text (with Shift, the
  * keyboard's layout and an input method's say: "A", "é", "{"), when
  * nothing in it that takes text has the keys: a terminal. Keys that type
@@ -3079,7 +3099,8 @@ static void set_focus(int64_t win, int64_t id)
 		/* (a text box that had the keys, touched: the keyboard, if it's gone) */
 		Item *it = id ? &items[id - 1] : NULL;
 		if (it && w->sw && phone_touched_at && SDL_GetTicks() - phone_touched_at <= 600 && !SDL_TextInputActive(w->sw) &&
-		    (it->kind == K_ENTRY || it->kind == K_TEXT_AREA || it->kind == K_NUMBER || it->kind == K_PAGE))
+		    (it->kind == K_ENTRY || it->kind == K_TEXT_AREA || it->kind == K_NUMBER || it->kind == K_PAGE ||
+		     (it->kind == K_CANVAS && it->typing)))
 			SDL_StartTextInput(w->sw);
 #endif
 		return;
@@ -3103,6 +3124,10 @@ static void set_focus(int64_t win, int64_t id)
 	}
 	int editing = id && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA || items[id - 1].kind == K_NUMBER ||
 			     items[id - 1].kind == K_PAGE);
+#ifdef __ANDROID__
+	if (id && items[id - 1].kind == K_CANVAS && items[id - 1].typing)
+		editing = 1;   /* (typed into: the phone's keyboard, as for a text box) */
+#endif
 	editing |= w->texted.fn != NULL;   /* (a window that takes what's typed itself) */
 #ifdef __ANDROID__
 	/* (a phone's keyboard comes up for a text box touched, not for one

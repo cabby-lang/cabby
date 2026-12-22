@@ -3777,7 +3777,8 @@ front and back, their pictures turned upright, brightness and the torch,
 Android asked the first time. An app asks for the camera, microphone and
 location only when it uses web pages or the camera. CI's emulator check
 loads a page of the program's own and a site, and takes a picture from
-the emulator's camera. And `cabby --missing`: what Cabby's libraries need
+the emulator's camera. A canvas typed into (`set_typing`, an address bar
+drawn on it) brings up a phone's keyboard as a text box does. And `cabby --missing`: what Cabby's libraries need
 from the system, whether it's here, and the package that has it for the
 system's package manager (apt, pacman, dnf, zypper, Homebrew); `cabby
 --get` installs it, asking first, then builds Cabby again (or its
