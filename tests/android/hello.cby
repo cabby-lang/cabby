@@ -30,16 +30,17 @@ object hello : gui.window {
 
 	void shown {
 		println "android: shown"
+		// (an encrypted connection: libcurl and OpenSSL, built for Android,
+		// and the phone's own certificates)
+		println "android: downloading"
+		str Page = networks.download("https://example.com/")
+		println "android: downloaded", Page.contains("Example Domain")
 	}
 }
 
 int main {
 	files.write "kept.txt", "kept in the app's folder"
 	println "android: files", files.read("kept.txt")
-	// (an encrypted connection: libcurl and OpenSSL, built for Android,
-	// and the phone's own certificates)
-	str Page = networks.download("https://example.com/")
-	println "android: downloaded", Page.contains("Example Domain")
 	// (a password kept for the app alone)
 	secrets.keep_in_keyring "hello", "password", "sesame"
 	println "android: kept", secrets.from_keyring("hello", "password")

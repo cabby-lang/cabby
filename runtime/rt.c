@@ -1366,6 +1366,7 @@ void cby_rt_init(void)
  * and its crashes are Android's to report (no handler of Cabby's, which
  * would stand in the way of the system's own). */
 #include <android/log.h>
+#include <time.h>
 #include <dlfcn.h>
 
 static int log_fds[2];
@@ -1397,6 +1398,80 @@ static void *to_log(void *arg)
 	}
 }
 
+/* (what's printed last, a panic's message, written to the log before the
+ * app ends: the thread writing it is waited for) */
+static pthread_t log_thread;
+static int log_running;
+
+static void log_finish(void)
+{
+	if (!log_running)
+		return;
+	log_running = 0;
+	fflush(stdout);
+	fflush(stderr);
+	close(1);
+	close(2);
+	close(log_fds[1]);
+	pthread_join(log_thread, NULL);
+}
+
+/* Android's certificates, which OpenSSL and libcurl check a server's
+ * against, in one file of them all (they're kept a file each, named in a
+ * way OpenSSL 3 no longer looks up): made once, in the app's cache */
+const char *cby_android_certificates(void)
+{
+	static char path[4096];
+	if (*path)
+		return path;
+	const char *cache = getenv("XDG_CACHE_HOME");
+	if (!cache || !*cache)
+		cache = getenv("TMPDIR");
+	snprintf(path, sizeof path, "%s/cabby-certificates.pem", cache && *cache ? cache : "/data/local/tmp");
+	struct stat st;
+	if (stat(path, &st) == 0 && st.st_size > 0 && time(NULL) - st.st_mtime < 7 * 24 * 3600)
+		return path;
+	char part[4200];
+	snprintf(part, sizeof part, "%s.part", path);
+	FILE *out = fopen(part, "wb");
+	if (!out)
+		return NULL;
+	static const char *const dirs[] = { "/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts",
+					    "/data/misc/user/0/cacerts-added", NULL };
+	int added = 0;
+	for (int d = 0; dirs[d]; d++) {
+		if (added && d == 1)
+			continue;   /* (the newer place had them: the older has the same) */
+		DIR *dir = opendir(dirs[d]);
+		if (!dir)
+			continue;
+		struct dirent *e;
+		while ((e = readdir(dir))) {
+			if (e->d_name[0] == '.')
+				continue;
+			char file[4400];
+			snprintf(file, sizeof file, "%s/%s", dirs[d], e->d_name);
+			FILE *in = fopen(file, "rb");
+			if (!in)
+				continue;
+			char buf[8192];
+			size_t n;
+			while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+				fwrite(buf, 1, n, out);
+			fputc('\n', out);
+			fclose(in);
+			added++;
+		}
+		closedir(dir);
+	}
+	if (fclose(out) != 0 || !added || rename(part, path) != 0) {
+		unlink(part);
+		*path = 0;
+		return NULL;
+	}
+	return path;
+}
+
 /* A function or variable of the program's own (in libmain.so): the
  * libraries look these up by name, and on Android the app's own library
  * isn't among those dlsym(RTLD_DEFAULT) looks in */
@@ -1424,9 +1499,10 @@ void cby_rt_init(void)
 	if (pipe(log_fds) == 0) {
 		dup2(log_fds[1], 1);
 		dup2(log_fds[1], 2);
-		pthread_t t;
-		if (pthread_create(&t, NULL, to_log, NULL) == 0)
-			pthread_detach(t);
+		if (pthread_create(&log_thread, NULL, to_log, NULL) == 0) {
+			log_running = 1;
+			atexit(log_finish);
+		}
 	}
 	const char *home = getenv("HOME");
 	if (home && *home && chdir(home) != 0)

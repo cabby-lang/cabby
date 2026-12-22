@@ -10,7 +10,12 @@ adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 adb install -r hello.apk || exit 1
 adb logcat -c
 adb shell am start -W -n org.cabby.hello/org.cabby.app.CabbyActivity
-sleep 8
+# (until it's shown, a minute at most)
+for i in $(seq 60); do
+	adb logcat -d -s cabby | grep -q "android: shown" && break
+	sleep 1
+done
+sleep 2
 adb exec-out screencap -p > out/hello.png
 # a tap on the button, then the screen again
 adb shell input keyevent KEYCODE_WAKEUP
@@ -21,6 +26,13 @@ if [ -n "${TAP_BOX:-}" ]; then
 	adb shell input tap $TAP_BOX; sleep 1
 	adb shell input text Ada; sleep 1
 	adb shell input tap $TAP_BUTTON; sleep 2
+fi
+# (the download, half a minute at most)
+for i in $(seq 30); do
+	adb logcat -d -s cabby | grep -q "android: downloaded" && break
+	sleep 1
+done
+if [ -n "${TAP_BOX:-}" ]; then
 	adb exec-out screencap -p > out/hello-2.png
 	python3 look.py out/hello-2.png || true
 fi
