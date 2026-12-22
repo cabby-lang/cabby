@@ -1,0 +1,83 @@
+// Cabby's Android check of web pages in a gui window (`use web` after
+// `use gui`: Android's own WebView, laid over the window), run by
+// tests/android/run_emulator_tests.sh: a page of the program's own, whose
+// script sends it a message, then a site, with its title and the way back;
+// then the phone's camera (the emulator's pretend one), a picture from it.
+use gui
+use web
+use time
+use camera
+use images
+
+object pages : gui.window {
+	gui.label Said
+	web.view Page
+	int Step
+
+	void build {
+		set_title "Pages"
+		set_margin 0
+		Said = add_label "A page from Cabby"
+		Page = web.add_view self
+		Page.on_message heard
+		Page.on_loaded loaded
+		Page.on_change changed
+		Page.show_html "<html><body style='font: 32px sans-serif; background: #2c7'><h1>Cabby's own page</h1><script>window.webkit.messageHandlers.cabby.postMessage('hello from the page')</script></body></html>", "https://cabby.example/"
+	}
+
+	void heard {
+		println "android: page said", Page.message
+		Said.set_text Page.message
+	}
+
+	void loaded {
+		Step++
+		println "android: page loaded", Step, Page.address
+		if Step == 1 {
+			after time.seconds(3), to_the_site
+		} else if Step == 2 {
+			println "android: page title", Page.title
+			println "android: page can go back", Page.can_go_back
+			println "android: page secure", Page.is_secure
+			Page.run_script "window.webkit.messageHandlers.cabby.postMessage('script ran: ' + document.title)"
+			after time.seconds(2), pictures
+		}
+	}
+
+	void pictures {
+		list camera.device All = camera.cameras
+		println "android: cameras", All.length
+		if All.length == 0 {
+			return
+		}
+		println "android: camera", All[0].name, All[0].sizes.length, "sizes"
+		camera.stream S
+		if !S.open(All[0].path, 640, 480) {
+			println "android: camera opened false"
+			return
+		}
+		images.picture P
+		for i in 50 {
+			P = S.next 200
+			if P.width > 0 {
+				break
+			}
+		}
+		println "android: camera picture", P.width, "x", P.height
+		S.close
+	}
+
+	void to_the_site {
+		Page.go "https://example.com/"
+	}
+
+	void changed {
+		Said.set_text Page.title
+	}
+}
+
+int main {
+	pages P
+	P.run
+	return 0
+}

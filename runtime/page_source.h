@@ -56,6 +56,12 @@ typedef struct CbyPageSource {
 	/* text put in where the page's cursor is, all at once (an input
 	 * method's word: one change to the field, not a key a character) */
 	void (*insert)(void *self, const char *text);
+	/* NULL, for a page the window draws (WPE's). Otherwise the page is a
+	 * view of the system's own, over the window (Android's WebView): it's
+	 * told its place, in the screen's pixels, each time the window's drawn,
+	 * and picture gives nothing. It can't be drawn over, so while the
+	 * window shows a menu or a dialog of its own it's told it isn't shown. */
+	void (*place)(void *self, int x, int y, int w, int h);
 } CbyPageSource;
 
 #endif

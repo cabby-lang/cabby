@@ -7277,6 +7277,12 @@ static void draw_page(Item *it)
 	if (!p)
 		return;
 	double scale = items[it->win - 1].density > 0 ? items[it->win - 1].density : 1;
+	if (p->place) {
+		/* (a view over the window: only where it is) */
+		p->place(p->self, (int)lround(it->x * scale), (int)lround(it->y * scale), (int)lround(it->w * scale),
+			 (int)lround(it->h * scale));
+		return;
+	}
 	if (it->w != it->page_w || it->h != it->page_h || scale != it->page_scale) {
 		it->page_w = it->w;
 		it->page_h = it->h;
@@ -7380,6 +7386,8 @@ static int pages_tick(void)
 		int64_t win = items[id - 1].win;
 		Item *w = &items[win - 1];
 		int on = w->open && !w->closing && !w->destroyed && shown(id);
+		if (p->place && (w->popup || w->dialog))
+			on = 0;   /* (a view over the window would hide its menu) */
 		if (on != items[id - 1].page_shown) {
 			items[id - 1].page_shown = on;
 			p->shown(p->self, on);

@@ -613,7 +613,7 @@ wasm/calls.c: tools/make-wasm-calls.py $(wildcard lib/*.hby) $(wildcard tutorial
 # lib/android: the runtime and the window libraries built for Android, for
 # cabby -c prog.cby --android (android/README.md); needs the Android SDK
 # and NDK
-android:
+android: lib/guiweb.hby
 	tools/build-android.sh
 
 clean:

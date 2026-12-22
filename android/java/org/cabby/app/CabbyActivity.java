@@ -87,4 +87,34 @@ public class CabbyActivity extends SDLActivity {
 			return 0;
 		}
 	}
+
+	// ---- web pages (`use web` with `use gui`: CabbyWeb.java, through
+	// runtime/webview_android.c's JNI)
+
+	private CabbyWeb web;
+
+	private synchronized CabbyWeb web() {
+		if (web == null)
+			web = new CabbyWeb(this);
+		return web;
+	}
+
+	public int cabbyWebMake(boolean privateOne) {
+		return web().make(privateOne);
+	}
+
+	public String cabbyWebCall(int id, String what, String a, String b, double n) {
+		return web().call(id, what, a, b, n);
+	}
+
+	// (what a WebView says: the C side registers it, and queues it for the
+	// program's thread)
+	static native void cabbyWebEvent(int id, String what, String a, String b, double n);
+
+	@Override
+	public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+		if (web != null && web.permissionAnswered(code))
+			return;
+		super.onRequestPermissionsResult(code, permissions, results);
+	}
 }

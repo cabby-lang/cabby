@@ -13,6 +13,7 @@ Cabsettings' Camera page sets and any Cabby program can ask for.
 | System | Cameras |
 |---|---|
 | Linux | Video4Linux (`/dev/video0`): webcams, a laptop's own, capture cards |
+| Android | the phone's, through Camera2 (`"0"`, `"1"`): front and back, pictures upright; `brightness`, `auto_exposure`, `torch` |
 | a Mac | not yet |
 
 `CABBY_CAMERA_TEST=1` adds a pretend camera, `"test"` ("Test pattern"):
