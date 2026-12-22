@@ -70,7 +70,7 @@ for flavour in "${flavours[@]}"; do
 		fi
 		# (notes GTK, WebKit, Mesa and the virtual display print, not the
 		# program's: xvfb-run puts them with what it prints)
-		noise='libEGL|DRI3|MESA|Mesa|session bus|a11y bus|dbus|Unrecognized value.*gl-disable|GDK_DEBUG=help|^\*\* \(|WARNING \*\*|^$'
+		noise='libEGL|DRI3|MESA|Mesa|session bus|a11y bus|dbus|Unrecognized value.*gl-disable|GDK_DEBUG=help|^\*\* \(|WARNING \*\*|finalized without ever returning|^$'
 		grep -vE "$noise" "$TMP/err.raw" > "$TMP/err"
 		grep -vE "$noise" "$TMP/got" > "$TMP/got.clean"; mv "$TMP/got.clean" "$TMP/got"
 		if cmp -s "$TMP/want" "$TMP/got" && [[ ! -s "$TMP/err" ]]; then

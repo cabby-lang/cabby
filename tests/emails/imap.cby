@@ -122,7 +122,7 @@ object imap {
 			search Who, Tag, Criteria
 		} else if Upper.starts_with "UID FETCH " {
 			str After = Rest[10 to]
-			fetch Who, Tag, After[to After.find(" ") - 1].to_long
+			fetch Who, Tag, After[to After.find(" ") - 1].to_long, Upper.contains("BODY.PEEK[HEADER]")
 		} else if Upper.starts_with "UID STORE " {
 			str Change = Rest[10 to]
 			store Who, Tag, Change
@@ -232,7 +232,7 @@ object imap {
 		return M.Raw.contains Words
 	}
 
-	void fetch long Who, const str &Tag, long Uid {
+	void fetch long Who, const str &Tag, long Uid, bool Headers {
 		str Answer
 		long Seq = 0
 		for M in Box {
@@ -250,8 +250,14 @@ object imap {
 						Flags += "\\Flagged"
 					}
 					str Head = "* " + Seq.text + " FETCH (UID " + Uid.text + " FLAGS (" + Flags + ") RFC822.SIZE "
-					Head += M.Raw.length.text + " BODY[] {" + M.Raw.length.text + "}\r\n"
-					Answer = Head + M.Raw + ")\r\n"
+					// (only its headers, up to the blank line, for BODY.PEEK[HEADER])
+					str Part = M.Raw.copy
+					long Blank = M.Raw.find "\r\n\r\n"
+					if Headers && Blank >= 0 {
+						Part = M.Raw[to Blank + 3]
+					}
+					Head += M.Raw.length.text + (Headers ? " BODY[HEADER] {" : " BODY[] {") + Part.length.text + "}\r\n"
+					Answer = Head + Part + ")\r\n"
 				}
 			}
 		}

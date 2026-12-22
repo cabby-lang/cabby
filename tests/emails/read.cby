@@ -30,6 +30,8 @@ int main {
 
 	list emails.received Latest = Mail.latest 1
 	println "latest:", Latest[0].subject
+	list emails.received Heads = Mail.latest_headers 2
+	println "headers:", Heads.length, Heads[1].subject, "|", Heads[1].from_name, "| text:", Heads[1].text.length
 	emails.received Greek = Mail.message 102
 	println "by number:", Greek.subject, "|", Greek.text, "| to:", Greek.sent_to, "| read:", Greek.read
 	println "from ana:", Mail.from("ana").length, "subject:", Mail.with_subject("scales").length, "containing:", Mail.containing("four").length
@@ -67,6 +69,7 @@ int main {
 //> saved: C major: C D E F G A B C
 //>
 //> latest: The scales
+//> headers: 2 The scales | Ana Rossi | text: 0
 //> by number: Λόγος, and café | Ἀρχὴ ἥμισυ παντός. | to: Tom <tom@example.com> | read: true
 //> from ana: 2 subject: 1 containing: 1
 //> mark read: true 1

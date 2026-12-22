@@ -44,6 +44,11 @@ for f in "$DIR"/*.cby; do
 			> "$TMP/got" 2> "$TMP/err.raw"
 		rc=$?
 		grep -v 'dbus-daemon' "$TMP/err.raw" > "$TMP/err"
+		# (a keyring daemon the bus started itself, when the program asked
+		# before the first was ready, says where it is on the output it
+		# inherited: not the program's)
+		grep -v '^GNOME_KEYRING_CONTROL=\|^SSH_AUTH_SOCK=' "$TMP/got" > "$TMP/got.own" || true
+		mv "$TMP/got.own" "$TMP/got"
 	else
 		(cd "$TMP" && timeout 120 "${prog[@]}") > "$TMP/got" 2> "$TMP/err"
 		rc=$?

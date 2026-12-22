@@ -190,6 +190,7 @@ extern long cby_imap_count long id, str folder, long what
 extern long cby_imap_search long id, str criteria
 extern long cby_imap_found long id, long i
 extern long cby_imap_fetch long id, long uid
+extern long cby_imap_fetch_headers long id, long uid
 extern int cby_imap_store long id, long uid, str change
 extern int cby_imap_move long id, long uid, str folder
 extern int cby_imap_append long id, str folder, str raw, int seen
@@ -479,6 +480,30 @@ object emails.mailbox {
 			if Found != 0 {
 				emails.received R
 				R.set_up Found
+				Got.add R
+			}
+			I++
+		}
+		return Got
+	}
+
+	// the newest so many, oldest first, with only their headers: who
+	// they're from and to, the subject, the date, read or not, the size.
+	// Quick, for a list of them; message gets one whole (its text and
+	// attachments) by its number.
+	list emails.received latest_headers long Count {
+		ready
+		list emails.received Got
+		long Found = cby_imap_search Id, "ALL"
+		if Found < 0 {
+			cby_conn_panic
+		}
+		long I = Count > 0 && Found > Count ? Found - Count : 0
+		while I < Found {
+			long One = cby_imap_fetch_headers(Id, cby_imap_found(Id, I))
+			if One != 0 {
+				emails.received R
+				R.set_up One
 				Got.add R
 			}
 			I++
