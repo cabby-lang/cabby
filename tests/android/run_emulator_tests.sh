@@ -8,12 +8,19 @@ mkdir -p out
 adb wait-for-device
 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 adb install -r hello.apk || exit 1
-adb logcat -c
-adb shell am start -W -n org.cabby.hello/org.cabby.app.CabbyActivity
-# (until it's shown, a minute at most)
-for i in $(seq 60); do
-	adb logcat -d -s cabby | grep -q "android: shown" && break
-	sleep 1
+# (started, and shown within a minute; started again once if it wasn't:
+# a freshly booted emulator sometimes ends an activity as it starts)
+for try in 1 2; do
+	adb logcat -c
+	adb shell am start -W -n org.cabby.hello/org.cabby.app.CabbyActivity
+	for i in $(seq 60); do
+		adb logcat -d -s cabby | grep -q "android: shown" && break 2
+		sleep 1
+	done
+	echo "(not shown: started again)"
+	adb logcat -d | grep -E "org.cabby.hello|SDL" | tail -20
+	adb shell am force-stop org.cabby.hello
+	sleep 2
 done
 sleep 2
 adb exec-out screencap -p > out/hello.png
