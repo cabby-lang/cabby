@@ -181,6 +181,7 @@ int main(int argc, char **argv)
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--android") == 0) {
 			android = true;
+			parsing_for_android = true;
 			continue;
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--app-name") == 0 && i + 1 < argc) {
