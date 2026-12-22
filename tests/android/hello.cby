@@ -1,10 +1,11 @@
 // Cabby's Android check (tests/android/run_emulator_tests.sh): a window
-// with a label, a text box and buttons, files kept in the app's folder,
-// and what's printed, read back from Android's log.
+// with a label, a text box and buttons, files and a database kept in the
+// app's folder, and what's printed, read back from Android's log.
 use gui
 use files
 use networks
 use secrets
+use databases
 use desktop
 use time
 
@@ -34,7 +35,7 @@ object hello : gui.window {
 		// (an encrypted connection: libcurl and OpenSSL, built for Android,
 		// and the phone's own certificates)
 		println "android: downloading"
-		str Page = networks.download("https://example.com/")
+		str Page = networks.download "https://example.com/"
 		println "android: downloaded", Page.contains("Example Domain")
 		println "android: notified", desktop.notify("Hello from Cabby", "A notification, from the app")
 	}
@@ -46,6 +47,11 @@ int main {
 	// (a password kept for the app alone)
 	secrets.keep_in_keyring "hello", "password", "sesame"
 	println "android: kept", secrets.from_keyring("hello", "password")
+	// (a database: SQLite, built for Android and in the app)
+	databases.database Db = databases.open "kept.db"
+	Db.run "CREATE TABLE IF NOT EXISTS notes (words TEXT)"
+	Db.run_with "INSERT INTO notes VALUES (?)", {"kept in a database"}
+	println "android: database", Db.value("SELECT words FROM notes LIMIT 1")
 	hello H
 	H.run
 	println "android: closed"

@@ -9,6 +9,8 @@
 #   lib/android/<abi>/libssl.so, libcrypto.so, libcurl.so
 #                                      OpenSSL and libcurl, for the
 #                                      networks and emails libraries
+#   lib/android/<abi>/libsqlite3.so    SQLite, for the databases library
+#                                      (Android's own isn't for apps)
 #   lib/android/classes.dex            SDL's activity, and Cabby's
 #   lib/android/icon.png               an app's icon, when it has none
 #
@@ -22,6 +24,7 @@ ABIS=${ANDROID_ABIS:-"arm64-v8a x86_64"}
 SDL_BRANCH=${SDL_BRANCH:-release-3.2.x}
 OPENSSL_TAG=${OPENSSL_TAG:-openssl-3.4.1}
 CURL_TAG=${CURL_TAG:-curl-8_11_1}
+SQLITE_ZIP=${SQLITE_ZIP:-https://www.sqlite.org/2024/sqlite-amalgamation-3470200.zip}
 
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 [ -d "$SDK" ] || { echo "make android: the Android SDK wasn't found: set ANDROID_HOME (android/README.md)"; exit 1; }
@@ -46,6 +49,15 @@ if [ ! -d $W/openssl ]; then
 fi
 if [ ! -d $W/curl ]; then
 	git -c advice.detachedHead=false clone -q --depth 1 --branch "$CURL_TAG" https://github.com/curl/curl.git $W/curl
+fi
+if [ ! -f $W/sqlite/sqlite3.c ]; then
+	rm -rf $W/sqlite && mkdir -p $W/sqlite
+	curl -fsSL "$SQLITE_ZIP" -o $W/sqlite.zip
+	python3 -c "import zipfile,sys,os
+z=zipfile.ZipFile(sys.argv[1])
+for n in z.namelist():
+	if n.endswith(('sqlite3.c','sqlite3.h')):
+		open(os.path.join(sys.argv[2],os.path.basename(n)),'wb').write(z.read(n))" $W/sqlite.zip $W/sqlite
 fi
 
 RT="rt dates json csv networks markup bytes patterns hashes archives databases threads dbus bluetooth emails
@@ -96,6 +108,13 @@ for ABI in $ABIS; do
 		cmake --install $B/curl-build > /dev/null
 	fi
 	cp $B/ssl/lib/libssl.so $B/ssl/lib/libcrypto.so $B/curl/lib/libcurl.so $OUT/
+	# SQLite (the databases library loads it as it's first used)
+	if [ ! -f $B/libsqlite3.so ]; then
+		"$TC/bin/clang" --target=$TRIPLE$API -O2 -fPIC -shared -DSQLITE_THREADSAFE=1 -DSQLITE_DQS=0 \
+			-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 -DSQLITE_OMIT_LOAD_EXTENSION -Wl,-soname,libsqlite3.so \
+			-Wl,-z,max-page-size=16384 $W/sqlite/sqlite3.c -o $B/libsqlite3.so -lm -ldl
+	fi
+	cp $B/libsqlite3.so $OUT/
 	for so in $OUT/*.so; do "$TC"/bin/llvm-strip --strip-unneeded $so; done
 	"$TC"/bin/llvm-readelf -d $OUT/libcurl.so | grep -E "NEEDED|SONAME"
 	SDL_INC=$W/SDL/include

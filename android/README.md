@@ -94,6 +94,10 @@ Either of these:
   also `$HOME`. `files.write "notes.txt", ...` keeps a file there, and it's
   still there the next time the app opens. Android empties the cache
   (`$TMPDIR`) when it wants.
+- **Databases.** The databases library's SQLite is built for Android
+  with the rest (`make android`) and put in the app of a program that
+  uses it (Android's own SQLite isn't one apps can load). PostgreSQL
+  isn't there.
 - **Notifications.** `desktop.notify` shows one in the phone's
   notifications, in a channel of the app's own. The first time, Android
   13 and later ask whether the app may; until it's allowed, `notify`

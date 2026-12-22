@@ -520,8 +520,17 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			if (nm && (strcmp(nm, "networks") == 0 || strcmp(nm, "emails") == 0 || strcmp(nm, "secrets") == 0))
 				connects = true;
 		}
-		static const char *const net_libs[] = { "libssl.so", "libcrypto.so", "libcurl.so" };
-		for (size_t k = 0; connects && k < 3 && nzip < 12; k++) {
+		/* SQLite, for one that keeps databases (Android's own isn't for apps) */
+		bool keeps = false;
+		for (int i = 0; i < prog->natives.len; i++) {
+			const char *nm = prog->natives.items[i].name;
+			if (nm && strcmp(nm, "databases") == 0)
+				keeps = true;
+		}
+		static const char *const net_libs[] = { "libssl.so", "libcrypto.so", "libcurl.so", "libsqlite3.so" };
+		for (size_t k = 0; k < 4 && nzip < 16; k++) {
+			if (k < 3 ? !connects : !keeps)
+				continue;
 			char *from = malloc(4600), *in = malloc(64);
 			snprintf(from, 4600, "%s/%s", abi_dir, net_libs[k]);
 			snprintf(in, 64, "lib/%s/%s", ABIS[a], net_libs[k]);
