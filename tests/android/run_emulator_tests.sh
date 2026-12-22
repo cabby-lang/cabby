@@ -90,6 +90,10 @@ if [ -f pages.apk ]; then
 	adb exec-out screencap -p > out/pages-2.png
 	echo "--- at the end"
 	python3 look.py out/pages-2.png || true
+	# (the words on the screen, as Android's accessibility sees them: the
+	# page's, and any dialog's)
+	adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml 2>/dev/null \
+		| grep -oE '(text|content-desc|package)="[^"]+"' | sort | uniq -c | sort -rn | head -30
 	adb logcat -d > out/pages-logcat.txt
 	grep -E "cabby|chromium|AndroidRuntime|DEBUG|Camera" out/pages-logcat.txt | grep -v glBind | tail -60
 	for want in "android: page said hello from the page" "android: page loaded 2 https://example.com/" \
