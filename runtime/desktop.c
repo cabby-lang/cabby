@@ -141,6 +141,84 @@ static bool notify_mac(const char *app, const char *title, const char *body)
 	return ok;
 }
 
+/* the program's own name, as a notification says where it's from: its
+ * file's (cabmail), and the name its .desktop file gives it (CabMail)
+ * where it has one; "Cabby" only for a program the interpreter runs (and
+ * $CABBY_APP_NAME, or desktop.set_app_name, says outright) */
+static char own_entry[256], own_name[256];
+
+void cby_desktop_set_app_name(const char *name)
+{
+	snprintf(own_name, sizeof own_name, "%s", name ? name : "");
+}
+
+/* Name= in the [Desktop Entry] part of <entry>.desktop, where the desktop
+ * looks for them */
+static bool desktop_file_name(const char *entry, char *out, size_t size)
+{
+	char dirs[4096] = "";
+	const char *home = getenv("HOME"), *data = getenv("XDG_DATA_HOME"), *more = getenv("XDG_DATA_DIRS");
+	if (data && *data)
+		snprintf(dirs, sizeof dirs, "%s:", data);
+	else if (home && *home)
+		snprintf(dirs, sizeof dirs, "%s/.local/share:", home);
+	size_t n = strlen(dirs);
+	snprintf(dirs + n, sizeof dirs - n, "%s", more && *more ? more : "/usr/local/share:/usr/share");
+	for (char *dir = strtok(dirs, ":"); dir; dir = strtok(NULL, ":")) {
+		char path[4400];
+		snprintf(path, sizeof path, "%s/applications/%s.desktop", dir, entry);
+		FILE *f = fopen(path, "r");
+		if (!f)
+			continue;
+		char line[1024];
+		bool in_entry = false, found = false;
+		while (!found && fgets(line, sizeof line, f)) {
+			line[strcspn(line, "\r\n")] = 0;
+			if (line[0] == '[')
+				in_entry = strcmp(line, "[Desktop Entry]") == 0;
+			else if (in_entry && strncmp(line, "Name=", 5) == 0 && line[5]) {
+				snprintf(out, size, "%s", line + 5);
+				found = true;
+			}
+		}
+		fclose(f);
+		if (found)
+			return true;
+	}
+	return false;
+}
+
+static const char *app_name(const char *given)
+{
+	if (given && *given && strcmp(given, "Cabby") != 0)
+		return given;   /* (named by the program) */
+	if (*own_name)
+		return own_name;
+	const char *env = getenv("CABBY_APP_NAME");
+	if (env && *env)
+		return env;
+	static bool looked;
+	static char name[256] = "Cabby";
+	if (!looked) {
+		looked = true;
+#ifdef __linux__
+		char exe[4096];
+		ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+		if (n > 0) {
+			exe[n] = 0;
+			const char *base = strrchr(exe, '/');
+			base = base ? base + 1 : exe;
+			if (strcmp(base, "cabby") != 0) {
+				snprintf(own_entry, sizeof own_entry, "%s", base);
+				if (!desktop_file_name(base, name, sizeof name))
+					snprintf(name, sizeof name, "%s", base);
+			}
+		}
+#endif
+	}
+	return name;
+}
+
 /* the desktop's notification server (mako, dunst, a shell's...); its
  * number for it, or 0 if there's no server */
 static int64_t notify_linux(const char *app, const char *title, const char *body, int64_t replaces)
@@ -150,7 +228,7 @@ static int64_t notify_linux(const char *app, const char *title, const char *body
 		return 0;
 	int64_t m = cby_dbus_message_new("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
 					 "org.freedesktop.Notifications", "Notify");
-	cby_dbus_add_str(m, app);
+	cby_dbus_add_str(m, app_name(app));
 	cby_dbus_add_uint(m, replaces);
 	cby_dbus_add_str(m, "");      /* an icon */
 	cby_dbus_add_str(m, title);
@@ -158,6 +236,13 @@ static int64_t notify_linux(const char *app, const char *title, const char *body
 	cby_dbus_begin_list(m, "s");  /* actions */
 	cby_dbus_end_list(m);
 	cby_dbus_begin_lookup(m, "s", "v");   /* hints */
+	if (*own_entry) {
+		/* (its .desktop file's name: where a server finds its icon) */
+		cby_dbus_add_str(m, "desktop-entry");
+		cby_dbus_begin_variant(m, "s");
+		cby_dbus_add_str(m, own_entry);
+		cby_dbus_end_variant(m);
+	}
 	cby_dbus_end_lookup(m);
 	cby_dbus_add_int(m, -1);      /* how long: the server's choice */
 	int64_t answer = cby_dbus_try_call(bus, m);
