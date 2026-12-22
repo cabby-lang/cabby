@@ -86,6 +86,10 @@ extern double cby_page_download_progress long i
 extern bool cby_page_download_done long i
 extern bool cby_page_download_failed long i
 extern void cby_page_download_cancel long i
+extern bool cby_page_download_cancelled long i
+extern long cby_page_download_address long i
+extern long cby_page_download_received long i
+extern long cby_page_download_size long i
 
 // (the text the C side has just handed out, Length long)
 str web_given long Length {
@@ -453,4 +457,24 @@ bool web.download_failed int I {
 
 void web.download_cancel int I {
 	cby_page_download_cancel I
+}
+
+// Failed because it was cancelled (web.download_cancel).
+bool web.download_cancelled int I {
+	return cby_page_download_cancelled(I)
+}
+
+// The address it's from.
+str web.download_address int I {
+	return web_given(cby_page_download_address(I))
+}
+
+// The bytes of it that have come so far.
+long web.download_received int I {
+	return cby_page_download_received(I)
+}
+
+// Its size in bytes, as the server said it: 0 if it didn't (or hasn't yet).
+long web.download_size int I {
+	return cby_page_download_size(I)
 }
