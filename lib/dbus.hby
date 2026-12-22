@@ -29,6 +29,9 @@ extern void cby_dbus_fail_later long bus, long later, str name, str why
 extern void cby_dbus_close long bus
 extern long cby_dbus_message_new str dest, str path, str iface, str member
 extern void cby_dbus_message_free long msg
+// (desktop.c's, for dbus.notify: it names the program it's from, as its
+// .desktop file does, CabMail, rather than Cabby)
+extern long cby_desktop_notify str app, str title, str body, long replaces
 extern void cby_dbus_add_str long msg, str s
 extern void cby_dbus_add_path long msg, str s
 extern void cby_dbus_add_bool long msg, int b
@@ -539,19 +542,5 @@ long dbus.notify_again long Number, const str &Title, const str &Body {
 }
 
 static long dbus_notify long Replaces, const str &Title, const str &Body {
-	dbus.bus Bus = dbus.session
-	dbus.message M = dbus.method_call("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-		"org.freedesktop.Notifications", "Notify")
-	M.add_str "Cabby"                        // the app's name
-	M.add_uint Replaces
-	M.add_str ""                             // its icon
-	M.add_str Title
-	M.add_str Body
-	M.begin_list "s"                         // actions: none
-	M.end_list
-	M.begin_lookup "s", "v"                  // hints: none
-	M.end_lookup
-	M.add_int -1                             // how long: the desktop's own choice
-	json Answer = Bus.call M
-	return Answer[0].long
+	return cby_desktop_notify "", Title, Body, Replaces
 }
