@@ -194,6 +194,12 @@ class CabbyWeb {
 		case "focus":
 			w.requestFocus();
 			break;
+		case "unfocus":
+			if (w.hasFocus()) {
+				w.clearFocus();
+				CabbyActivity.focusWindow();
+			}
+			break;
 		case "muted":
 			w.evaluateJavascript("document.querySelectorAll('video,audio').forEach(function(e){e.muted=" + (n != 0) + "})", null);
 			break;
@@ -282,6 +288,12 @@ class CabbyWeb {
 				event(p.id, "message", m == null ? "" : m, "", 0);
 			}
 		}, "cabbyAndroid");
+		// (touched, it has the keys: the window's told, so that a touch on
+		// the window's own things after takes them back)
+		w.setOnFocusChangeListener((v, has) -> {
+			if (has)
+				event(p.id, "focused", "", "", 0);
+		});
 		w.setFindListener((active, count, done) -> {
 			if (done)
 				event(p.id, "found", "", "", count);
@@ -554,6 +566,14 @@ class CabbyWeb {
 	}
 
 	private Runnable waiting;
+
+	// whether one of the pages has the keys (on the UI thread)
+	boolean pageHasFocus() {
+		for (Page p : pages.values())
+			if (p.w != null && p.w.hasFocus())
+				return true;
+		return false;
+	}
 
 	boolean allowed(String permission) {
 		return activity.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;

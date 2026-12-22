@@ -14,6 +14,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.system.Os;
 import org.libsdl.app.SDLActivity;
 
@@ -112,6 +113,32 @@ public class CabbyActivity extends SDLActivity {
 	// (what a WebView says: the C side registers it, and queues it for the
 	// program's thread)
 	static native void cabbyWebEvent(int id, String what, String a, String b, double n);
+
+	// (the window's own view given the keys back, when a page has them and
+	// the program moves them elsewhere: the address bar, a text box)
+	static void focusWindow() {
+		if (mSurface != null)
+			mSurface.requestFocus();
+	}
+
+	// a page with the keys: what the program's shortcuts are made of (Ctrl,
+	// Alt or Meta held; Escape) goes to the program, as it does on a
+	// computer before the page has them; the modifier keys themselves to
+	// both, so neither thinks one's still held
+	@Override
+	public boolean dispatchKeyEvent(KeyEvent event) {
+		if (web != null && web.pageHasFocus()) {
+			int k = event.getKeyCode();
+			boolean modifier = KeyEvent.isModifierKey(k);
+			if (modifier) {
+				handleKeyEvent(null, k, event, null);
+				return super.dispatchKeyEvent(event);
+			}
+			if (event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() || k == KeyEvent.KEYCODE_ESCAPE)
+				return handleKeyEvent(null, k, event, null);
+		}
+		return super.dispatchKeyEvent(event);
+	}
 
 	@Override
 	public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {

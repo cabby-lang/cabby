@@ -365,6 +365,8 @@ static void pump(void)
 				v->dirty = 1;
 			} else if (!strcmp(w, "changed")) {
 				v->dirty = 1;
+			} else if (!strcmp(w, "focused")) {
+				host_focus(v->gid);   /* (touched: the window's focus on it too) */
 			} else if (!strcmp(w, "wanted")) {
 				set_str(&v->wanted, e->a);
 				call(id, v->open);
@@ -428,11 +430,13 @@ static void src_shown(void *self, int on)
 		jcall(v->jid, "shown", "", "", on);
 }
 
+/* the window's keys given to the page, or taken back (the WebView's
+ * Android focus, to SDL's surface) */
 static void src_focus(void *self, int in)
 {
 	View *v = self;
-	if (in && !v->closed)
-		jcall(v->jid, "focus", "", "", 0);
+	if (!v->closed)
+		jcall(v->jid, in ? "focus" : "unfocus", "", "", 0);
 }
 
 static void src_place(void *self, int x, int y, int w, int h)
