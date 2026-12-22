@@ -2,8 +2,8 @@
 // window, and hands on touches, keys and the keyboard on the screen),
 // starting the program's own main in libmain.so. Before that, the
 // program's folders: $HOME is the app's own files folder, where
-// files.write and the rest keep things; $TMPDIR and $XDG_CACHE_HOME its
-// cache, which Android may empty.
+// files.write and the rest keep things; $TMPDIR, $XDG_CACHE_HOME and
+// $XDG_RUNTIME_DIR its cache, which Android may empty.
 package org.cabby.app;
 
 import android.app.Notification;
@@ -38,6 +38,8 @@ public class CabbyActivity extends SDLActivity {
 			Os.setenv("XDG_DATA_HOME", files + "/.local/share", true);
 			Os.setenv("XDG_CACHE_HOME", cache, true);
 			Os.setenv("TMPDIR", cache, true);
+			// (what a desktop keeps in /run/user/<id>: Android has no /tmp either)
+			Os.setenv("XDG_RUNTIME_DIR", cache, true);
 			Os.setenv("CABBY_APP_NAME", getApplicationInfo().loadLabel(getPackageManager()).toString(), true);
 		} catch (Exception e) {
 			// (none of these is needed to start)
