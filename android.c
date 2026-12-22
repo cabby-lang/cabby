@@ -431,9 +431,9 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		return 1;
 	}
 	int rc = 1;
-	const char *zip_names[16];
-	const char *zip_paths[16];
-	char *owned[16];
+	const char *zip_names[24];
+	const char *zip_paths[24];
+	char *owned[24];
 	int nzip = 0, nowned = 0, built = 0;
 	char ll[4200];
 	snprintf(ll, sizeof ll, "%s/prog.ll", work);
@@ -506,6 +506,28 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			fprintf(stderr, "cabby: building the program for Android (%s) with '%s' failed (see the messages above)\n",
 				ABIS[a], cc);
 			goto out;
+		}
+		/* OpenSSL and libcurl, for a program that connects (they're
+		 * loaded when they're first needed, from the app's own) */
+		bool connects = false;
+		for (int i = 0; i < prog->natives.len; i++) {
+			const char *nm = prog->natives.items[i].name;
+			if (nm && (strcmp(nm, "networks") == 0 || strcmp(nm, "emails") == 0 || strcmp(nm, "secrets") == 0))
+				connects = true;
+		}
+		static const char *const net_libs[] = { "libssl.so", "libcrypto.so", "libcurl.so" };
+		for (size_t k = 0; connects && k < 3 && nzip < 12; k++) {
+			char *from = malloc(4600), *in = malloc(64);
+			snprintf(from, 4600, "%s/%s", abi_dir, net_libs[k]);
+			snprintf(in, 64, "lib/%s/%s", ABIS[a], net_libs[k]);
+			if (!is_file(from)) {
+				free(from);
+				free(in);
+				continue;
+			}
+			owned[nowned++] = in;
+			zip_names[nzip] = in;
+			zip_paths[nzip++] = from;
 		}
 		char *n1 = malloc(64), *n2 = malloc(64);
 		snprintf(n1, 64, "lib/%s/libmain.so", ABIS[a]);
