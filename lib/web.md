@@ -162,6 +162,7 @@ or location, or sends notifications. The program says yes or no:
 | `Page.answer Yes` | the answer |
 | `bool Page.sharing_screen`, `using_camera`, `using_microphone` | what it's using now |
 | `Page.stop_sharing` | stops all three |
+| `Page.snapshot Path, Width` | a picture of what's showing of the page, `Width` pixels across (its shape kept), saved as a PNG at `Path` a moment later: WebKit draws it in the background, and `on_change` runs when it's there. A browser's tab cards show them. (In a gui window's page, nothing's saved.) |
 
 Without `on_ask`, every page is told no. Sharing the screen goes through
 the desktop portal and PipeWire, which choose what's shared: on a Wayland

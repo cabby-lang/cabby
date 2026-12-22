@@ -59,6 +59,7 @@ extern bool cby_page_sharing_screen long view
 extern bool cby_page_using_camera long view
 extern bool cby_page_using_microphone long view
 extern void cby_page_stop_sharing long view
+extern void cby_page_snapshot long view, str path, long width
 extern void cby_page_answer long view, bool yes
 extern void cby_page_find long view, str text
 extern void cby_page_find_next long view
@@ -293,6 +294,14 @@ object web.view : gtk.widget {
 	// Stops all three.
 	void stop_sharing {
 		cby_page_stop_sharing View
+	}
+
+	// A picture of what's showing of the page, Width pixels across (its
+	// shape kept), saved as a PNG at Path a moment later: WebKit draws it
+	// in the background, and on_change runs when it's there. For a
+	// browser's tab cards. (In a gui window's page, nothing's saved.)
+	void snapshot const str &Path, int Width {
+		cby_page_snapshot View, Path, Width
 	}
 
 	// ---- what a page asks for
