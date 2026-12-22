@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.111.0 (2026-12-22).*
+*For Cabby 1.111.0 (2026-12-23).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
