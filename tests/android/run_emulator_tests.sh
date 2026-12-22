@@ -29,6 +29,10 @@ sleep 2
 adb exec-out screencap -p > out/hello.png
 # a tap on the button, then the screen again
 adb shell input keyevent KEYCODE_WAKEUP
+# (a system dialog over it, "... isn't responding", as a busy emulator
+# shows, closed: it would take the taps)
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
+adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | head -2
 echo "--- as it opens"
 python3 look.py out/hello.png || true
 # typed into the text box (a tap on it first, where look.py's picture
