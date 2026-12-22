@@ -3097,3 +3097,16 @@ static void redraw_canvases(void)
 		if (items[i].kind == K_CANVAS && window_alive(items[i].win))
 			gtk_widget_queue_draw(items[i].w);
 }
+
+/* (gui.c's: a canvas's pixels for each of its points) */
+double cby_gtk_canvas_density(int64_t id)
+{
+	(void)id;
+	GdkDisplay *d = gdk_display_get_default();
+	GListModel *ms = d ? gdk_display_get_monitors(d) : NULL;
+	GdkMonitor *m = ms && g_list_model_get_n_items(ms) > 0 ? g_list_model_get_item(ms, 0) : NULL;
+	double s = m ? gdk_monitor_get_scale(m) : 1;
+	if (m)
+		g_object_unref(m);
+	return s > 0 ? s : 1;
+}

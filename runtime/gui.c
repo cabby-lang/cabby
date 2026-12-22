@@ -2241,6 +2241,17 @@ bool cby_gui_is_picture(const char *path)
 	return stbi_info(path, &w, &h, &n) != 0 || svg_file(path);
 }
 
+/* its window's pixels for each of its points: 2 on a high-density screen
+ * (1 before it's shown, or with no screen) */
+double cby_gui_canvas_density(int64_t id)
+{
+	Item *it = item(id, K_CANVAS);
+	if (it->win < 1 || it->win > nitems)
+		return 1;
+	float d = items[it->win - 1].density;
+	return d > 0 ? d : 1;
+}
+
 int cby_gui_canvas_clicks(int64_t id) { return item(id, K_CANVAS)->clicks; }
 double cby_gui_canvas_wheel_steps(int64_t id) { return item(id, K_CANVAS)->steps; }
 void cby_gui_canvas_on_wheel(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->wheeled = (Handler){ obj, fn }; }
