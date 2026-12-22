@@ -23,6 +23,17 @@
  * place (in pixels) is made a place in points as it comes (handle) */
 static Uint64 phone_touched_at;   /* (when the screen was last touched: handle) */
 
+/* (a timer's: the window drawn again, as if uncovered) */
+static Uint32 phone_redraw(void *id, SDL_TimerID timer, Uint32 interval)
+{
+	(void)timer, (void)interval;
+	SDL_Event e = { 0 };
+	e.type = SDL_EVENT_WINDOW_EXPOSED;
+	e.window.windowID = (SDL_WindowID)(uintptr_t)id;
+	SDL_PushEvent(&e);
+	return 0;
+}
+
 static float phone_scale(SDL_Window *w)
 {
 	float s = w ? SDL_GetWindowDisplayScale(w) : 0;
@@ -5405,6 +5416,15 @@ static void handle(SDL_Event *e)
 			SDL_ConvertEventToRenderCoordinates(r, e);
 		if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_FINGER_DOWN)
 			phone_touched_at = SDL_GetTicks();
+		/* (the screen's size changed, as the keyboard comes and goes: drawn
+		 * again over the whole of it, and again a moment later, once
+		 * Android's surface has its new size; drawn once, at the change,
+		 * it was drawn with the old height, a third of the screen too low) */
+		if (r && e->type == SDL_EVENT_WINDOW_RESIZED) {
+			SDL_SetRenderViewport(r, NULL);
+			SDL_AddTimer(150, phone_redraw, (void *)(uintptr_t)e->window.windowID);
+			SDL_AddTimer(500, phone_redraw, (void *)(uintptr_t)e->window.windowID);
+		}
 		/* (the phone's Back: Escape, which closes a menu, a dialog) */
 		if ((e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) && e->key.key == SDLK_AC_BACK) {
 			e->key.key = SDLK_ESCAPE;
