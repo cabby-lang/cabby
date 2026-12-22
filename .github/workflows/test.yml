@@ -65,3 +65,44 @@ jobs:
         run: make -j"$(sysctl -n hw.ncpu)"
       - name: Test
         run: make test
+
+  android:
+    # Cabby for Android: the runtime and SDL built with the NDK (make
+    # android), a program built as an app (cabby -c --android), and run in
+    # the emulator, its screen kept
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install what Cabby builds with
+        run: sudo apt-get update && sudo apt-get install -y clang libffi-dev pkg-config python3-pil
+      - name: Build cabby
+        run: make -j"$(nproc)" cabby
+      - name: Build the runtime for Android
+        run: make android
+      - name: Build an app
+        run: ./cabby -c tests/android/hello.cby --android -o tests/android/hello.apk && ls -la tests/android/hello.apk
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run it in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # (the text box and the button, where they are on a Pixel 6)
+          script: TAP_BOX="540 255" TAP_BUTTON="540 375" tests/android/run_emulator_tests.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: |
+            tests/android/hello.apk
+            tests/android/out/
+

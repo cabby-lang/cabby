@@ -41,6 +41,17 @@ static inline void *cby_wasm_dlsym(void *lib, const char *name)
 #define dlopen(name, flags) ((void)(name), (void)(flags), (void *)NULL)
 #endif
 
+#ifdef __ANDROID__
+/* (on Android the program is the app's own library, which dlsym's
+ * RTLD_DEFAULT doesn't look in: rt.c's cby_android_own does; and there's
+ * no fontconfig, nor any other program to run) */
+#include <dlfcn.h>
+void *cby_android_own(const char *name);
+#define dlsym(lib, name) ((lib) == RTLD_DEFAULT ? cby_android_own(name) : dlsym(lib, name))
+#define popen(cmd, mode) ((void)(cmd), (void)(mode), (FILE *)NULL)
+#define pclose(p) ((void)(p), 0)
+#endif
+
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #if defined(__clang__)
@@ -419,6 +430,33 @@ static char *font_file(const char *family, int bold, int italic)
 		font_cache_keep(pattern, path);
 		return strdup(path);
 	}
+#ifdef __ANDROID__
+	/* Android's own fonts: Roboto (a variable font: its bold, drawn as
+	 * the plain), Noto Serif, Droid Sans Mono, in /system/fonts */
+	{
+		char lower[200];
+		size_t i = 0;
+		for (; family[i] && i < sizeof lower - 1; i++)
+			lower[i] = (char)((family[i] >= 'A' && family[i] <= 'Z') ? family[i] + 32 : family[i]);
+		lower[i] = 0;
+		const char *tries[4] = { NULL, NULL, NULL, NULL };
+		if (strstr(lower, "mono") || strstr(lower, "code") || strstr(lower, "courier")) {
+			tries[0] = "/system/fonts/DroidSansMono.ttf";
+			tries[1] = "/system/fonts/CutiveMono.ttf";
+		} else if (strstr(lower, "serif") && !strstr(lower, "sans")) {
+			tries[0] = bold ? (italic ? "/system/fonts/NotoSerif-BoldItalic.ttf" : "/system/fonts/NotoSerif-Bold.ttf")
+					: (italic ? "/system/fonts/NotoSerif-Italic.ttf" : "/system/fonts/NotoSerif-Regular.ttf");
+			tries[1] = "/system/fonts/NotoSerif-Regular.ttf";
+		} else {
+			tries[0] = italic ? "/system/fonts/Roboto-Italic.ttf" : NULL;
+		}
+		tries[2] = "/system/fonts/Roboto-Regular.ttf";
+		tries[3] = "/system/fonts/DroidSans.ttf";
+		for (int t = 0; t < 4; t++)
+			if (tries[t] && file_exists(tries[t]))
+				return strdup(tries[t]);
+	}
+#endif
 	static const char *const places[] = {
 		"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
 		"/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",

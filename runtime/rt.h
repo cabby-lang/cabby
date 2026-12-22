@@ -21,6 +21,12 @@
 #define CABBY_RT_H
 
 #include <stdbool.h>
+/* the shell commands run through: Android's isn't in /bin */
+#ifdef __ANDROID__
+#define RT_SHELL "/system/bin/sh"
+#else
+#define RT_SHELL "/bin/sh"
+#endif
 #include <stddef.h>
 #include <stdint.h>
 

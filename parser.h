@@ -51,4 +51,7 @@ void ast_print_program(FILE *out, const Program *prog);
 void ast_print_expr(FILE *out, const Expr *e);
 void ast_print_type(FILE *out, const TypeExpr *t);
 
+/* (cabby -c --android: a window library is there if it was built for Android) */
+extern bool parsing_for_android;
+
 #endif

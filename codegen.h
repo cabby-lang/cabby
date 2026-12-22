@@ -41,10 +41,16 @@ typedef struct CompileOptions {
 	const char *const *lib_dirs;   /* where libcabbyrt.a lives */
 	bool checked;                  /* --checked: built with AddressSanitizer */
 	bool wasm;                     /* --wasm: built for WebAssembly (a .wasm, for a browser) */
+	bool android;                  /* --android: an Android app (a .apk) */
+	const char *app_name;          /* --app-name: the app's name on the phone */
+	const char *app_id;            /* --app-id: its id (org.cabby.hello) */
 } CompileOptions;
 
 /* Writes the LLVM IR module for the program. */
 void codegen_emit(Sema *S, FILE *out);
+
+/* (android.c) the program as an Android app, out_name */
+int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, const char *out_name);
 
 /* Generates IR and builds an executable. Returns 0 on success. */
 int compile_program(Sema *S, const char *src_path, const CompileOptions *opt);

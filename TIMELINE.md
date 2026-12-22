@@ -237,6 +237,7 @@ a section of their own.
 | 1.107.0 | 22 December | A mailbox waits for new mail (`wait_for_change`, IMAP's IDLE), searches on the server (`search_headers`, Gmail's own search there), finds messages by a header (`with_header`), and fetches a list's headers in one go; a message's own headers (`set_header`) |
 | 1.108.0 | 22 December | `use schemes`: the desktop's colour schemes, kept once for every program that shows or writes them (Cabpatch, Cabsettings) |
 | 1.109.0 | 22 December | A panel made ready to show without showing it (`window.prepare`): cabbar's first clicks as quick as its next |
+| 1.110.0 | 22 December | Cabby for Android: `cabby -c prog.cby --android` makes an app (`make android` builds the runtime, gui, game, SDL 3, OpenSSL and libcurl for it), tested in the emulator |
 
 ---
 
@@ -3726,6 +3727,22 @@ scheme's added once.
 out of sight, so its fonts, pictures and the graphics driver's first work
 are done before it's asked for. cabbar's control centre took 183 ms to
 show the first time and 52 after; made ready, 28 the first time too.
+
+*Version 1.110.0.* Cabby for Android. `cabby -c prog.cby --android` builds
+a program as an app, `prog.apk`, for a phone (arm64) and the emulator
+(x86_64): compiled with the NDK's clang as a library, `libmain.so`, which
+SDL 3's activity starts as a program's main, and put together and signed
+with the SDK's own tools (aapt2, zipalign, apksigner) and the computer's
+debug key. `make android` builds what it needs once: the runtime, the gui
+and game libraries, SDL 3, OpenSSL and libcurl, from their source. On a
+phone a window fills the screen, laid out in points (the screen's scale,
+2.75 on a Pixel 6) so it's the size it is on a computer; a touch is a
+click, a text box touched brings up the keyboard, Back is Escape; the
+program starts in the app's own folder, keeps its keyring's secrets there
+too, finds the phone's own fonts and certificates, and prints to
+Android's log. CI builds an app on every pull request and runs it in the
+emulator: a file kept, a password kept, an HTTPS page downloaded, a name
+typed and a button tapped.
 
 ## Along the way (dates not recorded)
 

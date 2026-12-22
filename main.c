@@ -41,6 +41,9 @@ static void usage(FILE *f)
 		"                          --checked     with AddressSanitizer: reading past the end, use after\n"
 		"                                        free and (on Linux) memory never freed, said where\n"
 		"                          --wasm        build WebAssembly (prog.wasm), to run in a browser\n"
+		"                          --android     build an Android app (prog.apk; android/README.md)\n"
+		"                            --app-name <name>  its name on the phone (default: the file's, Hello)\n"
+		"                            --app-id <id>      its id (default: org.cabby.<file's name>)\n"
 		"  --check <file>        type- and ownership-check only\n"
 		"  --style <file>        check, then list names that don't follow STYLE.md\n"
 		"  --dump-ast <file>     print the parsed syntax tree\n"
@@ -144,6 +147,8 @@ int main(int argc, char **argv)
 	int opt_level = 2;
 	bool checked = false;
 	bool wasm = false;
+	bool android = false;
+	const char *app_name = NULL, *app_id = NULL;
 	int prog_argc = 0;
 	char **prog_argv = NULL;
 
@@ -172,6 +177,19 @@ int main(int argc, char **argv)
 		if (mode == MODE_COMPILE && strcmp(a, "--wasm") == 0) {
 			wasm = true;
 			type_ptr_size = 4;   /* (wasm32: before the program is checked, which lays out its structs) */
+			continue;
+		}
+		if (mode == MODE_COMPILE && strcmp(a, "--android") == 0) {
+			android = true;
+			parsing_for_android = true;
+			continue;
+		}
+		if (mode == MODE_COMPILE && strcmp(a, "--app-name") == 0 && i + 1 < argc) {
+			app_name = argv[++i];
+			continue;
+		}
+		if (mode == MODE_COMPILE && strcmp(a, "--app-id") == 0 && i + 1 < argc) {
+			app_id = argv[++i];
 			continue;
 		}
 		if (mode == MODE_COMPILE && a[0] == '-' && a[1] == 'O' && a[2] >= '0' && a[2] <= '3' && !a[3]) {
@@ -287,7 +305,7 @@ int main(int argc, char **argv)
 		break;
 	}
 	case MODE_COMPILE: {
-		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm };
+		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id };
 		rc = compile_program(&sema, path, &co);
 		break;
 	}

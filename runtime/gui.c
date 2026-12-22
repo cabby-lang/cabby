@@ -14,6 +14,50 @@
 #define SDL_LIB_NAME "gui"
 #define SVG_OWNER gui
 #include "sdl_common.h"
+
+#ifdef __ANDROID__
+/* A phone's screen: SDL gives its size in pixels, with a pixel density of
+ * 1. Cabby lays a window out in points, as on a computer, each the
+ * screen's scale in pixels (2.75 on many phones): so a window's size is
+ * the screen's in points, its density the screen's scale, and a touch's
+ * place (in pixels) is made a place in points as it comes (handle) */
+static Uint64 phone_touched_at;   /* (when the screen was last touched: handle) */
+
+/* (a timer's: the window drawn again, as if uncovered) */
+static Uint32 phone_redraw(void *id, SDL_TimerID timer, Uint32 interval)
+{
+	(void)timer, (void)interval;
+	SDL_Event e = { 0 };
+	e.type = SDL_EVENT_WINDOW_EXPOSED;
+	e.window.windowID = (SDL_WindowID)(uintptr_t)id;
+	SDL_PushEvent(&e);
+	return 0;
+}
+
+static float phone_scale(SDL_Window *w)
+{
+	float s = w ? SDL_GetWindowDisplayScale(w) : 0;
+	return s > 0.5f ? s : 1;
+}
+
+static float phone_density(SDL_Window *w)
+{
+	return phone_scale(w);
+}
+
+static bool phone_window_size(SDL_Window *w, int *ww, int *wh)
+{
+	bool ok = SDL_GetWindowSize(w, ww, wh);
+	float s = phone_scale(w);
+	if (ww)
+		*ww = (int)(*ww / s);
+	if (wh)
+		*wh = (int)(*wh / s);
+	return ok;
+}
+#define SDL_GetWindowPixelDensity phone_density
+#define SDL_GetWindowSize phone_window_size
+#endif
 #include "sdl_browser.h"
 #include "video_source.h"
 #include "page_source.h"
@@ -3001,8 +3045,16 @@ static void composing_now(int64_t win, const char *text, int start_chars)
 static void set_focus(int64_t win, int64_t id)
 {
 	Item *w = &items[win - 1];
-	if (w->focus == id)
+	if (w->focus == id) {
+#ifdef __ANDROID__
+		/* (a text box that had the keys, touched: the keyboard, if it's gone) */
+		Item *it = id ? &items[id - 1] : NULL;
+		if (it && w->sw && phone_touched_at && SDL_GetTicks() - phone_touched_at <= 600 && !SDL_TextInputActive(w->sw) &&
+		    (it->kind == K_ENTRY || it->kind == K_TEXT_AREA || it->kind == K_NUMBER || it->kind == K_PAGE))
+			SDL_StartTextInput(w->sw);
+#endif
 		return;
+	}
 	if (composing_win == win)
 		composing_done(win);
 	w->focus = id;
@@ -3023,6 +3075,13 @@ static void set_focus(int64_t win, int64_t id)
 	int editing = id && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA || items[id - 1].kind == K_NUMBER ||
 			     items[id - 1].kind == K_PAGE);
 	editing |= w->texted.fn != NULL;   /* (a window that takes what's typed itself) */
+#ifdef __ANDROID__
+	/* (a phone's keyboard comes up for a text box touched, not for one
+	 * given the keys as the window opens, where it would cover half the
+	 * screen before anything's been done) */
+	if (editing && (!phone_touched_at || SDL_GetTicks() - phone_touched_at > 600) && !w->texted.fn)
+		editing = 0;
+#endif
 	if (w->sw) {
 		if (editing)
 			SDL_StartTextInput(w->sw);
@@ -5056,7 +5115,15 @@ static void start_sdl(void)
 		 * surface) can only be a Wayland one. Under Cabpatch with XWayland,
 		 * cabbar's bar and background came as X windows, tiled. */
 		SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
-#ifdef __linux__
+#ifdef __ANDROID__
+	/* (a phone: one window, the whole screen, turned either way; the
+	 * keyboard on the screen comes up for a text box, as SDL's text input
+	 * starts; a touch is a click, as SDL makes it) */
+	SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait");
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
+	SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+#endif
+#if defined(__linux__) && !defined(__ANDROID__)
 	/* the program's name as its app id (Wayland's, and X11's class), as
 	 * window managers' rules match it (`rule cabrider borderless`): said
 	 * outright, not left to what SDL's version works out ($SDL_APP_ID
@@ -5340,6 +5407,31 @@ static int64_t page_at(int64_t win, double x, double y)
 
 static void handle(SDL_Event *e)
 {
+#ifdef __ANDROID__
+	{
+		/* (a touch's place, in pixels, made one in points) */
+		SDL_Window *sw = SDL_GetWindowFromEvent(e);
+		SDL_Renderer *r = sw ? SDL_GetRenderer(sw) : NULL;
+		if (r)
+			SDL_ConvertEventToRenderCoordinates(r, e);
+		if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_FINGER_DOWN)
+			phone_touched_at = SDL_GetTicks();
+		/* (the screen's size changed, as the keyboard comes and goes: drawn
+		 * again over the whole of it, and again a moment later, once
+		 * Android's surface has its new size; drawn once, at the change,
+		 * it was drawn with the old height, a third of the screen too low) */
+		if (r && e->type == SDL_EVENT_WINDOW_RESIZED) {
+			SDL_SetRenderViewport(r, NULL);
+			SDL_AddTimer(150, phone_redraw, (void *)(uintptr_t)e->window.windowID);
+			SDL_AddTimer(500, phone_redraw, (void *)(uintptr_t)e->window.windowID);
+		}
+		/* (the phone's Back: Escape, which closes a menu, a dialog) */
+		if ((e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) && e->key.key == SDLK_AC_BACK) {
+			e->key.key = SDLK_ESCAPE;
+			e->key.scancode = SDL_SCANCODE_ESCAPE;
+		}
+	}
+#endif
 	if (e->type == SDL_EVENT_QUIT) {
 		quit_all();
 		return;

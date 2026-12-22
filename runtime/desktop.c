@@ -27,6 +27,7 @@
  * read instead of /etc/os-release.
  */
 #include "rt.h"
+#include <dlfcn.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <grp.h>
@@ -191,6 +192,22 @@ int64_t cby_desktop_notify(const char *app, const char *title, const char *body,
 /* a file, a folder or a web address, in what the desktop opens it with */
 int cby_desktop_open(const char *what)
 {
+#ifdef __ANDROID__
+	/* (on a phone, what Android opens it with: SDL's way of asking, in the
+	 * app's own SDL) */
+	{
+		void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+		bool (*open_url)(const char *) = sdl ? (bool (*)(const char *))dlsym(sdl, "SDL_OpenURL") : NULL;
+		if (!open_url)
+			return 0;
+		if (what[0] == '/') {
+			char url[4200];
+			snprintf(url, sizeof url, "file://%s", what);
+			return open_url(url);
+		}
+		return open_url(what);
+	}
+#endif
 	const char *argv[] = { instead("CABBY_OPENER", as_mac() ? "open" : "xdg-open"), what, NULL };
 	return run(argv);
 }
@@ -1075,7 +1092,7 @@ void cby_users_make(const char *name, const char *full, const char *password, in
 		settle_mac(name, false, true);
 		return;
 	}
-	const char *shell = access("/bin/bash", X_OK) == 0 ? "/bin/bash" : "/bin/sh";
+	const char *shell = access("/bin/bash", X_OK) == 0 ? "/bin/bash" : RT_SHELL;
 	const char *argv[] = { "useradd", "-m", "-c", full, "-s", shell, is_admin ? "-G" : NULL, is_admin ? sudo_group() : NULL,
 			       name, NULL };
 	if (!is_admin) {

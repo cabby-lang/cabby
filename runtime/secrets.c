@@ -669,7 +669,76 @@ int64_t cby_secrets_unlock_bytes_key(int64_t h, const char *key)
  * found by the program's name and its own: "cabweb", "vault key". Not on a
  * Mac yet. */
 
-#ifdef __linux__
+#if defined(__ANDROID__)
+#include <fcntl.h>
+/* On Android, a phone's apps each have a folder of their own that no other
+ * app can read, and that isn't backed up (the app says so): a secret is
+ * kept there, in a file of its own, readable by the app alone
+ * ($HOME/.secrets/<program>/<name, in hex>) */
+static void ring_path(const char *program, const char *name, char *out, size_t size, bool make)
+{
+	const char *home = getenv("HOME");
+	snprintf(out, size, "%s/.secrets", home && *home ? home : ".");
+	if (make)
+		mkdir(out, 0700);
+	size_t n = strlen(out);
+	snprintf(out + n, size - n, "/");
+	n++;
+	for (const unsigned char *c = (const unsigned char *)program; *c && n + 3 < size; c++, n += 2)
+		snprintf(out + n, size - n, "%02x", *c);
+	if (make)
+		mkdir(out, 0700);
+	snprintf(out + n, size - n, "/");
+	n++;
+	for (const unsigned char *c = (const unsigned char *)name; *c && n + 3 < size; c++, n += 2)
+		snprintf(out + n, size - n, "%02x", *c);
+}
+
+int cby_secrets_can_use_keyring(void) { return 1; }
+
+int cby_secrets_keyring_keep(const char *program, const char *name, const char *secret)
+{
+	char path[4096];
+	ring_path(program, name, path, sizeof path, true);
+	int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+	if (fd < 0)
+		return 0;
+	size_t len = strlen(secret);
+	bool ok = write(fd, secret, len) == (ssize_t)len;
+	return close(fd) == 0 && ok;
+}
+
+int64_t cby_secrets_keyring_get(const char *program, const char *name)
+{
+	char path[4096];
+	ring_path(program, name, path, sizeof path, false);
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return -1;
+	char *d = NULL;
+	size_t cap = 0, len = 0, got;
+	char buf[4096];
+	while ((got = fread(buf, 1, sizeof buf, f)) > 0) {
+		if (len + got + 1 > cap)
+			d = realloc(d, cap = (len + got + 1) * 2);
+		memcpy(d + len, buf, got);
+		len += got;
+	}
+	fclose(f);
+	int64_t r = hand_n(d ? d : "", len);
+	free(d);
+	return r;
+}
+
+int cby_secrets_keyring_remove(const char *program, const char *name)
+{
+	char path[4096];
+	ring_path(program, name, path, sizeof path, false);
+	return unlink(path) == 0;
+}
+
+int64_t cby_secrets_keyring_problem(void) { return hand("the app's own folder couldn't be written"); }
+#elif defined(__linux__)
 typedef struct {
 	const char *name;
 	int type;   /* (SECRET_SCHEMA_ATTRIBUTE_STRING: 0) */
