@@ -469,6 +469,11 @@ void cby_thread_message_take(int64_t id, char *dst)
 void cby_thread_ask_to_stop(int64_t id) { atomic_store(&worker(id)->stop, true); }
 int cby_thread_stopping(int64_t id) { return atomic_load(&worker(id)->stop); }
 
+/* whether the thread asking is a worker that's been asked to stop (a
+ * library's long wait, IMAP's IDLE, ends early so: a window closing never
+ * waits on it) */
+bool rt_this_worker_stopping(void) { return me && atomic_load(&me->stop); }
+
 int cby_thread_is_done(int64_t id)
 {
 	Worker *w = worker(id);
