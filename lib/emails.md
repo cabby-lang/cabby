@@ -57,6 +57,7 @@ language.
 | `add_cc Address` | copied in, and shown to everyone as copied |
 | `add_bcc Address` | sent a copy, without the others knowing |
 | `set_reply_to Address` | where answers go, if not to whom it's from |
+| `set_header Name, Value` | a header of the program's own: `In-Reply-To` and `References` (what it answers, so it's kept with that conversation), or its own (`X-CabMail-Draft`); one by that name again replaces it |
 | `set_subject Subject` | |
 | `set_text Text` | what it says (`"\n"` between lines) |
 | `set_html Html` | what it says as HTML too (bold, links): mail programs show this, and the text where they can't |
@@ -153,7 +154,10 @@ int main {
 | `long count`, `long unread_count` | how many messages there are in it, and how many unread |
 | `list emails.received unread` | those not yet read, oldest first |
 | `list emails.received latest Count` | the newest so many, oldest first |
-| `list emails.received latest_headers Count` | the same, with only their headers (who, to, the subject, the date, read or not): quick, for a list; `message` gets one whole |
+| `list emails.received latest_headers Count` | the same, with only their headers (who, to, the subject, the date, read or not), all fetched in one wait for the server: quick, for a list; `message` gets one whole |
+| `list emails.received search_headers Words, Most` | the newest `Most` with the words anywhere in them, searched for by the server (the whole folder, Gmail's own search on Gmail: `from:ana lesson`), headers only |
+| `list long with_header Name, Value` | the numbers of those with that header (a draft saved before, found again) |
+| `bool wait_for_change Seconds` | waits for the folder to change, as the server tells of it (IDLE: new mail at once): true if it did; false when the time's up, or if the server can't (`error` says). Under 29 minutes; on a thread of its own |
 | `list emails.received all` | every one in the folder |
 | `from Who`, `with_subject Words`, `containing Words` | those from someone (part of a name or address), with words in the subject, or anywhere |
 | `emails.received message Number` | one, by its number |

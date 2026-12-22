@@ -3,10 +3,11 @@
 // the password "secret" (anyone else turned down), and has three messages
 // in INBOX (made with emails.message, as any mail program would send
 // them), and an empty Archive. It answers what emails.mailbox asks:
-// LOGIN, LIST, SELECT, STATUS, UID SEARCH, UID FETCH (with the message as
-// a literal), UID STORE, UID MOVE, APPEND (a message as a literal, read
-// a line at a time), EXPUNGE and LOGOUT. It ends with the
-// test.
+// LOGIN, CAPABILITY, LIST, SELECT, STATUS, UID SEARCH (Gmail's X-GM-RAW
+// too, and HEADER), UID FETCH (one, or several at once, with each message
+// as a literal), UID STORE, UID MOVE, APPEND (a message as a literal,
+// read a line at a time), IDLE (a message appended to a folder is told
+// of to those waiting on it), EXPUNGE and LOGOUT. It ends with the test.
 use networks
 use events
 use emails
@@ -36,6 +37,7 @@ object imap {
 	str PendingFolder
 	bool PendingSeen
 	str PendingRaw
+	lookup long str Idling      // who's waiting (IDLE): the tag it's to be answered with
 
 	void begin {
 		files.write "scales.txt", "C major: C D E F G A B C\n"
@@ -85,6 +87,11 @@ object imap {
 			appending Line
 			return
 		}
+		if Line.upper == "DONE" && Idling.contains(Who) && Idling[Who] != "" {
+			say Who, Idling[Who] + " OK IDLE terminated"
+			Idling[Who] = ""
+			return
+		}
 		long Space = Line.find " "
 		if Space < 0 {
 			return
@@ -98,6 +105,12 @@ object imap {
 			} else {
 				say Who, Tag + " NO [AUTHENTICATIONFAILED] Invalid credentials"
 			}
+		} else if Upper == "CAPABILITY" {
+			say Who, "* CAPABILITY IMAP4rev1 MOVE IDLE X-GM-EXT-1"
+			say Who, Tag + " OK CAPABILITY completed"
+		} else if Upper == "IDLE" {
+			Idling[Who] = Tag.copy
+			say Who, "+ idling"
 		} else if Upper.starts_with "LIST " {
 			say Who, "* LIST (\\HasNoChildren) \"/\" \"INBOX\""
 			say Who, "* LIST (\\HasNoChildren) \"/\" \"Archive\""
@@ -121,8 +134,17 @@ object imap {
 			str Criteria = Rest[11 to]
 			search Who, Tag, Criteria
 		} else if Upper.starts_with "UID FETCH " {
+			// (one, or several: "101,102,103")
 			str After = Rest[10 to]
-			fetch Who, Tag, After[to After.find(" ") - 1].to_long, Upper.contains("BODY.PEEK[HEADER]")
+			str Set = After[to After.find(" ") - 1]
+			str Answer = ""
+			for One in Set.split "," {
+				Answer += fetched(Who, One.to_long, Upper.contains("BODY.PEEK[HEADER]"))
+			}
+			if Answer != "" {
+				S.send_to Who, Answer
+			}
+			say Who, Tag + " OK FETCH completed"
 		} else if Upper.starts_with "UID STORE " {
 			str Change = Rest[10 to]
 			store Who, Tag, Change
@@ -185,8 +207,15 @@ object imap {
 		Each.Seen = PendingSeen
 		Each.Subject = "(saved)"
 		long Uid = Each.Uid
+		str Into = PendingFolder.copy
 		Box.add Each
 		say PendingWho, PendingTag + " OK [APPENDUID 1 " + Uid.text + "] APPEND completed"
+		// (those waiting on that folder: told it's one more)
+		for Each2 in Idling.keys {
+			if Idling[Each2] != "" && Selected[Each2] == Into {
+				say Each2, "* " + count(Into, false).text + " EXISTS"
+			}
+		}
 	}
 
 	long count const str &Folder, bool UnreadOnly const {
@@ -221,6 +250,11 @@ object imap {
 		if Criteria == "UNSEEN" {
 			return !M.Seen
 		}
+		if Criteria.starts_with "HEADER " {
+			// HEADER "Name" "value"
+			list str Parts = Criteria.split "\""
+			return Parts.length >= 4 && M.Raw.contains(Parts[1] + ": " + Parts[3])
+		}
 		long Quote = Criteria.find "\""
 		str Words = Criteria[Quote + 1 to Criteria.length - 2]
 		if Criteria.starts_with "FROM " {
@@ -232,8 +266,9 @@ object imap {
 		return M.Raw.contains Words
 	}
 
-	void fetch long Who, const str &Tag, long Uid, bool Headers {
-		str Answer
+	// a message as FETCH answers with it ("" if there's none by that number)
+	str fetched long Who, long Uid, bool Headers {
+		str Answer = ""
 		long Seq = 0
 		for M in Box {
 			if M.Folder == Selected[Who] {
@@ -261,10 +296,7 @@ object imap {
 				}
 			}
 		}
-		if Answer != "" {
-			S.send_to Who, Answer
-		}
-		say Who, Tag + " OK FETCH completed"
+		return Answer
 	}
 
 	void store long Who, const str &Tag, const str &What {

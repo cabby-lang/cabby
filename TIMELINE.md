@@ -234,6 +234,7 @@ a section of their own.
 | 1.104.1 | 22 December | `screens.desktop` under Cabpatch is "cabpatch" (it panicked: tutorial 107 failed there); Bluetooth asks whether BlueZ is running before asking it, not waiting 25 seconds where it can't start |
 | 1.105.0 | 22 December | `emails.mailbox.latest_headers`: the newest messages with only their headers, quick, for a list (CabMail's); gui windows let workers run while they wait |
 | 1.106.0 | 22 December | A download's address, bytes so far and size, and whether it was cancelled (`web.download_address`, `download_received`, `download_size`, `download_cancelled`): Cabweb's downloads strip |
+| 1.107.0 | 22 December | A mailbox waits for new mail (`wait_for_change`, IMAP's IDLE), searches on the server (`search_headers`, Gmail's own search there), finds messages by a header (`with_header`), and fetches a list's headers in one go; a message's own headers (`set_header`) |
 
 ---
 
@@ -3701,6 +3702,16 @@ and its size as the server said it (`download_size`, 0 if it didn't), and
 whether it failed because it was cancelled (`download_cancelled`). Cabweb
 shows each as it comes, with how long it has left, and doesn't start one
 again that's already coming.
+
+*Version 1.107.0.* A mailbox can wait for new mail (`wait_for_change
+Seconds`: IMAP's IDLE, the server telling of a message as it comes, so a
+mail program needn't ask every few minutes), search the whole folder on
+the server (`search_headers`: Gmail's own search where it's Gmail), and
+find messages by a header (`with_header`: a draft saved before, to be
+replaced). `latest_headers` fetches a list's headers in one command, not
+one each: eighty messages in one wait for the server, not eighty. And a
+message can have headers of its own (`set_header`): `In-Reply-To` and
+`References` keep an answer with its conversation.
 
 ## Along the way (dates not recorded)
 

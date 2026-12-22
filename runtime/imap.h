@@ -23,6 +23,9 @@ typedef struct {
 	int nfound;
 	char **folders;
 	int nfolders;
+	char *caps;            /* what the server can do (CAPABILITY's): " IMAP4REV1 IDLE MOVE ", asked once */
+	int64_t *fetched;      /* fetch_headers_found's messages (emails.c's numbers), oldest first */
+	int nfetched;
 } Imap;
 
 static Imap **imaps;
@@ -190,6 +193,8 @@ static void imap_forget(int64_t id)
 	free(m->said);
 	free(m->selected);
 	free(m->found);
+	free(m->caps);
+	free(m->fetched);
 	for (int i = 0; i < m->nfolders; i++)
 		free(m->folders[i]);
 	free(m->folders);
@@ -421,6 +426,37 @@ int64_t cby_imap_fetch(int64_t id, int64_t uid) { return imap_fetch(id, uid, 0);
  * list of messages shows, without fetching every attachment */
 int64_t cby_imap_fetch_headers(int64_t id, int64_t uid) { return imap_fetch(id, uid, 1); }
 
+/* a FETCH answer read, a message (emails.c's number), its UID put in
+ * *uid_out: 0 if the line isn't one */
+static int64_t imap_fetched_line(const char *l, int headers, int64_t uid, int64_t *uid_out)
+{
+	/* * 3 FETCH (UID 4 FLAGS (\Seen) RFC822.SIZE 1234 BODY[] {1234}\r\n...) */
+	const char *body = strstr(l, headers ? "BODY[HEADER]" : "BODY[]");
+	if (!strstr(l, " FETCH (") || !body)
+		return 0;
+	const char *u = strstr(l, "UID ");
+	const char *flags = strstr(l, "FLAGS (");
+	const char *sz = strstr(l, "RFC822.SIZE ");
+	int seen = 0, flagged = 0;
+	if (flags) {
+		const char *fe = strchr(flags, ')');
+		seen = strcasestr_portable(flags, "\\Seen", fe) != NULL;
+		flagged = strcasestr_portable(flags, "\\Flagged", fe) != NULL;
+	}
+	const char *after;
+	const char *open = strchr(body, '{');
+	if (!open)
+		return 0;
+	char *raw = imap_word(open, &after);
+	size_t rl = (size_t)strtoul(open + 1, NULL, 10);
+	int64_t got = cby_email_read(raw, (int64_t)rl);
+	free(raw);
+	int64_t the_uid = u && u < body ? strtoll(u + 4, NULL, 10) : uid;
+	cby_email_got_set(got, the_uid, sz ? strtoll(sz + 12, NULL, 10) : (int64_t)rl, seen, flagged);
+	*uid_out = the_uid;
+	return got;
+}
+
 static int64_t imap_fetch(int64_t id, int64_t uid, int headers)
 {
 	Imap *m = imap_of(id);
@@ -430,34 +466,220 @@ static int64_t imap_fetch(int64_t id, int64_t uid, int headers)
 	if (!imap_run(id, cmd))
 		return 0;
 	for (int i = 0; i < m->n; i++) {
-		/* * 3 FETCH (UID 4 FLAGS (\Seen) RFC822.SIZE 1234 BODY[] {1234}\r\n...) */
-		const char *l = m->lines[i];
-		const char *body = strstr(l, headers ? "BODY[HEADER]" : "BODY[]");
-		if (!strstr(l, " FETCH (") || !body)
-			continue;
-		const char *u = strstr(l, "UID ");
-		const char *flags = strstr(l, "FLAGS (");
-		const char *sz = strstr(l, "RFC822.SIZE ");
-		int seen = 0, flagged = 0;
-		if (flags) {
-			const char *fe = strchr(flags, ')');
-			seen = strcasestr_portable(flags, "\\Seen", fe) != NULL;
-			flagged = strcasestr_portable(flags, "\\Flagged", fe) != NULL;
-		}
-		const char *after;
-		const char *open = strchr(body, '{');
-		if (!open)
-			continue;
-		char *raw = imap_word(open, &after);
-		size_t rl = 0;
-		unsigned long n = strtoul(open + 1, NULL, 10);
-		rl = n;
-		int64_t got = cby_email_read(raw, (int64_t)rl);
-		free(raw);
-		cby_email_got_set(got, u ? strtoll(u + 4, NULL, 10) : uid, sz ? strtoll(sz + 12, NULL, 10) : (int64_t)rl, seen, flagged);
-		return got;
+		int64_t u;
+		int64_t got = imap_fetched_line(m->lines[i], headers, uid, &u);
+		if (got)
+			return got;
 	}
 	return 0;
+}
+
+/* the last search's messages from its place from to before to, with only
+ * their headers, fetched in one command (not one each: a list of eighty
+ * comes in one wait for the server, not eighty): how many came, oldest
+ * first, each by cby_imap_fetched; -1 if the server said no */
+int64_t cby_imap_fetch_headers_found(int64_t id, int64_t from, int64_t to)
+{
+	Imap *m = imap_of(id);
+	m->nfetched = 0;
+	if (from < 0)
+		from = 0;
+	if (to > m->nfound)
+		to = m->nfound;
+	if (from >= to)
+		return 0;
+	Buf b = { 0 };
+	put(&b, "UID FETCH ");
+	for (int64_t i = from; i < to; i++) {
+		char one[32];
+		snprintf(one, sizeof one, "%s%lld", i > from ? "," : "", (long long)m->found[i]);
+		put(&b, one);
+	}
+	put(&b, " (UID FLAGS RFC822.SIZE BODY.PEEK[HEADER])");
+	/* (the UIDs kept: the search's are written over by nothing, but the
+	 * answers come in the server's order, put back in the search's) */
+	int64_t count = to - from;
+	int64_t *uids = malloc(sizeof *uids * (size_t)count);
+	memcpy(uids, m->found + from, sizeof *uids * (size_t)count);
+	bool ok = imap_run(id, b.d);
+	free(b.d);
+	if (!ok) {
+		free(uids);
+		return -1;
+	}
+	int64_t *got = calloc((size_t)count, sizeof *got);
+	for (int i = 0; i < m->n; i++) {
+		int64_t u = 0;
+		int64_t one = imap_fetched_line(m->lines[i], 1, 0, &u);
+		if (!one)
+			continue;
+		for (int64_t k = 0; k < count; k++) {
+			if (uids[k] == u && !got[k]) {
+				got[k] = one;
+				break;
+			}
+		}
+	}
+	m->fetched = realloc(m->fetched, sizeof *m->fetched * (size_t)count);
+	for (int64_t k = 0; k < count; k++)
+		if (got[k])
+			m->fetched[m->nfetched++] = got[k];
+	free(got);
+	free(uids);
+	return m->nfetched;
+}
+
+int64_t cby_imap_fetched(int64_t id, int64_t i)
+{
+	Imap *m = imap_of(id);
+	return i >= 0 && i < m->nfetched ? m->fetched[i] : 0;
+}
+
+/* whether the server can do something (CAPABILITY's words: "IDLE",
+ * "MOVE", "X-GM-EXT-1", Gmail's own search), asked once */
+int cby_imap_has(int64_t id, const char *what)
+{
+	Imap *m = imap_of(id);
+	if (!m->caps) {
+		Buf b = { 0 };
+		put(&b, " ");
+		if (imap_run(id, "CAPABILITY")) {
+			for (int i = 0; i < m->n; i++) {
+				if (strncasecmp(m->lines[i], "* CAPABILITY ", 13) != 0)
+					continue;
+				for (const char *p = m->lines[i] + 13; *p && *p != '\r' && *p != '\n'; p++) {
+					char ch = (char)toupper((unsigned char)*p);
+					put_n(&b, &ch, 1);
+				}
+				put(&b, " ");
+			}
+		}
+		m->caps = b.d ? b.d : strdup(" ");
+	}
+	size_t n = strlen(what) + 3;
+	char *word = malloc(n);
+	snprintf(word, n, " %s ", what);
+	for (char *p = word; *p; p++)
+		*p = (char)toupper((unsigned char)*p);
+	int has = strstr(m->caps, word) != NULL;
+	free(word);
+	return has;
+}
+
+/* a line the server's sent, taken off the connection's buffer, if a whole
+ * one's there (NULL if not yet) */
+static char *imap_line_waiting(Conn *c)
+{
+	char *nl = c->in_len ? memchr(c->in, '\n', c->in_len) : NULL;
+	if (!nl)
+		return NULL;
+	size_t ll = (size_t)(nl - c->in) + 1;
+	char *l = malloc(ll + 1);
+	memcpy(l, c->in, ll);
+	l[ll] = 0;
+	memmove(c->in, c->in + ll, c->in_len - ll);
+	c->in_len -= ll;
+	return l;
+}
+
+/* the folder watched (IDLE), at most seconds, for a change the server
+ * tells of: a message come (EXISTS), gone (EXPUNGE), or its flags changed
+ * (FETCH). 1 one did, 0 the time's up with none, -1 it couldn't (no IDLE
+ * on this server, or the connection's gone: the error says). The folder's
+ * still the one chosen after. */
+int64_t cby_imap_idle(int64_t id, int64_t seconds)
+{
+	Imap *m = imap_of(id);
+	Conn *c = conn(id);
+	if (!cby_imap_has(id, "IDLE")) {
+		say_error("%s%s", "the server can't wait for new mail (it has no IDLE)", "");
+		return -1;
+	}
+	imap_clear(m);
+	char tag[16];
+	snprintf(tag, sizeof tag, "c%d", ++m->next_tag);
+	char line[32];
+	snprintf(line, sizeof line, "%s IDLE\r\n", tag);
+	if (!cby_conn_send(id, line, (int64_t)strlen(line))) {
+		say_error("%s%s", "the mailbox's connection has closed", "");
+		return -1;
+	}
+	size_t tl = strlen(tag);
+	int changed = 0;
+	/* (till the server says to go on: "+ idling") */
+	for (;;) {
+		size_t len;
+		char *a = imap_answer(c, &len);
+		if (!a) {
+			say_error("%s%s", "the mailbox's connection closed", "");
+			return -1;
+		}
+		if (a[0] == '+') {
+			free(a);
+			break;
+		}
+		if (strncmp(a, tag, tl) == 0 && a[tl] == ' ') {
+			say_error("the mailbox said: %s%s", a + tl + 1, "");
+			free(a);
+			return -1;
+		}
+		if (strstr(a, " EXISTS") || strstr(a, " EXPUNGE") || strstr(a, " FETCH "))
+			changed = 1;
+		free(a);
+	}
+	struct timespec start, now;
+	clock_gettime(CLOCK_MONOTONIC, &start);
+	while (!changed) {
+		char *l;
+		while ((l = imap_line_waiting(c))) {
+			if (strstr(l, " EXISTS") || strstr(l, " EXPUNGE") || strstr(l, " FETCH "))
+				changed = 1;
+			free(l);
+		}
+		if (changed)
+			break;
+		clock_gettime(CLOCK_MONOTONIC, &now);
+		int64_t gone = (int64_t)(now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000;
+		int64_t left = seconds * 1000 - gone;
+		if (left <= 0)
+			break;
+		struct pollfd p = { c->fd, POLLIN, 0 };
+		bool was = rt_gil_drop();
+		int r;
+		do
+			r = poll(&p, 1, left > 30000 ? 30000 : (int)left);
+		while (r < 0 && errno == EINTR);
+		rt_gil_take(was);
+		if (r > 0) {
+			bool was2 = rt_gil_drop();
+			bool more = c->tls ? tls_fill(c, false) >= 0 : fill(c, true);
+			rt_gil_take(was2);
+			if (!more) {
+				say_error("%s%s", "the mailbox's connection closed", "");
+				return -1;
+			}
+		}
+	}
+	/* (done waiting: the server ends IDLE with its tagged OK) */
+	if (!cby_conn_send(id, "DONE\r\n", 6)) {
+		say_error("%s%s", "the mailbox's connection has closed", "");
+		return -1;
+	}
+	for (;;) {
+		size_t len;
+		char *a = imap_answer(c, &len);
+		if (!a) {
+			say_error("%s%s", "the mailbox's connection closed", "");
+			return -1;
+		}
+		bool done = strncmp(a, tag, tl) == 0 && a[tl] == ' ';
+		if (!done && (strstr(a, " EXISTS") || strstr(a, " EXPUNGE") || strstr(a, " FETCH ")))
+			changed = 1;
+		free(a);
+		if (done)
+			break;
+	}
+	return changed;
 }
 
 /* a message's flags changed: "+FLAGS (\Seen)", "-FLAGS (\Seen)" */

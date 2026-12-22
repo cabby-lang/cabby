@@ -104,8 +104,8 @@ static void putf(Buf *b, const char *fmt, ...)
 
 typedef struct {
 	char *from, *subject, *text, *html, *reply_to;
-	char **to, **cc, **bcc, **files;
-	int nto, ncc, nbcc, nfiles;
+	char **to, **cc, **bcc, **files, **heads;   /* heads: "In-Reply-To: <...>", set_header's */
+	int nto, ncc, nbcc, nfiles, nheads;
 	char *rendered;
 } Email;
 
@@ -138,9 +138,9 @@ void cby_email_free(int64_t id)
 	free(e->text);
 	free(e->html);
 	free(e->reply_to);
-	char **lists[] = { e->to, e->cc, e->bcc, e->files };
-	int counts[] = { e->nto, e->ncc, e->nbcc, e->nfiles };
-	for (int k = 0; k < 4; k++) {
+	char **lists[] = { e->to, e->cc, e->bcc, e->files, e->heads };
+	int counts[] = { e->nto, e->ncc, e->nbcc, e->nfiles, e->nheads };
+	for (int k = 0; k < 5; k++) {
 		for (int i = 0; i < counts[k]; i++)
 			free(lists[k][i]);
 		free(lists[k]);
@@ -165,6 +165,32 @@ void cby_email_set(int64_t id, int64_t what, const char *value)
 		no_line_ends(what == 1 ? "subject" : "address", value);
 	free(*field);
 	*field = strdup(value);
+}
+
+/* a header of the program's own ("In-Reply-To", "X-CabMail-Draft"): kept as
+ * "Name: value"; one by that name already is replaced */
+void cby_email_set_header(int64_t id, const char *name, const char *value)
+{
+	Email *e = email(id);
+	if (!*name || strpbrk(name, ": \t\r\n"))
+		rt_panic(NULL, 0, 0, "'%s' isn't a header's name (a word, with no ':' or spaces)", name);
+	no_line_ends("header", value);
+	const char *made[] = { "From", "To", "Cc", "Bcc", "Subject", "Date", "Message-ID", "MIME-Version", "Content-Type", "Content-Transfer-Encoding", "Reply-To" };
+	for (size_t k = 0; k < sizeof made / sizeof *made; k++)
+		if (strcasecmp(name, made[k]) == 0)
+			rt_panic(NULL, 0, 0, "the %s header is the message's own (set_from, add_to and the rest set it)", name);
+	size_t nl = strlen(name);
+	char *line = malloc(nl + strlen(value) + 3);
+	sprintf(line, "%s: %s", name, value);
+	for (int i = 0; i < e->nheads; i++) {
+		if (strncasecmp(e->heads[i], name, nl) == 0 && e->heads[i][nl] == ':') {
+			free(e->heads[i]);
+			e->heads[i] = line;
+			return;
+		}
+	}
+	e->heads = realloc(e->heads, sizeof *e->heads * (size_t)(e->nheads + 1));
+	e->heads[e->nheads++] = line;
 }
 
 /* 0 to, 1 cc, 2 bcc, 3 an attachment (a file's path) */
@@ -449,6 +475,10 @@ static const char *render(Email *e)
 	}
 	put(&b, "\r\nSubject: ");
 	put_words(&b, e->subject ? e->subject : "");
+	for (int i = 0; i < e->nheads; i++) {
+		put(&b, "\r\n");
+		put(&b, e->heads[i]);
+	}
 	putf(&b, "\r\nMessage-ID: <%s@%s>\r\nMIME-Version: 1.0\r\n", id, at ? at + 1 : "cabby");
 	free(from);
 	const char *text = e->text ? e->text : "";

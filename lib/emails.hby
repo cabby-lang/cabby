@@ -98,6 +98,14 @@ object emails.message {
 		cby_email_set Id, 3, Html
 	}
 
+	// a header of the program's own: "In-Reply-To" and "References" (what
+	// it answers, so mail programs keep it with that conversation), or one
+	// of its own ("X-CabMail-Draft"). The rest (From, To, Subject...) are
+	// set by the rest of these.
+	void set_header const str &Name, const str &Value {
+		cby_email_set_header Id, Name, Value
+	}
+
 	// a file sent with it (a PDF, a picture, a recording)
 	void attach const str &Path {
 		cby_email_add Id, 3, Path
@@ -195,6 +203,11 @@ extern int cby_imap_store long id, long uid, str change
 extern int cby_imap_move long id, long uid, str folder
 extern int cby_imap_append long id, str folder, str raw, int seen
 extern int cby_imap_delete long id, long uid
+extern long cby_imap_fetch_headers_found long id, long first, long after
+extern long cby_imap_fetched long id, long i
+extern int cby_imap_has long id, str what
+extern long cby_imap_idle long id, long seconds
+extern void cby_email_set_header long id, str name, str value
 extern long cby_conn_error void
 extern void cby_conn_panic void
 extern void cby_conn_take address char dst
@@ -492,23 +505,80 @@ object emails.mailbox {
 	// Quick, for a list of them; message gets one whole (its text and
 	// attachments) by its number.
 	list emails.received latest_headers long Count {
+		return found_headers "ALL", Count
+	}
+
+	// (the newest Most a search finds, with only their headers, fetched
+	// in one wait for the server)
+	inner list emails.received found_headers const str &Criteria, long Most {
 		ready
 		list emails.received Got
-		long Found = cby_imap_search Id, "ALL"
+		long Found = cby_imap_search Id, Criteria
 		if Found < 0 {
 			cby_conn_panic
 		}
-		long I = Count > 0 && Found > Count ? Found - Count : 0
-		while I < Found {
-			long One = cby_imap_fetch_headers(Id, cby_imap_found(Id, I))
-			if One != 0 {
-				emails.received R
-				R.set_up One
-				Got.add R
-			}
-			I++
+		long From = Most > 0 && Found > Most ? Found - Most : 0
+		long Came = cby_imap_fetch_headers_found Id, From, Found
+		if Came < 0 {
+			cby_conn_panic
+		}
+		for I in Came {
+			emails.received R
+			R.set_up cby_imap_fetched(Id, I)
+			Got.add R
 		}
 		return Got
+	}
+
+	// The newest Most with words anywhere in them (who, the subject, what
+	// they say), searched for by the server, so the whole folder's
+	// searched, not only what's been fetched; with only their headers, as
+	// latest_headers. Gmail's own search where it's Gmail (as its web page
+	// searches: "from:ana lesson" works), else IMAP's.
+	list emails.received search_headers const str &Words, long Most {
+		ready
+		if cby_imap_has(Id, "X-GM-EXT-1") {
+			return found_headers "X-GM-RAW " + emails_imap_quoted(Words), Most
+		}
+		str Criteria = ""
+		for W in Words.split " " {
+			if W.length > 0 {
+				Criteria += (Criteria.length > 0 ? " " : "") + "TEXT " + emails_imap_quoted(W)
+			}
+		}
+		return found_headers(Criteria.length > 0 ? Criteria : "ALL", Most)
+	}
+
+	// The numbers of those with a header saying Value ("X-CabMail-Draft",
+	// "a1b2"), oldest first: a draft saved before, found again to be
+	// replaced.
+	list long with_header const str &Name, const str &Value {
+		ready
+		list long Out
+		long Found = cby_imap_search Id, "HEADER " + emails_imap_quoted(Name) + " " + emails_imap_quoted(Value)
+		if Found < 0 {
+			cby_conn_panic
+		}
+		for I in Found {
+			Out.add cby_imap_found(Id, I)
+		}
+		return Out
+	}
+
+	// Waits, at most Seconds, for the folder to change, as the server
+	// tells of it (IMAP's IDLE: new mail comes at once, not when next
+	// asked for): true if it did (a message came or went, or was marked).
+	// False when the time's up, or if the server can't wait so (error
+	// says; "" when it's only the time). Seconds under 29 minutes: servers
+	// end a wait longer than that. On a thread of its own, as it waits.
+	bool wait_for_change long Seconds {
+		ready
+		Error = ""
+		long Said = cby_imap_idle Id, Seconds
+		if Said < 0 {
+			Error = emails_conn_given(cby_conn_error())
+		}
+		return Said == 1
 	}
 
 	// the messages not yet read, oldest first (reading them doesn't mark
