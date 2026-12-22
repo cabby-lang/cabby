@@ -63,6 +63,8 @@ extern void cby_dbus_begin_list(int64_t msg, const char *t);
 extern void cby_dbus_end_list(int64_t msg);
 extern void cby_dbus_begin_lookup(int64_t msg, const char *k, const char *v);
 extern void cby_dbus_end_lookup(int64_t msg);
+extern void cby_dbus_begin_variant(int64_t msg, const char *t);
+extern void cby_dbus_end_variant(int64_t msg);
 extern int64_t cby_dbus_try_call(int64_t bus, int64_t msg);
 extern int64_t cby_dbus_text(int64_t id, int64_t what);
 extern void cby_json_release(int64_t h);
