@@ -2,6 +2,7 @@
 #include "version.h"
 #include "license.h"
 #include "repl.h"
+#include "packages.h"
 
 #include <ctype.h>
 #include <pthread.h>
@@ -1618,7 +1619,25 @@ static bool session_command(const char *line)
 		       "cabby.sessions          list the preserved sessions\n"
 		       "cabby.license           Cabby's license (MIT)\n"
 		       "cabby.version           which Cabby this is\n"
+		       "cabby.missing           what Cabby's libraries need that isn't installed, and its package\n"
+		       "cabby.get [name...]     install it (asked first), then build Cabby again if it needs that\n"
 		       "cabby.help              this list\n");
+		return true;
+	}
+	if (line_is(line, "cabby.missing")) {
+		packages_missing(NULL, R.lib_dirs);
+		return true;
+	}
+	if ((arg = command_arg(line, "cabby.get"))) {
+		/* (the names after it, a space between each) */
+		const char *names[16];
+		int n = 0;
+		char *copy = strdup(arg);
+		for (char *w = strtok(copy, " \t"); w && n < 16; w = strtok(NULL, " \t"))
+			names[n++] = w;
+		packages_get(names, n, R.lib_dirs, 0);
+		free(copy);
+		free(arg);
 		return true;
 	}
 	if (line_is(line, "cabby.license")) {

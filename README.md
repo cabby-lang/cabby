@@ -19,6 +19,8 @@ cabby --style     prog.cby              list names and calls that don't follow S
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
 cabby bind header.h... [-o lib.hby]     a C library's headers, as Cabby declarations
+cabby --missing [prog.cby]              what Cabby's libraries need that isn't installed, and its package
+cabby --get [prog.cby | name...]        install that (asked first), and build Cabby again if it needs to
 cabby --version                         which Cabby this is: "Cabby 1.113.0 (2026-12-22)"
 cabby --license                         Cabby's license (MIT)
 ```
@@ -1480,7 +1482,8 @@ from programs: `cabby.exit`, `cabby.clear` (clears the screen),
 `cabby.preserve [name]` (keeps the session in `~/.cabby_sessions`),
 `cabby.restore [name]` (runs its inputs again, quietly, so its variables
 and functions are back), `cabby.remove [name]`, `cabby.sessions`,
-`cabby.version`, `cabby.license` and `cabby.help`.
+`cabby.version`, `cabby.license`, `cabby.missing` and `cabby.get [name]`
+(as `cabby --missing` and `cabby --get`, §14) and `cabby.help`.
 
 **Ending.** `exit` on its own line (unless the session has an `exit` of
 its own; `cabby.exit` always works), or Ctrl-D, ends the session. Every
@@ -1876,6 +1879,42 @@ tests/run_manual_tests.sh ./cabby lib/json.md   # one page of the manual
 **Vim and Neovim.** `make install-vim` (without sudo) installs colors and
 automatic tab indenting for `.cby` and `.hby` files into `~/.vim`; add
 `VIMDIR=~/.config/nvim` for Neovim. See `editor/vim/README.md`.
+
+**What's missing, and getting it.** `cabby --missing` lists what Cabby's
+libraries need from the system, whether it's here, and if it isn't, the
+package that has it for this system's package manager (apt, pacman,
+dnf, zypper or Homebrew):
+
+```
+$ cabby --missing
+Needs                For                    Here
+SDL 3                gui game world tgame   yes
+FFmpeg               videos                 no: libavformat-dev libavcodec-dev libswscale-dev libswresample-dev (apt)
+Poppler              pdfs                   no: libpoppler-glib8t64 (apt)
+TurboJPEG            images                 no: libturbojpeg0 (apt), only for JPEGs read faster
+...
+```
+
+`cabby --missing prog.cby` lists only what that program's libraries
+need (its own `use local` files' too). `cabby --get` installs it: what a
+program needs (`cabby --get prog.cby`), what's named (`cabby --get
+pdfs`, `cabby --get ffmpeg`), or everything that isn't optional. It shows
+the command (`sudo apt-get install -y ...`) and asks before running it;
+`-y` doesn't ask.
+
+Some libraries are loaded when a program first uses them (curl, Poppler,
+SQLite, libsecret): once their package is installed they work, from the
+next run on. Others are built into Cabby from the package's headers (SDL 3
+for gui, GTK 4, FFmpeg for videos, WebKitGTK, WPE WebKit): then Cabby
+must be built again, and `--get` offers to. It finds Cabby's source where
+Cabby was built (or `$CABBY_SOURCE`) and runs `make` and `sudo make
+install` there. If Cabby was installed as a package, it makes the package
+again and installs it (`packaging/arch/build.sh -i`, or the Debian one);
+a cabby run from its own folder is built again where it is. Where the
+source isn't found, it says what to run. Where a distribution has renamed
+a package over the years (Debian 13's `libcurl4t64`), the name the package
+manager knows is used. In the interactive session it's `cabby.missing`
+and `cabby.get`.
 
 `make install PREFIX=$HOME/.local` installs for one user without sudo
 (make sure `~/.local/bin` is on your `PATH`).

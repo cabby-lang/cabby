@@ -10699,7 +10699,8 @@ closed
 They run both ways, like every Cabby program: `cabby greeter.cby`, or
 `cabby -c greeter.cby` for a native program. Cabby's gui library is built
 when SDL 3 is installed (`sdl3` on Arch, `libsdl3-dev` on Debian, `brew
-install sdl3` on a Mac); without it, `use gui` says what to install.
+install sdl3` on a Mac); without it, `use gui` says what to install, and
+`cabby --get gui` installs it and builds Cabby again.
 
 A window follows the desktop: dark when the desktop is dark, light when
 it's light (`CABBY_THEME=dark` or `light` chooses). Text boxes do what you'd
@@ -20823,6 +20824,14 @@ the file that says it, and builds a `name.c` beside it with the program
 (to `/usr/local`), or `make install PREFIX=$HOME/.local` for one user.
 `sudo make uninstall` removes it again. `make test` runs Cabby's test suites,
 including every tutorial and every example in this book.
+
+**What a library needs.** `cabby --missing` lists what Cabby's libraries
+need from the system (SDL 3 for gui, Poppler for pdfs, curl for
+networks...), whether it's here, and the package that has it for this
+system's package manager. `cabby --missing prog.cby` lists only what that
+program needs. `cabby --get prog.cby` (or `cabby --get pdfs`, by name)
+installs it, after showing the command and asking; when the library is
+one built into Cabby, it then offers to build Cabby again.
 
 **Running a file directly.** With `#!/usr/bin/env cabby` as its first line,
 and `chmod +x prog.cby` once, `./prog.cby` runs it, as a shell script runs.

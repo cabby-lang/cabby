@@ -240,7 +240,7 @@ a section of their own.
 | 1.110.0 | 22 December | Cabby for Android: `cabby -c prog.cby --android` makes an app (`make android` builds the runtime, gui, game, SDL 3, OpenSSL and libcurl for it), tested in the emulator |
 | 1.111.0 | 23 December | `use pdfs`: PDF files read with Poppler (pages drawn as pictures, their text, words found, links, contents); `gui.forget_picture`; `web.view.snapshot`, a picture of a page; a canvas's `density` |
 | 1.112.0 | 23 December | Android: notifications, sound, an app's version, and signing for release |
-| 1.113.0 | 23 December | Android: web pages in a gui window (Android's WebView), and the camera |
+| 1.113.0 | 23 December | Android: web pages in a gui window (Android's WebView), and the camera; `cabby --missing` and `cabby --get` |
 
 ---
 
@@ -3777,7 +3777,12 @@ front and back, their pictures turned upright, brightness and the torch,
 Android asked the first time. An app asks for the camera, microphone and
 location only when it uses web pages or the camera. CI's emulator check
 loads a page of the program's own and a site, and takes a picture from
-the emulator's camera.
+the emulator's camera. And `cabby --missing`: what Cabby's libraries need
+from the system, whether it's here, and the package that has it for the
+system's package manager (apt, pacman, dnf, zypper, Homebrew); `cabby
+--get` installs it, asking first, then builds Cabby again (or its
+package) when a library built into Cabby needed it. The interactive
+session has them as `cabby.missing` and `cabby.get`.
 
 ## Along the way (dates not recorded)
 

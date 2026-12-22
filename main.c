@@ -18,6 +18,7 @@
 #include "lexer.h"
 #include "parser.h"
 #include "repl.h"
+#include "packages.h"
 #include "sema.h"
 #include "style.h"
 #include "util.h"
@@ -47,6 +48,11 @@ static void usage(FILE *f)
 		"                            --app-version <v>  its version (default: 1.0.0)\n"
 		"                            --release          signed with your own key ($CABBY_ANDROID_KEYSTORE)\n"
 		"  --check <file>        type- and ownership-check only\n"
+		"  --missing [file]      what Cabby's libraries need that isn't installed (a program's, or all),\n"
+		"                        and the package for each\n"
+		"  --get [file | name...] [-y]\n"
+		"                        install it with the system's package manager (asked first; -y: not),\n"
+		"                        then build Cabby again if a library built into it needs that\n"
 		"  --style <file>        check, then list names that don't follow STYLE.md\n"
 		"  --dump-ast <file>     print the parsed syntax tree\n"
 		"  --dump-tokens <file>  print the token stream\n"
@@ -162,6 +168,29 @@ int main(int argc, char **argv)
 	if (here && *here && chdir(here) != 0)
 		fprintf(stderr, "cabby: can't change to '%s'\n", here);
 #endif
+	/* what Cabby's libraries need from the system, and getting it */
+	if (argc >= 2 && strcmp(argv[1], "--missing") == 0) {
+		Arena pa;
+		arena_init(&pa);
+		int rc = packages_missing(argc >= 3 ? argv[2] : NULL, library_dirs(&pa));
+		arena_free(&pa);
+		return rc;
+	}
+	if (argc >= 2 && strcmp(argv[1], "--get") == 0) {
+		Arena pa;
+		arena_init(&pa);
+		const char **names = arena_alloc(&pa, sizeof(char *) * (size_t)(argc + 1));
+		int n = 0, yes = 0;
+		for (int i = 2; i < argc; i++) {
+			if (strcmp(argv[i], "-y") == 0 || strcmp(argv[i], "--yes") == 0)
+				yes = 1;
+			else
+				names[n++] = argv[i];
+		}
+		int rc = packages_get(names, n, library_dirs(&pa), yes);
+		arena_free(&pa);
+		return rc;
+	}
 	for (int i = 1; i < argc; i++) {
 		const char *a = argv[i];
 		Mode m = MODE_NONE;

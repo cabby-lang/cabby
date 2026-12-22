@@ -43,7 +43,8 @@ static void lib_not_built(const char *name, const char *missing, const char *nee
 	fprintf(stderr, "cabby: the %s library isn't here: no %s.\n", name, missing);
 	if (needs && *needs)
 		fprintf(stderr, "cabby: it's built with Cabby only where %s is installed. Install that, "
-			"then build Cabby again (make) and install it (sudo make install).\n", needs);
+			"then build Cabby again (make) and install it (sudo make install): 'cabby --get %s' does it all.\n",
+			needs, name);
 	else
 		fprintf(stderr, "cabby: build Cabby (make) and install it again (sudo make install).\n");
 	fprintf(stderr, "cabby: if more than one cabby is installed, `which -a cabby` says which runs first: this one is %s.\n",

@@ -11,7 +11,7 @@ DBGFLAGS = -O0 -g -fsanitize=address,undefined -fno-omit-frame-pointer
 
 BUILD   := build
 CORE    := arena.c bind.c diag.c util.c lexer.c ast.c ast_print.c parser.c types.c style.c \
-           sema_decl.c sema_expr.c sema_stmt.c sema_flow.c interpreter.c codegen.c android.c repl.c lineedit.c highlight.c runtime/rt.c runtime/dates.c runtime/json.c runtime/csv.c runtime/networks.c runtime/markup.c runtime/bytes.c runtime/patterns.c runtime/hashes.c runtime/archives.c runtime/databases.c runtime/threads.c runtime/dbus.c runtime/bluetooth.c runtime/emails.c runtime/secrets.c runtime/desktop.c runtime/zones.c runtime/connections.c runtime/images.c runtime/os.c runtime/linux.c runtime/camera.c
+           sema_decl.c sema_expr.c sema_stmt.c sema_flow.c interpreter.c codegen.c android.c packages.c repl.c lineedit.c highlight.c runtime/rt.c runtime/dates.c runtime/json.c runtime/csv.c runtime/networks.c runtime/markup.c runtime/bytes.c runtime/patterns.c runtime/hashes.c runtime/archives.c runtime/databases.c runtime/threads.c runtime/dbus.c runtime/bluetooth.c runtime/emails.c runtime/secrets.c runtime/desktop.c runtime/zones.c runtime/connections.c runtime/images.c runtime/os.c runtime/linux.c runtime/camera.c
 LDLIBS  := -lffi -lm -ldl -pthread
 
 # macOS: Homebrew's libffi (it isn't on the usual paths), the BSD and
@@ -360,6 +360,7 @@ lib/libcabbyrt.a: runtime/rt.c runtime/dates.c runtime/json.c runtime/csv.c runt
 # event loop, as compiled programs use the runtime's
 # (where `make install` puts the libraries, known to cabby itself too)
 $(BUILD)/main.o: CFLAGS += -DCABBY_PREFIX='"$(PREFIX)"'
+$(BUILD)/packages.o: CFLAGS += -DCABBY_PREFIX='"$(PREFIX)"' -DCABBY_SOURCE_DIR='"$(CURDIR)"'
 
 cabby: $(BUILD)/main.o $(CORE_O)
 	$(CC) $(LDFLAGS) -rdynamic $^ $(LDLIBS) -o $@
@@ -535,7 +536,7 @@ WASM_CFLAGS := --target=wasm32-wasip1 -std=c11 -O2 -D_POSIX_C_SOURCE=200809L -D_
 WASM_LDFLAGS := -Wl,-z,stack-size=$(WASM_STACK) -Wl,--initial-memory=268435456 -Wl,--max-memory=2147483648 \
 	-lsetjmp -lwasi-emulated-signal -lwasi-emulated-process-clocks -lwasi-emulated-mman -lwasi-emulated-getpid -lm
 WASM_SRC := main.c arena.c diag.c util.c lexer.c ast.c ast_print.c parser.c types.c style.c \
-	sema_decl.c sema_expr.c sema_stmt.c sema_flow.c interpreter.c highlight.c wasm/stubs.c wasm/calls.c \
+	sema_decl.c sema_expr.c sema_stmt.c sema_flow.c interpreter.c highlight.c packages.c wasm/stubs.c wasm/calls.c \
 	runtime/rt.c runtime/dates.c runtime/json.c runtime/csv.c runtime/markup.c runtime/bytes.c runtime/patterns.c \
 	runtime/hashes.c runtime/archives.c runtime/databases.c runtime/threads.c runtime/emails.c \
 	runtime/secrets.c runtime/zones.c runtime/images.c runtime/linux.c runtime/os.c runtime/camera.c
