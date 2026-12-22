@@ -238,6 +238,7 @@ a section of their own.
 | 1.108.0 | 22 December | `use schemes`: the desktop's colour schemes, kept once for every program that shows or writes them (Cabpatch, Cabsettings) |
 | 1.109.0 | 22 December | A panel made ready to show without showing it (`window.prepare`): cabbar's first clicks as quick as its next |
 | 1.110.0 | 22 December | Cabby for Android: `cabby -c prog.cby --android` makes an app (`make android` builds the runtime, gui, game, SDL 3, OpenSSL and libcurl for it), tested in the emulator |
+| 1.111.0 | 23 December | `use pdfs`: PDF files read with Poppler (pages drawn as pictures, their text, words found, links, contents); `gui.forget_picture` |
 
 ---
 
@@ -3743,6 +3744,15 @@ too, finds the phone's own fonts and certificates, and prints to
 Android's log. CI builds an app on every pull request and runs it in the
 emulator: a file kept, a password kept, an HTTPS page downloaded, a name
 typed and a button tapped.
+
+*Version 1.111.0.* `use pdfs` reads PDF files, for CabRider's thumbnails
+and a PDF viewer: `pdfs.open` a document, its pages' sizes in points,
+`page_picture` and `page_fitted` drawing a page as an `images.picture`,
+`page_text`, `find` (where words are, as boxes), `links` (to a page or a
+web address) and `outline` (its contents). Poppler reads them, loaded
+when first needed, and a document can be read on a worker. And
+`gui.forget_picture` lets go of a picture file a canvas has kept since it
+was first drawn, for a file browser's many thumbnails.
 
 ## Along the way (dates not recorded)
 

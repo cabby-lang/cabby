@@ -1449,6 +1449,20 @@ static cairo_surface_t *picture(const char *path)
 	return pictures[npictures++].surface;
 }
 
+/* (gui.c's, the same: a picture file's pixels let go of) */
+void cby_gtk_forget_picture(const char *path)
+{
+	for (int i = 0; i < npictures; i++) {
+		if (strcmp(pictures[i].path, path) != 0)
+			continue;
+		cairo_surface_destroy(pictures[i].surface);
+		free(pictures[i].data);
+		free(pictures[i].path);
+		pictures[i] = pictures[--npictures];
+		i--;
+	}
+}
+
 void cby_gtk_canvas_image(int64_t id, double x, double y, const char *path)
 {
 	cairo_t *cr = pen(id);

@@ -2216,6 +2216,24 @@ void cby_gui_canvas_image_fitted(int64_t id, double x, double y, double w, doubl
 	SDL_RenderTexture(renderer, t, NULL, &r);
 }
 
+/* A picture file let go of: its pixels, kept since it was first drawn, and
+ * the copy on the graphics card, freed (a file browser's thumbnails, as it
+ * leaves a folder). Drawn again, it's read again. */
+void cby_gui_forget_picture(const char *path)
+{
+	for (int i = 0; i < npictures; i++) {
+		Picture *p = &pictures[i];
+		if (!p->path || strcmp(p->path, path) != 0)
+			continue;
+		if (p->texture)
+			SDL_DestroyTexture(p->texture);
+		free(p->rgba);
+		free(p->path);
+		/* (the place kept, as an image's item may count it: matched by no name) */
+		*p = (Picture){ strdup("\001forgotten"), 0, 0, NULL, NULL, NULL, 0, 0, 0, 0 };
+	}
+}
+
 /* whether a file is a picture that can be drawn (its header read, not its pixels) */
 bool cby_gui_is_picture(const char *path)
 {

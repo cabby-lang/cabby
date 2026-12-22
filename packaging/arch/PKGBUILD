@@ -24,6 +24,7 @@ optdepends=(
 	'wpewebkit: web pages in gui windows (use web, after use gui)'
 	'libsecret: the desktop'"'"'s keyring (secrets.keep_in_keyring)'
 	'networkmanager: VPNs (use vpn)'
+	'poppler-glib: PDF files (use pdfs)'
 	'sqlite: databases (use databases)'
 	'postgresql-libs: PostgreSQL databases (databases.connect)'
 	'openssl: secrets, HTTPS and encrypted connections'
