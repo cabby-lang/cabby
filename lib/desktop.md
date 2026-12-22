@@ -32,6 +32,7 @@ int main {
 |---|---|
 | `desktop.notify Title, Body` | Shows a notification: `true` if it was shown, `false` if nothing showed it (no notification server running, or no bus). |
 | `desktop.notify_numbered Title, Body` | The same, giving back its number (0: not shown), to change it with `notify_again`. |
+| `desktop.set_app_name Name` | The name notifications say they're from. Without it, a compiled program's is the `Name=` of its `.desktop` file (`cabmail.desktop` gives "CabMail"), or else its file's name; a program the interpreter runs is "Cabby". `$CABBY_APP_NAME` says too. On Linux the notification also says its `.desktop` file (the `desktop-entry` hint), where a notification centre finds its icon. |
 | `desktop.notify_again Number, Title, Body` | The notification `Number`, changed where it is (a progress "37%"); its number. On a Mac each is a new one: Notification Center can't change one. |
 | `desktop.open What` | Opens a file, a folder or a web address (`https://...`, `mailto:...`): `true` if it was. |
 | `desktop.on_a_mac` | `true` on a Mac: for the rare thing that has to differ. |
