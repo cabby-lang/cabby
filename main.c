@@ -44,6 +44,8 @@ static void usage(FILE *f)
 		"                          --android     build an Android app (prog.apk; android/README.md)\n"
 		"                            --app-name <name>  its name on the phone (default: the file's, Hello)\n"
 		"                            --app-id <id>      its id (default: org.cabby.<file's name>)\n"
+		"                            --app-version <v>  its version (default: 1.0.0)\n"
+		"                            --release          signed with your own key ($CABBY_ANDROID_KEYSTORE)\n"
 		"  --check <file>        type- and ownership-check only\n"
 		"  --style <file>        check, then list names that don't follow STYLE.md\n"
 		"  --dump-ast <file>     print the parsed syntax tree\n"
@@ -148,7 +150,8 @@ int main(int argc, char **argv)
 	bool checked = false;
 	bool wasm = false;
 	bool android = false;
-	const char *app_name = NULL, *app_id = NULL;
+	const char *app_name = NULL, *app_id = NULL, *app_version = NULL;
+	bool release = false;
 	int prog_argc = 0;
 	char **prog_argv = NULL;
 
@@ -190,6 +193,14 @@ int main(int argc, char **argv)
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--app-id") == 0 && i + 1 < argc) {
 			app_id = argv[++i];
+			continue;
+		}
+		if (mode == MODE_COMPILE && strcmp(a, "--app-version") == 0 && i + 1 < argc) {
+			app_version = argv[++i];
+			continue;
+		}
+		if (mode == MODE_COMPILE && strcmp(a, "--release") == 0) {
+			release = true;
 			continue;
 		}
 		if (mode == MODE_COMPILE && a[0] == '-' && a[1] == 'O' && a[2] >= '0' && a[2] <= '3' && !a[3]) {
@@ -305,7 +316,7 @@ int main(int argc, char **argv)
 		break;
 	}
 	case MODE_COMPILE: {
-		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id };
+		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id, app_version, release };
 		rc = compile_program(&sema, path, &co);
 		break;
 	}

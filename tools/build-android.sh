@@ -3,7 +3,7 @@
 # libraries built for Android, into lib/android, for `cabby -c --android`:
 #
 #   lib/android/<abi>/libcabbyrt.a     the runtime
-#   lib/android/<abi>/libcabbygui.a    the gui library (and game's)
+#   lib/android/<abi>/libcabbygui.a    the gui library (and game's, and sound's)
 #   lib/android/<abi>/libSDL3.so       SDL 3, built from its source
 #   lib/android/<abi>/libssl.so, libcrypto.so, libcurl.so
 #                                      OpenSSL and libcurl, for the
@@ -112,18 +112,22 @@ for ABI in $ABIS; do
 	done
 	$CC $CFLAGS -c runtime/gui.c -o $B/gui.o || FAILED="$FAILED gui"
 	$CC $CFLAGS -c runtime/game.c -o $B/game.o || FAILED="$FAILED game"
+	# (the sound library: miniaudio plays through Android's AAudio)
+	$CC $CFLAGS -c runtime/sound.c -o $B/sound.o || FAILED="$FAILED sound"
+	$CC $CFLAGS -c runtime/midi.c -o $B/midi.o || FAILED="$FAILED midi"
 	[ -z "$FAILED" ] || { echo "make android: these didn't build for $ABI:$FAILED"; exit 1; }
 	# (what the libraries call that isn't here: a stand-in, saying so)
 	"$TC"/bin/llvm-nm --defined-only -j $OBJS | sort -u > $B/rt-defined.txt
-	"$TC"/bin/llvm-nm --defined-only -j $B/gui.o $B/game.o >> $B/rt-defined.txt
+	"$TC"/bin/llvm-nm --defined-only -j $B/gui.o $B/game.o $B/sound.o $B/midi.o >> $B/rt-defined.txt
 	sort -u -o $B/rt-defined.txt $B/rt-defined.txt
 	python3 tools/make-wasm-calls.py --missing $B/rt-defined.txt $B/rt-missing.c lib/*.hby > /dev/null
 	sed -i 's/(in a browser)/(on Android)/; s/cby_wasm_missing/cby_android_missing/g' $B/rt-missing.c
 	$CC $CFLAGS -c $B/rt-missing.c -o $B/rt-missing.o
-	rm -f $OUT/libcabbyrt.a $OUT/libcabbygui.a $OUT/libcabbygame.a
+	rm -f $OUT/libcabbyrt.a $OUT/libcabbygui.a $OUT/libcabbygame.a $OUT/libcabbysound.a
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbyrt.a $OBJS $B/rt-missing.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbygui.a $B/gui.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbygame.a $B/game.o
+	"$TC"/bin/llvm-ar rcs $OUT/libcabbysound.a $B/sound.o $B/midi.o
 	echo "make android: lib/android/$ABI"
 done
 

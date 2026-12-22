@@ -5,6 +5,7 @@ use gui
 use files
 use networks
 use secrets
+use desktop
 use time
 
 object hello : gui.window {
@@ -35,6 +36,7 @@ object hello : gui.window {
 		println "android: downloading"
 		str Page = networks.download("https://example.com/")
 		println "android: downloaded", Page.contains("Example Domain")
+		println "android: notified", desktop.notify("Hello from Cabby", "A notification, from the app")
 	}
 }
 

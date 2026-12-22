@@ -13,6 +13,28 @@ emulator (x86_64). The app's name on the phone is the file's name
 If there's a picture beside the program with its name (`hello.png`, square,
 192×192 is plenty), that's the app's icon. Otherwise it's Cabby's cabbage.
 
+Its version is 1.0.0 unless it's given: `--app-version 1.2.3`. Android
+compares versions by a number made from it (10203), so each must be higher
+than the last for one to install over it.
+
+### Signing it for release
+
+An app is signed with the computer's debug key unless it's built with
+`--release`. A release is signed with a key of your own, which every later
+version must be signed with too, so keep it, and its password, safe. Make
+one once:
+
+    keytool -genkeypair -keystore ~/android-release.keystore -alias release -keyalg RSA -keysize 4096 -validity 10000
+
+Then build with it. `$CABBY_ANDROID_KEY_ALIAS` names the key if it isn't
+`release`, and apksigner asks for the password:
+
+    CABBY_ANDROID_KEYSTORE=~/android-release.keystore cabby -c cabmail.cby --android --release --app-version 1.0.0
+
+That's the app to share, or to put in a store that takes `.apk` files
+(F-Droid, or your own). Google Play wants an `.aab` instead, which isn't
+made yet.
+
 ## What it needs
 
 Android's own tools, once.
@@ -72,11 +94,20 @@ Either of these:
   also `$HOME`. `files.write "notes.txt", ...` keeps a file there, and it's
   still there the next time the app opens. Android empties the cache
   (`$TMPDIR`) when it wants.
+- **Notifications.** `desktop.notify` shows one in the phone's
+  notifications, in a channel of the app's own. The first time, Android
+  13 and later ask whether the app may; until it's allowed, `notify`
+  says no. Touching one opens the app.
+- **Sound.** The sound library plays through the phone's own sound
+  (AAudio): sound files, music, notes and MIDI. Recording isn't there
+  yet.
 - **What it prints** goes to Android's log. To read it while the app runs:
 
       adb logcat -s cabby
 
-- **Not there on a phone:** other programs (processes, the shell), D-Bus
+- **Not there on a phone yet:** the camera, recording sound, and the web
+  library's pages (Cabweb's, which need Android's own WebView). Not there
+  at all: other programs (processes, the shell), D-Bus
   and the desktop's parts, and C libraries of the computer's
   (`extern library`). A call to one of these says so when it's made (a
   panic: "… isn't here (on Android)"). The program still builds.
