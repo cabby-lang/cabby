@@ -1,0 +1,138 @@
+// schemes.hby -- the colour schemes the Cabby desktop's programs share
+// (Cabpatch's cabpatch.scheme, Cabsettings' Looks), and the styles' own
+// looks: kept here once, so every program that shows or writes them has
+// the same ones. Plain data: no runtime of its own.
+//
+// A scheme is colours alone, a line each as Cabby's look file has them
+// ("accent #89b4fa"), and four of a window manager's own: the desktop
+// behind the windows, a window's border, the focused one's, and a header.
+
+// every scheme, the light ones first
+list str schemes.names {
+	list str Out = {"daylight", "silver", "latte", "paper", "mocha", "graphite", "slate", "i3"}
+	return Out
+}
+
+list str schemes.light_names {
+	list str Out = {"daylight", "silver", "latte", "paper"}
+	return Out
+}
+
+list str schemes.dark_names {
+	list str Out = {"mocha", "graphite", "slate", "i3"}
+	return Out
+}
+
+// whether it's one
+bool schemes.is const str &Name {
+	return schemes.names.contains Name
+}
+
+bool schemes.is_light const str &Name {
+	return schemes.light_names.contains Name
+}
+
+// what it's called where it's chosen: "Daylight", "Cabby" (Mocha, Cabby
+// style's own)
+str schemes.title const str &Name {
+	if Name == "mocha" {
+		return "Cabby"
+	}
+	if Name == "i3" {
+		return "i3"
+	}
+	if Name.length == 0 {
+		return ""
+	}
+	return Name[0 to 0].upper + Name[1 to]
+}
+
+// where it's from, in a few words
+str schemes.about const str &Name {
+	if Name == "daylight" {
+		return "the Mac's light colours"
+	} else if Name == "silver" {
+		return "the Mac's light greys, its graphite accent"
+	} else if Name == "latte" {
+		return "Catppuccin Latte: Mocha's light one"
+	} else if Name == "paper" {
+		return "GNOME's light colours"
+	} else if Name == "mocha" {
+		return "Catppuccin Mocha: Cabby style's own"
+	} else if Name == "graphite" {
+		return "the Mac's dark colours"
+	} else if Name == "slate" {
+		return "GNOME's dark colours"
+	} else if Name == "i3" {
+		return "i3's: the minimal style's own"
+	}
+	return ""
+}
+
+// its colours, a line each ("background #ececef\ncard #ffffff\n..."); ""
+// for a name that isn't one
+str schemes.colors const str &Name {
+	if Name == "daylight" {
+		return "background #ececef\ncard #ffffff\nfield #f5f5f7\nborder #d1d1d6\nbutton #ebebf0\ntrack #d1d1d6\ntext #1d1d1f\nsubtext #6e6e73\nfaint #aeaeb2\naccent #007aff\non_accent #ffffff\ngood #248a3d\nneeds_you #c55300\ndanger #d70015\nwarm #a27100\n"
+	} else if Name == "silver" {
+		return "background #d9d9dc\ncard #f2f2f4\nfield #ffffff\nborder #c4c4c9\nbutton #e3e3e7\ntrack #c7c7cc\ntext #1c1c1e\nsubtext #636366\nfaint #a1a1a6\naccent #6e6e73\non_accent #ffffff\ngood #248a3d\nneeds_you #c55300\ndanger #d70015\nwarm #a27100\n"
+	} else if Name == "latte" {
+		return "background #dce0e8\ncard #eff1f5\nfield #e6e9ef\nborder #ccd0da\nbutton #ccd0da\ntrack #bcc0cc\ntext #4c4f69\nsubtext #6c6f85\nfaint #9ca0b0\naccent #1e66f5\non_accent #eff1f5\ngood #40a02b\nneeds_you #fe640b\ndanger #d20f39\nwarm #df8e1d\n"
+	} else if Name == "paper" {
+		return "background #deddda\ncard #ffffff\nfield #f6f5f4\nborder #d5d3cf\nbutton #ebebeb\ntrack #d5d3cf\ntext #241f31\nsubtext #5e5c64\nfaint #9a9996\naccent #3584e4\non_accent #ffffff\ngood #26a269\nneeds_you #c64600\ndanger #c01c28\nwarm #9c6e03\n"
+	} else if Name == "mocha" {
+		return "background #11111b\ncard #1e1e2e\nfield #181825\nborder #313244\nbutton #313244\ntrack #45475a\ntext #cdd6f4\nsubtext #a6adc8\nfaint #6c7086\naccent #89b4fa\non_accent #11111b\ngood #a6e3a1\nneeds_you #fab387\ndanger #f38ba8\nwarm #f9e2af\n"
+	} else if Name == "graphite" {
+		return "background #1e1e1e\ncard #2c2c2e\nfield #3a3a3c\nborder #48484a\nbutton #3a3a3c\ntrack #48484a\ntext #f5f5f7\nsubtext #98989d\nfaint #636366\naccent #0a84ff\non_accent #ffffff\ngood #30d158\nneeds_you #ff9f0a\ndanger #ff453a\nwarm #ffd60a\n"
+	} else if Name == "slate" {
+		return "background #222226\ncard #2e2e32\nfield #38383d\nborder #45454a\nbutton #3a3a3f\ntrack #4a4a50\ntext #ffffff\nsubtext #a8a8ad\nfaint #6b6b71\naccent #3584e4\non_accent #ffffff\ngood #8ff0a4\nneeds_you #ffa348\ndanger #ed333b\nwarm #f6d32d\n"
+	} else if Name == "i3" {
+		return "background #222222\ncard #222222\nfield #1a1a1a\nborder #3a3a3a\nbutton #333333\ntrack #444444\ntext #dddddd\nsubtext #999999\nfaint #666666\naccent #4c7899\non_accent #ffffff\ngood #5faf5f\nneeds_you #d7875f\ndanger #d75f5f\nwarm #d7af5f\n"
+	}
+	return ""
+}
+
+// one of its colours ("accent": "#89b4fa"; "" if it hasn't that one)
+str schemes.color const str &Name, const str &Part {
+	for L in schemes.colors(Name).split "\n" {
+		if L.starts_with Part + " " {
+			return L[Part.length + 1 to]
+		}
+	}
+	return ""
+}
+
+// a window manager's four: the desktop, a border, the focused window's, a
+// header's (none for a name that isn't one)
+list str schemes.frame const str &Name {
+	list str Out
+	if Name == "daylight" {
+		Out = {"#c9d2dc", "#d1d1d6", "#007aff", "#ffffff"}
+	} else if Name == "silver" {
+		Out = {"#b8bbc1", "#c4c4c9", "#6e6e73", "#f2f2f4"}
+	} else if Name == "latte" {
+		Out = {"#ccd0da", "#bcc0cc", "#1e66f5", "#eff1f5"}
+	} else if Name == "paper" {
+		Out = {"#c0bfbc", "#d5d3cf", "#3584e4", "#ffffff"}
+	} else if Name == "mocha" {
+		Out = {"#11111b", "#313244", "#89b4fa", "#1e1e2e"}
+	} else if Name == "graphite" {
+		Out = {"#121214", "#48484a", "#0a84ff", "#2c2c2e"}
+	} else if Name == "slate" {
+		Out = {"#18181b", "#45454a", "#3584e4", "#2e2e32"}
+	} else if Name == "i3" {
+		Out = {"#333333", "#333333", "#4c7899", "#222222"}
+	}
+	return Out
+}
+
+// a style's own look, whole, as Cabby's look file has it: its colours
+// (Cabby's and Desktop's: Mocha; minimal's: i3's), and its shapes: cards
+// apart, round, see-through and moving, or one window, square, solid and
+// still. "cabby", "desktop" or "minimal".
+str schemes.style_look const str &Style {
+	if Style == "cabby" || Style == "desktop" {
+		return schemes.colors("mocha") + "radius 8\ncard_radius 6\ngap 8\ncards yes\nsee_through 0\nanimations yes\n"
+	}
+	return schemes.colors("i3") + "radius 0\ncard_radius 0\ngap 0\ncards no\nsee_through 1\nanimations no\n"
+}
