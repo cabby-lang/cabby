@@ -8,6 +8,9 @@ mkdir -p out
 adb wait-for-device
 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
 adb install -r hello.apk || exit 1
+# (the system finishes with a new app's install for some seconds after,
+# and an app started meanwhile can be ended with no word)
+sleep 15
 # (started, and shown within a minute; started again once if it wasn't:
 # a freshly booted emulator sometimes ends an activity as it starts)
 for try in 1 2; do
