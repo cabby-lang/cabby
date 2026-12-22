@@ -22,7 +22,7 @@ jobs:
           apt-get install -y build-essential clang pkg-config libffi-dev git python3 procps \
             libsdl3-dev libgtk-4-dev libavformat-dev libavcodec-dev libswscale-dev libswresample-dev \
             libsqlite3-dev libssl-dev libcurl4-openssl-dev xvfb xauth dbus valgrind libclang-rt-19-dev \
-            sway libegl-mesa0 libgl1-mesa-dri libturbojpeg0 gnome-keyring libsecret-1-0
+            sway libegl-mesa0 libgl1-mesa-dri libturbojpeg0 gnome-keyring libsecret-1-0 libpoppler-glib-dev
           # (WebKit for the web library, without what it recommends: that
           # brings Ghostscript's fonts among others, and with them the
           # phrasebook tutorial's gui window crashes, which is to be found)
@@ -60,7 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install what Cabby builds with
-        run: brew install libffi pkgconf sdl3 ffmpeg openssl jpeg-turbo
+        run: brew install libffi pkgconf sdl3 ffmpeg openssl jpeg-turbo poppler
       - name: Build
         run: make -j"$(sysctl -n hw.ncpu)"
       - name: Test

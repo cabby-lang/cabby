@@ -74,12 +74,14 @@ extern void cby_gui_canvas_round_rectangle long canvas, double x, double y, doub
 extern void cby_gui_canvas_path long canvas, double x, double y, double scale, str data, int filled
 extern void cby_gui_canvas_image_fitted long canvas, double x, double y, double w, double h, str path
 extern bool cby_gui_is_picture str path
+extern void cby_gui_forget_picture str path
 extern bool cby_gui_ctrl_held void
 extern bool cby_gui_mouse_held void
 extern long cby_gui_now_ms void
 extern bool cby_gui_shift_held void
 extern int cby_gui_canvas_clicks long canvas
 extern double cby_gui_canvas_wheel_steps long canvas
+extern double cby_gui_canvas_density long canvas
 extern void cby_gui_canvas_on_wheel long canvas, handler h
 extern void cby_gui_canvas_on_right_click long canvas, handler h
 extern void cby_gui_canvas_on_release long canvas, handler h
@@ -752,6 +754,13 @@ object gui.canvas : gui.widget {
 
 	double wheel_steps const {
 		return cby_gui_canvas_wheel_steps Id
+	}
+
+	// its window's pixels for each of its points: 2 on a high-density
+	// screen, 1 on most others. A picture drawn for it (a page, a photo)
+	// is made that many times its size, to be sharp.
+	double density const {
+		return cby_gui_canvas_density Id
 	}
 
 	int mouse_y const {
@@ -1552,6 +1561,14 @@ list str gui.layout_keys const str &Layout {
 
 // whether a file is a picture that can be shown (PNG, JPEG, BMP, GIF or SVG):
 // its first bytes looked at, not the whole of it
+// A picture file a canvas has drawn (image, image_fitted), let go of: its
+// pixels, kept since it was first drawn so it's quick to draw again,
+// freed. For many pictures shown once each, as a file browser's
+// thumbnails are as it leaves a folder. Drawn again, it's read again.
+void gui.forget_picture const str &Path {
+	cby_gui_forget_picture Path
+}
+
 bool gui.is_picture const str &Path {
 	return cby_gui_is_picture Path
 }

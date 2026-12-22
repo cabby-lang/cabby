@@ -6,8 +6,9 @@
 # Each runs twice where it can: in gtk windows (pages drawn by WebKitGTK,
 # in a virtual display), and again with `use gui` for `use gtk` (pages
 # drawn by WPE WebKit off screen, and shown by gui). A gui_*.cby is for gui
-# windows alone. A //script: line is the gui script it runs with (to
-# click, type and look); the rest wait for the program to close its window.
+# windows alone, a gtk_*.cby for gtk windows alone. A //script: line is
+# the gui script it runs with (to click, type and look); the rest wait for
+# the program to close its window.
 #
 # Usage: run_web_tests.sh ./cabby [run|compile]
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -49,6 +50,7 @@ for flavour in "${flavours[@]}"; do
 	for f in "$ROOT"/tests/web/*.cby; do
 		name=$(basename "$f" .cby)
 		[[ "$name" == gui_* && "$flavour" != gui ]] && continue
+		[[ "$name" == gtk_* && "$flavour" != gtk ]] && continue
 		if [[ "$flavour" == gui ]]; then
 			sed "s|@SITE@|http://localhost:$PORT|g; s/^use gtk\$/use gui/; s/gtk\\./gui./g" "$f" > "$TMP/$name.cby"
 			run_env=("${gui_env[@]}")

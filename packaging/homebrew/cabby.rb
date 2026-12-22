@@ -12,6 +12,7 @@ class Cabby < Formula
   depends_on "libffi"
   depends_on "sdl3" => :recommended
   depends_on "ffmpeg" => :optional
+  depends_on "poppler" => :optional
   depends_on "gtk4" => :optional
 
   def install
