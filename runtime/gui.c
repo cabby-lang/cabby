@@ -14,6 +14,37 @@
 #define SDL_LIB_NAME "gui"
 #define SVG_OWNER gui
 #include "sdl_common.h"
+
+#ifdef __ANDROID__
+/* A phone's screen: SDL gives its size in pixels, with a pixel density of
+ * 1. Cabby lays a window out in points, as on a computer, each the
+ * screen's scale in pixels (2.75 on many phones): so a window's size is
+ * the screen's in points, its density the screen's scale, and a touch's
+ * place (in pixels) is made a place in points as it comes (handle) */
+static float phone_scale(SDL_Window *w)
+{
+	float s = w ? SDL_GetWindowDisplayScale(w) : 0;
+	return s > 0.5f ? s : 1;
+}
+
+static float phone_density(SDL_Window *w)
+{
+	return phone_scale(w);
+}
+
+static bool phone_window_size(SDL_Window *w, int *ww, int *wh)
+{
+	bool ok = SDL_GetWindowSize(w, ww, wh);
+	float s = phone_scale(w);
+	if (ww)
+		*ww = (int)(*ww / s);
+	if (wh)
+		*wh = (int)(*wh / s);
+	return ok;
+}
+#define SDL_GetWindowPixelDensity phone_density
+#define SDL_GetWindowSize phone_window_size
+#endif
 #include "sdl_browser.h"
 #include "video_source.h"
 #include "page_source.h"
@@ -5348,6 +5379,15 @@ static int64_t page_at(int64_t win, double x, double y)
 
 static void handle(SDL_Event *e)
 {
+#ifdef __ANDROID__
+	{
+		/* (a touch's place, in pixels, made one in points) */
+		SDL_Window *sw = SDL_GetWindowFromEvent(e);
+		SDL_Renderer *r = sw ? SDL_GetRenderer(sw) : NULL;
+		if (r)
+			SDL_ConvertEventToRenderCoordinates(r, e);
+	}
+#endif
 	if (e->type == SDL_EVENT_QUIT) {
 		quit_all();
 		return;

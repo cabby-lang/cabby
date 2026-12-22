@@ -66,14 +66,16 @@ for ABI in $ABIS; do
 	# the runtime: each part, saying which can't be built (an error stops
 	# it: every part is to build)
 	OBJS=""
+	FAILED=""
 	for f in $RT; do
-		$CC $CFLAGS -c runtime/$f.c -o $B/$f.o
+		$CC $CFLAGS -c runtime/$f.c -o $B/$f.o || FAILED="$FAILED $f"
 		OBJS="$OBJS $B/$f.o"
 	done
+	$CC $CFLAGS -c runtime/gui.c -o $B/gui.o || FAILED="$FAILED gui"
+	$CC $CFLAGS -c runtime/game.c -o $B/game.o || FAILED="$FAILED game"
+	[ -z "$FAILED" ] || { echo "make android: these didn't build for $ABI:$FAILED"; exit 1; }
 	# (what the libraries call that isn't here: a stand-in, saying so)
 	"$TC"/bin/llvm-nm --defined-only -j $OBJS | sort -u > $B/rt-defined.txt
-	$CC $CFLAGS -c runtime/gui.c -o $B/gui.o
-	$CC $CFLAGS -c runtime/game.c -o $B/game.o
 	"$TC"/bin/llvm-nm --defined-only -j $B/gui.o $B/game.o >> $B/rt-defined.txt
 	sort -u -o $B/rt-defined.txt $B/rt-defined.txt
 	python3 tools/make-wasm-calls.py --missing $B/rt-defined.txt $B/rt-missing.c lib/*.hby > /dev/null

@@ -65,12 +65,6 @@ CORE_O  := $(CORE:%.c=$(BUILD)/%.o)
 
 
 .PHONY: wasm wasm-site android
-
-# lib/android: the runtime and the window libraries built for Android, for
-# cabby -c prog.cby --android (android/README.md); needs the Android SDK
-# and NDK
-android:
-	tools/build-android.sh
 .PHONY: install-vim install-extras install-icons uninstall-icons uninstall-vim uninstall all debug test clean install gui gtk game world videos web
 
 # The gtk library (`use gtk`, the gui library drawn by GTK, an option)
@@ -615,6 +609,12 @@ build/wasm/%.o: %.c
 wasm/calls.c: tools/make-wasm-calls.py $(wildcard lib/*.hby) $(wildcard tutorials/*.cby)
 	WASI_CLANG=$(WASM_CC) WASI_CFLAGS="--target=wasm32-wasip1 -std=c11 -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE" \
 		python3 tools/make-wasm-calls.py $@ lib/*.hby tutorials/*.cby tests/*.cby tests/*/*.cby
+
+# lib/android: the runtime and the window libraries built for Android, for
+# cabby -c prog.cby --android (android/README.md); needs the Android SDK
+# and NDK
+android:
+	tools/build-android.sh
 
 clean:
 	rm -rf build build-debug cabby cabby.wasm lib/wasm lib/android lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link lib/libcabbytui.so lib/libcabbytui.a lib/tui.link $(PROC_TARGETS) $(SOUND_TARGETS) lib/libcabbygame.so lib/libcabbygame.a lib/game.link lib/libcabbygtk.so lib/libcabbygtk.a lib/gtk.link lib/gtk.hby lib/libcabbytgame.so lib/libcabbytgame.a lib/tgame.link lib/tgame.hby lib/libcabbysdlgui.so lib/libcabbysdlgui.a lib/sdlgui.link lib/sdlgui.hby lib/libcabbyworld.so lib/libcabbyworld.a lib/world.link lib/libcabbyvideos.so lib/libcabbyvideos.a lib/videos.link lib/libcabbyweb.so lib/libcabbyweb.a lib/web.link lib/libcabbyguiweb.so lib/libcabbyguiweb.a lib/guiweb.link lib/guiweb.hby
