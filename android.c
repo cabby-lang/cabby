@@ -551,6 +551,25 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 
 	/* the app's description, and its icon: the program's own (hello.png
 	 * beside hello.cby), or Cabby's */
+	/* its version: 1.2.3 as it's shown, and 10203 as Android compares them
+	 * (each a higher number than the last, for one to install over it) */
+	char version_name[64];
+	snprintf(version_name, sizeof version_name, "%s", opt->app_version && *opt->app_version ? opt->app_version : "1.0.0");
+	long version_code = 0;
+	{
+		long part[3] = { 0, 0, 0 };
+		const char *v = version_name;
+		for (int k = 0; k < 3 && *v; k++) {
+			part[k] = strtol(v, (char **)&v, 10);
+			if (*v == '.')
+				v++;
+			else
+				break;
+		}
+		version_code = part[0] * 10000 + part[1] * 100 + part[2];
+		if (version_code < 1)
+			version_code = 1;
+	}
 	char manifest[4400];
 	snprintf(manifest, sizeof manifest, "%s/AndroidManifest.xml", work);
 	f = fopen(manifest, "w");
@@ -558,14 +577,14 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		goto out;
 	fprintf(f, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
 		"<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"%s\"\n"
-		"    android:versionCode=\"1\" android:versionName=\"1.0\" android:installLocation=\"auto\">\n"
+		"    android:versionCode=\"%ld\" android:versionName=\"%s\" android:installLocation=\"auto\">\n"
 		"  <uses-feature android:glEsVersion=\"0x00020000\" />\n"
 		"  <uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" />\n"
 		"  <uses-permission android:name=\"android.permission.INTERNET\" />\n"
 		"  <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />\n"
 		"  <uses-permission android:name=\"android.permission.VIBRATE\" />\n"
 		"  <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n"
-		"  <application android:label=\"", id);
+		"  <application android:label=\"", id, version_code, version_name);
 	xml_text(f, label);
 	fprintf(f, "\" android:icon=\"@mipmap/ic_launcher\" android:hasCode=\"true\"\n"
 		"      android:extractNativeLibs=\"true\" android:hardwareAccelerated=\"true\" android:allowBackup=\"false\"\n"
@@ -647,10 +666,29 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			goto out;
 		}
 	}
-	/* signed with the debug key (made, if there isn't one) */
+	/* signed: with the debug key (made, if there isn't one), or for a
+	 * release, with a key of one's own ($CABBY_ANDROID_KEYSTORE, its key
+	 * $CABBY_ANDROID_KEY_ALIAS or "release"), apksigner asking for its
+	 * password at the terminal */
 	char ks[4096];
 	const char *home = getenv("HOME");
 	const char *ks_given = getenv("CABBY_ANDROID_KEYSTORE");
+	if (opt->release) {
+		if (!ks_given || !*ks_given || !is_file(ks_given)) {
+			fprintf(stderr, "cabby: --release signs the app with your own key: set CABBY_ANDROID_KEYSTORE to its keystore.\n"
+				"  To make one (keep it, and its password, safe: every later version must be signed with it):\n"
+				"    keytool -genkeypair -keystore ~/android-release.keystore -alias release -keyalg RSA -keysize 4096 -validity 10000\n");
+			goto out;
+		}
+		const char *alias = getenv("CABBY_ANDROID_KEY_ALIAS");
+		char *argv[] = { apksigner, "sign", "--ks", (char *)ks_given, "--ks-key-alias", (char *)(alias && *alias ? alias : "release"),
+				 "--out", (char *)out_name, aligned, NULL };
+		if (run_quietly(argv, false) != 0) {
+			fprintf(stderr, "cabby: the SDK's apksigner couldn't sign the app with %s\n", ks_given);
+			goto out;
+		}
+		goto signed_it;
+	}
 	if (ks_given && *ks_given)
 		snprintf(ks, sizeof ks, "%s", ks_given);
 	else {
@@ -677,6 +715,7 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			goto out;
 		}
 	}
+signed_it:;
 	char idsig[4300];
 	snprintf(idsig, sizeof idsig, "%s.idsig", out_name);
 	unlink(idsig);   /* (for installing over the network, which needs none) */

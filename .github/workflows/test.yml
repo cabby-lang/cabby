@@ -81,7 +81,11 @@ jobs:
       - name: Build the runtime for Android
         run: make android
       - name: Build an app
-        run: ./cabby -c tests/android/hello.cby --android -o tests/android/hello.apk && ls -la tests/android/hello.apk
+        run: |
+          ./cabby -c tests/android/hello.cby --android -o tests/android/hello.apk && ls -la tests/android/hello.apk
+          # (one with sound, built only: the emulator here has none; and its version)
+          ./cabby -c tests/android/tones.cby --android --app-version 1.2.3 -o tests/android/tones.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump badging tests/android/tones.apk | grep -E "versionCode='10203'.*versionName='1.2.3'"
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

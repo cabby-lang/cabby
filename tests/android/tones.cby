@@ -1,0 +1,27 @@
+// Cabby's Android check, built but not run (the emulator in CI has no
+// sound): the sound library, built for Android, in an app. A scale, a
+// note at a time, as a button's pressed.
+use gui
+use sound
+
+object tones : gui.window {
+	int At
+	void build {
+		set_title "Tones"
+		add_label "A scale, a note at a time"
+		gui.button Play = add_button "Play the next note"
+		Play.on_click play
+	}
+
+	void play {
+		list str Scale = {"C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"}
+		sound.play_note Scale[At], 500
+		At = (At + 1) % (int)Scale.length
+	}
+}
+
+int main {
+	tones T
+	T.run
+	return 0
+}

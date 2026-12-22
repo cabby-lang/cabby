@@ -239,6 +239,7 @@ a section of their own.
 | 1.109.0 | 22 December | A panel made ready to show without showing it (`window.prepare`): cabbar's first clicks as quick as its next |
 | 1.110.0 | 22 December | Cabby for Android: `cabby -c prog.cby --android` makes an app (`make android` builds the runtime, gui, game, SDL 3, OpenSSL and libcurl for it), tested in the emulator |
 | 1.111.0 | 23 December | `use pdfs`: PDF files read with Poppler (pages drawn as pictures, their text, words found, links, contents); `gui.forget_picture`; `web.view.snapshot`, a picture of a page; a canvas's `density` |
+| 1.112.0 | 23 December | Android: notifications, sound, an app's version, and signing for release |
 
 ---
 
@@ -3756,6 +3757,14 @@ was first drawn, for a file browser's many thumbnails; and a web page's
 `snapshot`, a picture of what's showing of it saved as a PNG, for
 Cabweb's tab cards; and a canvas's `density` (its pixels for each point),
 for pictures made sharp on a high-density screen.
+
+*Version 1.112.0.* More of Cabby on a phone. `desktop.notify` shows an
+Android notification (the app's activity makes it, reached from the
+runtime through SDL's JNI), asking the first time, as Android 13 does;
+the sound library is built for Android, playing through AAudio; an app's
+version is given with `--app-version`, and `--release` signs it with a key
+of one's own (`$CABBY_ANDROID_KEYSTORE`) instead of the debug key. CI's
+emulator check sees the notification in Android's list.
 
 ## Along the way (dates not recorded)
 

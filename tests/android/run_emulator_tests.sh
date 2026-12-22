@@ -11,6 +11,8 @@ adb install -r hello.apk || exit 1
 # (the system finishes with a new app's install for some seconds after,
 # and an app started meanwhile can be ended with no word)
 sleep 15
+# (notifications allowed, as a person would when Android asks)
+adb shell pm grant org.cabby.hello android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 # (started, and shown within a minute; started again once if it wasn't:
 # a freshly booted emulator sometimes ends an activity as it starts)
 for try in 1 2; do
@@ -56,10 +58,14 @@ if [ -n "${TAP_BOX:-}" ]; then
 	python3 look.py out/hello-2.png || true
 fi
 adb logcat -d > out/logcat.txt
-grep -E "cabby|SDL|AndroidRuntime|DEBUG" out/logcat.txt | tail -80
+grep -E "cabby|SDL|AndroidRuntime|DEBUG" out/logcat.txt | grep -v glBind | tail -80
+# (the notification, as Android has it)
+adb shell dumpsys notification --noredact 2>/dev/null | grep -E "Hello from Cabby|android.title" | head -5 > out/notification.txt
+cat out/notification.txt
 fail=0
-WANT=("android: files kept in the app's folder" "android: shown" "android: downloaded true" "android: kept sesame")
+WANT=("android: files kept in the app's folder" "android: shown" "android: downloaded true" "android: kept sesame" "android: notified true")
 [ -n "${TAP_BOX:-}" ] && WANT+=("android: clicked 1 Ada")
+grep -q "Hello from Cabby" out/notification.txt && echo "ok: Android shows the notification" || { echo "MISSING: the notification, in Android's list"; fail=1; }
 for want in "${WANT[@]}"; do
 	if grep -q "$want" out/logcat.txt; then
 		echo "ok: $want"
