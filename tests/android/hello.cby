@@ -23,7 +23,7 @@ object hello : gui.window {
 	void say_hello {
 		Clicks++
 		Message.set_text "Hello, " + Name.text + "! (" + Clicks.text + ")"
-		println "android: clicked", Clicks
+		println "android: clicked", Clicks, Name.text
 	}
 
 	void shown {

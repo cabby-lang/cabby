@@ -5386,6 +5386,11 @@ static void handle(SDL_Event *e)
 		SDL_Renderer *r = sw ? SDL_GetRenderer(sw) : NULL;
 		if (r)
 			SDL_ConvertEventToRenderCoordinates(r, e);
+		/* (the phone's Back: Escape, which closes a menu, a dialog) */
+		if ((e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) && e->key.key == SDLK_AC_BACK) {
+			e->key.key = SDLK_ESCAPE;
+			e->key.scancode = SDL_SCANCODE_ESCAPE;
+		}
 	}
 #endif
 	if (e->type == SDL_EVENT_QUIT) {

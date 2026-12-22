@@ -27,7 +27,9 @@ fi
 adb logcat -d > out/logcat.txt
 grep -E "cabby|SDL|AndroidRuntime|DEBUG" out/logcat.txt | tail -80
 fail=0
-for want in "android: files kept in the app's folder" "android: shown"; do
+WANT=("android: files kept in the app's folder" "android: shown")
+[ -n "${TAP_BOX:-}" ] && WANT+=("android: clicked 1 Ada")
+for want in "${WANT[@]}"; do
 	if grep -q "$want" out/logcat.txt; then
 		echo "ok: $want"
 	else

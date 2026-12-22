@@ -96,7 +96,8 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: tests/android/run_emulator_tests.sh
+          # (the text box and the button, where they are on a Pixel 6)
+          script: TAP_BOX="540 255" TAP_BUTTON="540 375" tests/android/run_emulator_tests.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
