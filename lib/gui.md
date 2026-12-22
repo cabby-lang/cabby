@@ -93,6 +93,7 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `void close` | Closes the window, so `run` returns (a shown window is hidden). |
 | `void show` | Builds the window (the first time) and shows it, but carries on, where `run` waits: it's handled while another window runs. See [Several windows](#several-windows). |
 | `void hide` | Takes a shown window off the screen; `show` brings it back as it was. |
+| `void prepare` | A panel made ready to show without showing it: its window made and drawn once out of sight, so the first `show` is as quick as the next (a bar does it with its panels as it starts, and after each is hidden) |
 | `bool showing const` | Whether it's on the screen. |
 | `bool has_focus const` | Whether it has the keyboard: it's the window in front. |
 | `void on_focus handler h` | Calls `h` when it gets the keyboard, or loses it (to draw what has it differently). |

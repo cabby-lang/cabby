@@ -386,6 +386,9 @@ void cby_gtk_window_show(int64_t win)
 	gtk_window_present(GTK_WINDOW(it->w));
 }
 
+/* (gtk's windows are made as they're shown: nothing to make ready) */
+void cby_gtk_window_prepare(int64_t win) { (void)win; }
+
 void cby_gtk_window_hide(int64_t win)
 {
 	Item *it = item(win, K_WINDOW);

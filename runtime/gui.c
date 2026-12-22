@@ -1033,10 +1033,16 @@ void cby_gui_window_set_keyboard(int64_t win, const char *how)
 }
 
 /* the screen it's on, by name ("HDMI-A-1"; "": the compositor chooses) */
+static void hide_window(int64_t win);
 void cby_gui_window_set_screen(int64_t win, const char *name)
 {
 	Item *w = item(win, K_WINDOW);
 	w->panel = 1;
+	/* (made ready on another screen, not shown: let go of, to be made on
+	 * this one as it's shown) */
+	if (w->sw && !w->open && (!w->screen || strcmp(w->screen, name) != 0))
+		hide_window(win);
+	w = &items[win - 1];
 	set_str(&w->screen, name);
 }
 
@@ -5780,6 +5786,46 @@ void cby_gui_window_show(int64_t win)
 	if (w->destroyed || w->open)
 		return;
 	open_window(win);
+}
+
+/* A panel made ready to show, without showing it: its window, renderer
+ * and layer surface made (unmapped, so nothing's seen and nothing takes the
+ * keys), and drawn once off the screen, so its fonts, pictures and the
+ * graphics driver's work are ready too. Show is then as quick as it can
+ * be. Nothing for a window that isn't a panel, one shown, or a test's. */
+void cby_gui_window_prepare(int64_t win)
+{
+	Item *w = item(win, K_WINDOW);
+	if (w->destroyed || w->open || w->sw || !w->panel || scripted() || IN_BROWSER)
+		return;
+	start_sdl();
+	open_layer(win);
+	w = &items[win - 1];
+	if (w->lock_refused) {
+		w->lock_refused = 0;
+		return;
+	}
+	if (!w->sw || !w->r)
+		return;
+	renderer = w->r;
+	w->density = SDL_GetWindowPixelDensity(w->sw);
+	if (w->density <= 0)
+		w->density = 1;
+	density = w->density;
+	SDL_SetRenderScale(w->r, w->density, w->density);
+	int ww, wh;
+	SDL_GetWindowSize(w->sw, &ww, &wh);
+	if (ww <= 0 || wh <= 0)
+		return;
+	/* (drawn into a picture of its own, never shown: what it draws, made ready) */
+	SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
+		(int)(ww * w->density), (int)(wh * w->density));
+	if (!t)
+		return;
+	SDL_SetRenderTarget(renderer, t);
+	draw_window(win);
+	SDL_SetRenderTarget(renderer, NULL);
+	SDL_DestroyTexture(t);
 }
 
 /* Takes it off the screen; show (or run) brings it back as it was. */
