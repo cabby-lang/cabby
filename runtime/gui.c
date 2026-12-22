@@ -3038,7 +3038,7 @@ static void set_focus(int64_t win, int64_t id)
 #ifdef __ANDROID__
 		/* (a text box that had the keys, touched: the keyboard, if it's gone) */
 		Item *it = id ? &items[id - 1] : NULL;
-		if (it && w->sw && SDL_GetTicks() - phone_touched_at <= 600 && !SDL_TextInputActive(w->sw) &&
+		if (it && w->sw && phone_touched_at && SDL_GetTicks() - phone_touched_at <= 600 && !SDL_TextInputActive(w->sw) &&
 		    (it->kind == K_ENTRY || it->kind == K_TEXT_AREA || it->kind == K_NUMBER || it->kind == K_PAGE))
 			SDL_StartTextInput(w->sw);
 #endif
@@ -3068,7 +3068,7 @@ static void set_focus(int64_t win, int64_t id)
 	/* (a phone's keyboard comes up for a text box touched, not for one
 	 * given the keys as the window opens, where it would cover half the
 	 * screen before anything's been done) */
-	if (editing && SDL_GetTicks() - phone_touched_at > 600 && !w->texted.fn)
+	if (editing && (!phone_touched_at || SDL_GetTicks() - phone_touched_at > 600) && !w->texted.fn)
 		editing = 0;
 #endif
 	if (w->sw) {

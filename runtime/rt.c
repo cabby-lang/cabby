@@ -3138,7 +3138,7 @@ int64_t cby_shell_program(const char *joined, int through_shell, const char *inp
 	size_t cap = 8, n = 0;
 	char **argv = malloc(sizeof *argv * cap);
 	if (through_shell) {
-		argv[n++] = (char *)"/bin/sh";
+		argv[n++] = (char *)RT_SHELL;
 		argv[n++] = (char *)"-c";
 	}
 	for (char *p = copy;;) {
