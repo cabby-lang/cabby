@@ -48,6 +48,8 @@ $t/run_emails_tests.sh ./cabby run
 $t/run_emails_tests.sh ./cabby compile
 $t/run_secrets_tests.sh ./cabby run
 $t/run_secrets_tests.sh ./cabby compile
+$t/run_pdfs_tests.sh ./cabby run
+$t/run_pdfs_tests.sh ./cabby compile
 $t/run_vpn_tests.sh ./cabby run
 $t/run_vpn_tests.sh ./cabby compile
 $t/run_postgres_tests.sh ./cabby run

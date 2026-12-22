@@ -237,6 +237,9 @@ a section of their own.
 | 1.107.0 | 22 December | A mailbox waits for new mail (`wait_for_change`, IMAP's IDLE), searches on the server (`search_headers`, Gmail's own search there), finds messages by a header (`with_header`), and fetches a list's headers in one go; a message's own headers (`set_header`) |
 | 1.108.0 | 22 December | `use schemes`: the desktop's colour schemes, kept once for every program that shows or writes them (Cabpatch, Cabsettings) |
 | 1.109.0 | 22 December | A panel made ready to show without showing it (`window.prepare`): cabbar's first clicks as quick as its next |
+| 1.110.0 | 22 December | Cabby for Android: `cabby -c prog.cby --android` makes an app (`make android` builds the runtime, gui, game, SDL 3, OpenSSL and libcurl for it), tested in the emulator |
+| 1.111.0 | 23 December | `use pdfs`: PDF files read with Poppler (pages drawn as pictures, their text, words found, links, contents); `gui.forget_picture`; `web.view.snapshot`, a picture of a page; a canvas's `density` |
+| 1.112.0 | 23 December | Android: notifications, sound, an app's version, and signing for release |
 
 ---
 
@@ -3726,6 +3729,42 @@ scheme's added once.
 out of sight, so its fonts, pictures and the graphics driver's first work
 are done before it's asked for. cabbar's control centre took 183 ms to
 show the first time and 52 after; made ready, 28 the first time too.
+
+*Version 1.110.0.* Cabby for Android. `cabby -c prog.cby --android` builds
+a program as an app, `prog.apk`, for a phone (arm64) and the emulator
+(x86_64): compiled with the NDK's clang as a library, `libmain.so`, which
+SDL 3's activity starts as a program's main, and put together and signed
+with the SDK's own tools (aapt2, zipalign, apksigner) and the computer's
+debug key. `make android` builds what it needs once: the runtime, the gui
+and game libraries, SDL 3, OpenSSL and libcurl, from their source. On a
+phone a window fills the screen, laid out in points (the screen's scale,
+2.75 on a Pixel 6) so it's the size it is on a computer; a touch is a
+click, a text box touched brings up the keyboard, Back is Escape; the
+program starts in the app's own folder, keeps its keyring's secrets there
+too, finds the phone's own fonts and certificates, and prints to
+Android's log. CI builds an app on every pull request and runs it in the
+emulator: a file kept, a password kept, an HTTPS page downloaded, a name
+typed and a button tapped.
+
+*Version 1.111.0.* `use pdfs` reads PDF files, for CabRider's thumbnails
+and a PDF viewer: `pdfs.open` a document, its pages' sizes in points,
+`page_picture` and `page_fitted` drawing a page as an `images.picture`,
+`page_text`, `find` (where words are, as boxes), `links` (to a page or a
+web address) and `outline` (its contents). Poppler reads them, loaded
+when first needed, and a document can be read on a worker. And
+`gui.forget_picture` lets go of a picture file a canvas has kept since it
+was first drawn, for a file browser's many thumbnails; and a web page's
+`snapshot`, a picture of what's showing of it saved as a PNG, for
+Cabweb's tab cards; and a canvas's `density` (its pixels for each point),
+for pictures made sharp on a high-density screen.
+
+*Version 1.112.0.* More of Cabby on a phone. `desktop.notify` shows an
+Android notification (the app's activity makes it, reached from the
+runtime through SDL's JNI), asking the first time, as Android 13 does;
+the sound library is built for Android, playing through AAudio; an app's
+version is given with `--app-version`, and `--release` signs it with a key
+of one's own (`$CABBY_ANDROID_KEYSTORE`) instead of the debug key. CI's
+emulator check sees the notification in Android's list.
 
 ## Along the way (dates not recorded)
 

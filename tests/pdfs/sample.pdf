@@ -1,0 +1,70 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 200 >>
+stream
+BT /F1 24 Tf 72 760 Td (Hello from Cabby) Tj ET
+BT /F1 12 Tf 72 700 Td (Go to page two) Tj ET
+BT /F1 12 Tf 72 670 Td (Cabby on the web) Tj ET
+BT /F1 12 Tf 72 640 Td (allegro, then Allegro again) Tj ET
+endstream
+endobj
+3 0 obj
+<< /Length 46 >>
+stream
+BT /F1 24 Tf 72 760 Td (The second page) Tj ET
+endstream
+endobj
+4 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Contents 2 0 R /Resources << /Font << /F1 1 0 R >> >> /Annots [7 0 R 8 0 R] >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 595 842] /Contents 3 0 R /Resources << /Font << /F1 1 0 R >> >> >>
+endobj
+6 0 obj
+<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 695 200 712] /Border [0 0 0] /Dest [5 0 R /XYZ 0 842 0] >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 665 200 682] /Border [0 0 0] /A << /S /URI /URI (https://cabby-lang.github.io/) >> >>
+endobj
+9 0 obj
+<< /Type /Outlines /First 10 0 R /Last 11 0 R /Count 2 >>
+endobj
+10 0 obj
+<< /Title (Beginning) /Parent 9 0 R /Next 11 0 R /Dest [4 0 R /XYZ 0 842 0] >>
+endobj
+11 0 obj
+<< /Title (The second page) /Parent 9 0 R /Prev 10 0 R /Dest [5 0 R /XYZ 0 842 0] >>
+endobj
+12 0 obj
+<< /Type /Catalog /Pages 6 0 R /Outlines 9 0 R >>
+endobj
+13 0 obj
+<< /Title (A sample for Cabby) /Author (Thomas Paul Whalan) >>
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000000330 00000 n 
+0000000426 00000 n 
+0000000574 00000 n 
+0000000700 00000 n 
+0000000763 00000 n 
+0000000878 00000 n 
+0000001020 00000 n 
+0000001093 00000 n 
+0000001188 00000 n 
+0000001289 00000 n 
+0000001355 00000 n 
+trailer
+<< /Size 14 /Root 12 0 R /Info 13 0 R >>
+startxref
+1434
+%%EOF

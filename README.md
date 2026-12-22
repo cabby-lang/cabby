@@ -13,12 +13,13 @@ cabby -c prog.cby [-o prog]             build a native executable (via LLVM)
 cabby -c prog.cby --emit-llvm           write the LLVM IR (prog.ll) instead
 cabby -c prog.cby --checked             build it with AddressSanitizer, for testing
 cabby -c prog.cby --wasm                build WebAssembly (prog.wasm), to run in a web page
+cabby -c prog.cby --android             build an Android app (prog.apk), for a phone
 cabby --check     prog.cby              type- and ownership-check only
 cabby --style     prog.cby              list names and calls that don't follow STYLE.md
 cabby --dump-ast  prog.cby              print the syntax tree
 cabby --dump-tokens prog.cby            print the token stream
 cabby bind header.h... [-o lib.hby]     a C library's headers, as Cabby declarations
-cabby --version                         which Cabby this is: "Cabby 1.109.0 (2026-12-22)"
+cabby --version                         which Cabby this is: "Cabby 1.112.0 (2026-12-22)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -1390,7 +1391,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.109.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.112.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
@@ -1741,6 +1742,15 @@ into new ones: `scaled`, `scaled_to_fit` (a thumbnail), `cropped`,
 `turned`, `mirrored`, `flipped`, `gray`, `blurred`; and `text` is written
 on them in a font of the computer's (`images.set_font "Serif Bold", 40`).
 
+**PDFs: `use pdfs`.** `pdfs.open "score.pdf"` opens one: `pages`, each
+page's size in points, its `title` and `author`; `page_picture 0, 2.0`
+draws a page as an `images.picture` (two pixels to a point), and
+`page_fitted` as big as fits, for a thumbnail. `page_text` is a page's
+text, `find` where words are on it, `links` where its links go (a page,
+or a web address), and `outline` its contents. Pages can be drawn on a
+worker. It's read with Poppler, loaded when it's needed. The reference
+page is `lib/pdfs.md`.
+
 **Every language.** A window shows text in any script: Hebrew and Arabic
 right to left (numbers and English words in them left to right), Arabic's
 letters joined, and emoji in color, from the computer's emoji font
@@ -1896,6 +1906,17 @@ a page uses them, and what a browser hasn't (sound, 3D, the network,
 threads, other programs). Windows and games (`use gui`, `use game`) show
 on the page, and are played there, once SDL is built for WebAssembly
 (`tools/build-sdl-wasm.sh`).
+
+**On a phone.** `make android` builds the runtime, the gui and game
+libraries, SDL 3, OpenSSL and libcurl for Android (with the Android SDK and
+NDK), and then `cabby -c prog.cby --android` makes `prog.apk`, an app for
+an Android phone (and the emulator). Its window fills the screen, sized in
+points as on a computer; a touch is a click, a text box brings up the
+phone's keyboard, and the program keeps its files, and its keyring's
+secrets, in the app's own folder. What it prints goes to Android's log
+(`adb logcat -s cabby`). `android/README.md` says what to install, how to
+put an app on a phone, and what a phone hasn't (other programs, D-Bus, the
+desktop's parts).
 
 `use name` searches `$CABBY_LIB`, then `lib/` next to the `cabby` binary,
 then `../lib/cabby` relative to it, then the `lib/cabby` of the folder it

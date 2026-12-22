@@ -27,6 +27,7 @@
  * read instead of /etc/os-release.
  */
 #include "rt.h"
+#include <dlfcn.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <grp.h>
@@ -266,8 +267,47 @@ static int64_t notify_linux(const char *app, const char *title, const char *body
 
 /* shown: its number (Linux), or 1 (macOS, where they have none); 0: it
  * couldn't be shown */
+#ifdef __ANDROID__
+/* On a phone: the app's activity (Cabby's, android/java/.../CabbyActivity)
+ * shows it, as Android's notifications are shown: through Java, reached
+ * with SDL's JNI, from whichever thread this is. Its number, to show it
+ * again in its place (0 if it couldn't be shown). */
+#include <jni.h>
+static int64_t notify_android(const char *title, const char *body, int64_t replaces)
+{
+	void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+	void *(*get_env)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
+	void *(*get_activity)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidActivity") : NULL;
+	if (!get_env || !get_activity)
+		return 0;
+	JNIEnv *env = get_env();
+	jobject activity = get_activity();
+	if (!env || !activity)
+		return 0;
+	jclass cls = (*env)->GetObjectClass(env, activity);
+	jmethodID m = (*env)->GetMethodID(env, cls, "cabbyNotify", "(Ljava/lang/String;Ljava/lang/String;I)I");
+	int64_t id = 0;
+	if (m) {
+		jstring t = (*env)->NewStringUTF(env, title ? title : "");
+		jstring b = (*env)->NewStringUTF(env, body ? body : "");
+		id = (*env)->CallIntMethod(env, activity, m, t, b, (jint)replaces);
+		(*env)->DeleteLocalRef(env, t);
+		(*env)->DeleteLocalRef(env, b);
+	}
+	if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, activity);
+	return id;
+}
+#endif
+
 int64_t cby_desktop_notify(const char *app, const char *title, const char *body, int64_t replaces)
 {
+#ifdef __ANDROID__
+	(void)app;
+	return notify_android(title, body, replaces);
+#endif
 	if (as_mac())
 		return notify_mac(app, title, body) ? 1 : 0;
 	return notify_linux(app, title, body, replaces);
@@ -278,6 +318,22 @@ int64_t cby_desktop_notify(const char *app, const char *title, const char *body,
 /* a file, a folder or a web address, in what the desktop opens it with */
 int cby_desktop_open(const char *what)
 {
+#ifdef __ANDROID__
+	/* (on a phone, what Android opens it with: SDL's way of asking, in the
+	 * app's own SDL) */
+	{
+		void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+		bool (*open_url)(const char *) = sdl ? (bool (*)(const char *))dlsym(sdl, "SDL_OpenURL") : NULL;
+		if (!open_url)
+			return 0;
+		if (what[0] == '/') {
+			char url[4200];
+			snprintf(url, sizeof url, "file://%s", what);
+			return open_url(url);
+		}
+		return open_url(what);
+	}
+#endif
 	const char *argv[] = { instead("CABBY_OPENER", as_mac() ? "open" : "xdg-open"), what, NULL };
 	return run(argv);
 }
@@ -1162,7 +1218,7 @@ void cby_users_make(const char *name, const char *full, const char *password, in
 		settle_mac(name, false, true);
 		return;
 	}
-	const char *shell = access("/bin/bash", X_OK) == 0 ? "/bin/bash" : "/bin/sh";
+	const char *shell = access("/bin/bash", X_OK) == 0 ? "/bin/bash" : RT_SHELL;
 	const char *argv[] = { "useradd", "-m", "-c", full, "-s", shell, is_admin ? "-G" : NULL, is_admin ? sudo_group() : NULL,
 			       name, NULL };
 	if (!is_admin) {

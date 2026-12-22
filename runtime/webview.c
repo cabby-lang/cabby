@@ -622,6 +622,74 @@ void cby_page_stop_sharing(int64_t id)
 	webkit_web_view_set_microphone_capture_state(w, WEBKIT_MEDIA_CAPTURE_STATE_NONE);
 }
 
+/* ---- a picture of the page: what's showing of it, Width pixels across
+ * (its shape kept), saved as a PNG a moment later (WebKit draws it in the
+ * background); the view's on_change runs when it's there. A browser's tab
+ * cards show them. (Not in a gui window's WPE pages: there, nothing's
+ * saved.) */
+
+#ifndef CABBY_WEB_WPE
+typedef struct Snap {
+	int64_t id;
+	char *path;
+	int width;
+} Snap;
+
+static void snapped(GObject *o, GAsyncResult *r, gpointer data)
+{
+	Snap *s = data;
+	GError *e = NULL;
+	GdkTexture *t = webkit_web_view_get_snapshot_finish(WEBKIT_WEB_VIEW(o), r, &e);
+	if (e)
+		g_error_free(e);
+	if (t) {
+		int w = gdk_texture_get_width(t), h = gdk_texture_get_height(t);
+		cairo_surface_t *full = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+		cairo_surface_flush(full);
+		gdk_texture_download(t, cairo_image_surface_get_data(full), (gsize)cairo_image_surface_get_stride(full));
+		cairo_surface_mark_dirty(full);
+		g_object_unref(t);
+		int sw = s->width > 0 && s->width < w ? s->width : w;
+		int sh = (int)((double)h * sw / (w > 0 ? w : 1) + 0.5);
+		cairo_surface_t *small = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, sw, sh > 0 ? sh : 1);
+		cairo_t *cr = cairo_create(small);
+		cairo_scale(cr, (double)sw / (w > 0 ? w : 1), (double)sw / (w > 0 ? w : 1));
+		cairo_set_source_surface(cr, full, 0, 0);
+		cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+		cairo_paint(cr);
+		cairo_destroy(cr);
+		char part[4200];
+		snprintf(part, sizeof part, "%s.part", s->path);
+		if (cairo_surface_write_to_png(small, part) == CAIRO_STATUS_SUCCESS)
+			rename(part, s->path);
+		else
+			unlink(part);
+		cairo_surface_destroy(small);
+		cairo_surface_destroy(full);
+		if (s->id >= 1 && s->id <= nviews && views[s->id - 1].v == WEBKIT_WEB_VIEW(o)) {
+			View *v = &views[s->id - 1];
+			call(v, &v->changed);
+		}
+	}
+	free(s->path);
+	free(s);
+}
+#endif
+
+void cby_page_snapshot(int64_t id, const char *path, int64_t width)
+{
+#ifdef CABBY_WEB_WPE
+	(void)id, (void)path, (void)width;
+#else
+	View *v = view(id);
+	Snap *s = calloc(1, sizeof *s);
+	s->id = id;
+	s->path = strdup(path);
+	s->width = (int)width;
+	webkit_web_view_get_snapshot(v->v, WEBKIT_SNAPSHOT_REGION_VISIBLE, WEBKIT_SNAPSHOT_OPTIONS_NONE, NULL, snapped, s);
+#endif
+}
+
 /* the answer to what a page asked for */
 void cby_page_answer(int64_t id, int yes)
 {

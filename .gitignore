@@ -30,3 +30,8 @@ __pycache__/
 # the interactive session's history (it keeps it in ~/.cabby_history)
 .cabby_history
 /lib/wasm/
+
+# Cabby built for Android (make android)
+/lib/android/
+/tests/android/out/
+/tests/android/*.apk

@@ -199,6 +199,8 @@ static bool maker_here(struct Parser *P, ObjectDecl *obj);
 /* gui, game, gtk and videos need a library installed to be built; when it wasn't,
  * their header is there but their native code isn't. The message says what
  * to install. NULL: nothing missing. */
+bool parsing_for_android;
+
 static const char *missing_library_hint(const char *header, const char *name, int n)
 {
 	static const struct { const char *name, *message; } needs[] = {
@@ -245,6 +247,21 @@ static const char *missing_library_hint(const char *header, const char *name, in
 		char lib[4096];
 		snprintf(lib, sizeof lib, "%.*s/libcabby%.*s.so", slash ? (int)(slash - header) : 1, slash ? header : ".", n, name);
 		struct stat st;
+		if (parsing_for_android) {
+			/* (an app: the library built for Android, make android's) */
+			snprintf(lib, sizeof lib, "%.*s/android/arm64-v8a/libcabby%.*s.a", slash ? (int)(slash - header) : 1,
+				 slash ? header : ".", n, name);
+			if (stat(lib, &st) == 0)
+				continue;
+			snprintf(lib, sizeof lib, "%.*s/android/x86_64/libcabby%.*s.a", slash ? (int)(slash - header) : 1,
+				 slash ? header : ".", n, name);
+			if (stat(lib, &st) == 0)
+				continue;
+			static char phone[200];
+			snprintf(phone, sizeof phone, "the %.*s library isn't built for Android: 'make android' in the cabby "
+				 "folder builds what it can (android/README.md)", n, name);
+			return phone;
+		}
 		if (stat(lib, &st) != 0)
 			return needs[i].message;
 	}

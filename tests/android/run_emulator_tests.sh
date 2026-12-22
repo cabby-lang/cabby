@@ -1,0 +1,76 @@
+#!/bin/bash
+# Cabby's Android check, in an emulator (CI's android job): hello.apk
+# installed and started; what it printed (Android's log) checked, and the
+# screen kept (tests/android/out/*.png).
+set -u
+cd "$(dirname "$0")"
+mkdir -p out
+adb wait-for-device
+adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+adb install -r hello.apk || exit 1
+# (the system finishes with a new app's install for some seconds after,
+# and an app started meanwhile can be ended with no word)
+sleep 15
+# (notifications allowed, as a person would when Android asks)
+adb shell pm grant org.cabby.hello android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+# (started, and shown within a minute; started again once if it wasn't:
+# a freshly booted emulator sometimes ends an activity as it starts)
+for try in 1 2; do
+	adb logcat -c
+	adb shell am start -W -n org.cabby.hello/org.cabby.app.CabbyActivity
+	for i in $(seq 60); do
+		adb logcat -d -s cabby | grep -q "android: shown" && break 2
+		sleep 1
+	done
+	echo "(not shown: started again)"
+	adb logcat -d | grep -E "org.cabby.hello|SDL" | tail -20
+	adb shell am force-stop org.cabby.hello
+	sleep 2
+done
+sleep 2
+adb exec-out screencap -p > out/hello.png
+# a tap on the button, then the screen again
+adb shell input keyevent KEYCODE_WAKEUP
+# (a system dialog over it, "... isn't responding", as a busy emulator
+# shows, closed: it would take the taps)
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
+adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" | head -2
+echo "--- as it opens"
+python3 look.py out/hello.png || true
+# typed into the text box (a tap on it first, where look.py's picture
+# shows it), then the button tapped: what it printed, checked below
+if [ -n "${TAP_BOX:-}" ]; then
+	adb shell input tap $TAP_BOX; sleep 7
+	echo "--- the text box touched: the keyboard"
+	adb exec-out screencap -p > out/typing.png
+	python3 look.py out/typing.png || true
+	adb shell input text Ada; sleep 1
+	adb shell input tap $TAP_BUTTON; sleep 3
+fi
+# (the download, half a minute at most)
+for i in $(seq 30); do
+	adb logcat -d -s cabby | grep -q "android: downloaded" && break
+	sleep 1
+done
+if [ -n "${TAP_BOX:-}" ]; then
+	echo "--- the button touched"
+	adb exec-out screencap -p > out/hello-2.png
+	python3 look.py out/hello-2.png || true
+fi
+adb logcat -d > out/logcat.txt
+grep -E "cabby|SDL|AndroidRuntime|DEBUG" out/logcat.txt | grep -v glBind | tail -80
+# (the notification, as Android has it)
+adb shell dumpsys notification --noredact 2>/dev/null | grep -E "Hello from Cabby|android.title" | head -5 > out/notification.txt
+cat out/notification.txt
+fail=0
+WANT=("android: files kept in the app's folder" "android: shown" "android: downloaded true" "android: kept sesame" "android: notified true")
+[ -n "${TAP_BOX:-}" ] && WANT+=("android: clicked 1 Ada")
+grep -q "Hello from Cabby" out/notification.txt && echo "ok: Android shows the notification" || { echo "MISSING: the notification, in Android's list"; fail=1; }
+for want in "${WANT[@]}"; do
+	if grep -q "$want" out/logcat.txt; then
+		echo "ok: $want"
+	else
+		echo "MISSING: $want"; fail=1
+	fi
+done
+exit $fail

@@ -1449,6 +1449,20 @@ static cairo_surface_t *picture(const char *path)
 	return pictures[npictures++].surface;
 }
 
+/* (gui.c's, the same: a picture file's pixels let go of) */
+void cby_gtk_forget_picture(const char *path)
+{
+	for (int i = 0; i < npictures; i++) {
+		if (strcmp(pictures[i].path, path) != 0)
+			continue;
+		cairo_surface_destroy(pictures[i].surface);
+		free(pictures[i].data);
+		free(pictures[i].path);
+		pictures[i] = pictures[--npictures];
+		i--;
+	}
+}
+
 void cby_gtk_canvas_image(int64_t id, double x, double y, const char *path)
 {
 	cairo_t *cr = pen(id);
@@ -3082,4 +3096,17 @@ static void redraw_canvases(void)
 	for (int i = 0; i < nitems; i++)
 		if (items[i].kind == K_CANVAS && window_alive(items[i].win))
 			gtk_widget_queue_draw(items[i].w);
+}
+
+/* (gui.c's: a canvas's pixels for each of its points) */
+double cby_gtk_canvas_density(int64_t id)
+{
+	(void)id;
+	GdkDisplay *d = gdk_display_get_default();
+	GListModel *ms = d ? gdk_display_get_monitors(d) : NULL;
+	GdkMonitor *m = ms && g_list_model_get_n_items(ms) > 0 ? g_list_model_get_item(ms, 0) : NULL;
+	double s = m ? gdk_monitor_get_scale(m) : 1;
+	if (m)
+		g_object_unref(m);
+	return s > 0 ? s : 1;
 }

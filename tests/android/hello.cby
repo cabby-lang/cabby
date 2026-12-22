@@ -1,0 +1,53 @@
+// Cabby's Android check (tests/android/run_emulator_tests.sh): a window
+// with a label, a text box and buttons, files kept in the app's folder,
+// and what's printed, read back from Android's log.
+use gui
+use files
+use networks
+use secrets
+use desktop
+use time
+
+object hello : gui.window {
+	gui.label Message
+	gui.entry Name
+	int Clicks
+
+	void build {
+		set_title "Hello from Cabby"
+		Message = add_label "Cabby on Android"
+		Name = add_entry
+		gui.button Hello = add_button "Say hello"
+		Hello.on_click say_hello
+		add_label "A phone's own fonts, drawn by Cabby"
+		after time.seconds(2), shown
+	}
+
+	void say_hello {
+		Clicks++
+		Message.set_text "Hello, " + Name.text + "! (" + Clicks.text + ")"
+		println "android: clicked", Clicks, Name.text
+	}
+
+	void shown {
+		println "android: shown"
+		// (an encrypted connection: libcurl and OpenSSL, built for Android,
+		// and the phone's own certificates)
+		println "android: downloading"
+		str Page = networks.download("https://example.com/")
+		println "android: downloaded", Page.contains("Example Domain")
+		println "android: notified", desktop.notify("Hello from Cabby", "A notification, from the app")
+	}
+}
+
+int main {
+	files.write "kept.txt", "kept in the app's folder"
+	println "android: files", files.read("kept.txt")
+	// (a password kept for the app alone)
+	secrets.keep_in_keyring "hello", "password", "sesame"
+	println "android: kept", secrets.from_keyring("hello", "password")
+	hello H
+	H.run
+	println "android: closed"
+	return 0
+}

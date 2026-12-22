@@ -469,6 +469,15 @@ static void *tls_client_ctx(void)
 	T.ctx_ctrl(tls_client, 123, 0x0303, NULL);
 	T.ctx_ctrl(tls_client, 33, 0x2, NULL);
 	T.default_paths(tls_client);
+#ifdef __ANDROID__
+	/* (Android's own certificates: rt.c's file of them all) */
+	{
+		const char *cby_android_certificates(void);
+		const char *all = cby_android_certificates();
+		if (!all || T.load_locations(tls_client, all, NULL) != 1)
+			T.err_clear();
+	}
+#endif
 	for (int i = 0; i < ntls_trusted; i++)
 		if (T.load_locations(tls_client, tls_trusted[i], NULL) != 1) {
 			T.err_clear();

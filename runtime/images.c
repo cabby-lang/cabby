@@ -1215,3 +1215,9 @@ __attribute__((destructor)) static void images_end(void)
 	pics = NULL;
 	npics = 0;
 }
+
+/* use pdfs: a PDF's pages drawn as pictures (not in a browser: Poppler
+ * is the computer's) */
+#ifndef __wasi__
+#include "pdfs.h"
+#endif

@@ -39,7 +39,7 @@ DEPENDS=$(needs "$PKG/usr/bin/cabby")
 RECOMMENDS=$(for f in "$PKG"/usr/lib/cabby/*.so; do needs "$f" | tr ',' '\n'; done \
 	| sed 's/^ *//; /^$/d; /^libc6 /d' | sort -u | paste -sd, | sed 's/,/, /g')
 DEPENDS="${DEPENDS:+$DEPENDS, }clang"
-RECOMMENDS="${RECOMMENDS:+$RECOMMENDS, }libsqlite3-0, libssl3 | libssl3t64, libcurl4 | libcurl4t64, libsecret-1-0"
+RECOMMENDS="${RECOMMENDS:+$RECOMMENDS, }libsqlite3-0, libssl3 | libssl3t64, libcurl4 | libcurl4t64, libsecret-1-0, libpoppler-glib8t64 | libpoppler-glib8"
 SIZE=$(du -sk "$PKG/usr" | cut -f1)
 
 mkdir -p "$PKG/DEBIAN"

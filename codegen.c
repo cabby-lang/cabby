@@ -4700,6 +4700,8 @@ int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 			strncat(out_name, ".ll", sizeof out_name - strlen(out_name) - 1);
 		else if (opt->wasm)
 			strncat(out_name, ".wasm", sizeof out_name - strlen(out_name) - 1);
+		else if (opt->android)
+			strncat(out_name, ".apk", sizeof out_name - strlen(out_name) - 1);
 		else if (strcmp(out_name, base) == 0)
 			strncat(out_name, ".out", sizeof out_name - strlen(out_name) - 1);
 	}
@@ -4711,6 +4713,12 @@ int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 	}
 	if (opt->wasm && !opt->emit_llvm)
 		return compile_wasm(S, opt, out_name);
+	if (opt->android && opt->checked) {
+		fprintf(stderr, "cabby: --checked and --android can't go together\n");
+		return 1;
+	}
+	if (opt->android && !opt->emit_llvm)
+		return compile_android(S, src_path, opt, out_name);
 	if (opt->emit_llvm) {
 		FILE *f = fopen(out_name, "w");
 		if (!f) {

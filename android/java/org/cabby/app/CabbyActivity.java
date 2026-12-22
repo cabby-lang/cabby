@@ -1,0 +1,90 @@
+// The activity every Cabby app starts with: SDL 3's (which opens the
+// window, and hands on touches, keys and the keyboard on the screen),
+// starting the program's own main in libmain.so. Before that, the
+// program's folders: $HOME is the app's own files folder, where
+// files.write and the rest keep things; $TMPDIR and $XDG_CACHE_HOME its
+// cache, which Android may empty.
+package org.cabby.app;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.system.Os;
+import org.libsdl.app.SDLActivity;
+
+public class CabbyActivity extends SDLActivity {
+	@Override
+	protected String[] getLibraries() {
+		return new String[] { "SDL3", "main" };
+	}
+
+	@Override
+	protected String getMainFunction() {
+		return "main";
+	}
+
+	@Override
+	protected void onCreate(Bundle state) {
+		try {
+			String files = getFilesDir().getAbsolutePath();
+			String cache = getCacheDir().getAbsolutePath();
+			Os.setenv("HOME", files, true);
+			Os.setenv("XDG_CONFIG_HOME", files + "/.config", true);
+			Os.setenv("XDG_DATA_HOME", files + "/.local/share", true);
+			Os.setenv("XDG_CACHE_HOME", cache, true);
+			Os.setenv("TMPDIR", cache, true);
+			Os.setenv("CABBY_APP_NAME", getApplicationInfo().loadLabel(getPackageManager()).toString(), true);
+		} catch (Exception e) {
+			// (none of these is needed to start)
+		}
+		super.onCreate(state);
+	}
+
+	// ---- notifications (desktop.notify, through the runtime's JNI):
+	// shown in a channel of the app's own; the first time, Android asks
+	// whether the app may (from Android 13)
+
+	private static final String CHANNEL = "cabby";
+	private static int lastNumber = 1000;
+	private boolean asked;
+
+	public int cabbyNotify(String title, String body, int replaces) {
+		try {
+			NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+			if (nm == null)
+				return 0;
+			if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+				if (!asked) {
+					asked = true;
+					runOnUiThread(() -> requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 7001));
+				}
+				return 0;
+			}
+			if (nm.getNotificationChannel(CHANNEL) == null) {
+				CharSequence name = getApplicationInfo().loadLabel(getPackageManager());
+				nm.createNotificationChannel(new NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_DEFAULT));
+			}
+			Intent open = new Intent(this, CabbyActivity.class);
+			open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+			PendingIntent tap = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
+			Notification n = new Notification.Builder(this, CHANNEL)
+				.setSmallIcon(getApplicationInfo().icon)
+				.setContentTitle(title)
+				.setContentText(body)
+				.setStyle(new Notification.BigTextStyle().bigText(body))
+				.setContentIntent(tap)
+				.setAutoCancel(true)
+				.build();
+			int id = replaces > 0 ? replaces : ++lastNumber;
+			nm.notify(id, n);
+			return id;
+		} catch (Exception e) {
+			return 0;
+		}
+	}
+}

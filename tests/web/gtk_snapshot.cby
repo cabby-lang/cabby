@@ -1,0 +1,47 @@
+// A picture of the page (snapshot): saved a moment later, at the width
+// asked for, its shape kept; on_change says when it's there.
+use gtk
+use web
+use files
+use images
+
+object tester : gtk.window {
+	web.view Page
+	str Shot = "/tmp/cabby-web-snapshot.png"
+	bool Asked
+	void build {
+		set_size 600, 400
+		if files.exists Shot {
+			files.delete Shot
+		}
+		Page = web.add_view_in self, web.private_session
+		Page.on_loaded loaded
+		Page.on_change changed
+		Page.go "@SITE@/one.html"
+	}
+	void loaded {
+		if !Asked {
+			Asked = true
+			Page.snapshot Shot, 150
+		}
+	}
+	void changed {
+		if Asked && files.exists Shot {
+			images.picture P = images.load Shot
+			println "snapshot", P.width, "wide, taller than nothing:", P.height > 0
+			files.delete Shot
+			Page.on_change nothing
+			close
+		}
+	}
+	void nothing {
+	}
+}
+
+int main {
+	tester T
+	T.run
+	return 0
+}
+
+//> snapshot 150 wide, taller than nothing: true

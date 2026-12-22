@@ -328,6 +328,13 @@ grows to meet it.
 ## Further off
 
 - [ ] Android.
+  - [x] Programs built as apps (`cabby -c --android`): the runtime, gui,
+    game, files, secrets, networks and emails, tested in the emulator.
+  - [ ] A web view for Cabweb (Android's WebView, from the gui library).
+  - [x] Notifications (through the app's activity) and sound (AAudio).
+  - [ ] The camera, and recording sound (permissions asked at runtime).
+  - [x] Signing for release (a key of one's own), and an app's version.
+  - [ ] The Play Store's format (.aab).
 - [ ] Microcontrollers.
 - [ ] Cabby on Docker, reached through a web browser.
 - [ ] *The name: cabby.readthedocs.io is EclecticIQ's Cabby, a Python

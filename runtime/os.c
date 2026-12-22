@@ -1303,8 +1303,18 @@ int64_t cby_os_memory(int64_t what)
 double cby_os_load(int64_t which)
 {
 	double l[3] = { 0, 0, 0 };
+#ifdef __ANDROID__
+	/* (Android's C library has no getloadavg: the kernel's own file) */
+	FILE *f = fopen("/proc/loadavg", "r");
+	int got = f ? fscanf(f, "%lf %lf %lf", &l[0], &l[1], &l[2]) : 0;
+	if (f)
+		fclose(f);
+	if (got != 3 || which < 0 || which > 2)
+		return 0;
+#else
 	if (getloadavg(l, 3) < 0 || which < 0 || which > 2)
 		return 0;
+#endif
 	return l[which];
 }
 

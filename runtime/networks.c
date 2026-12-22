@@ -147,6 +147,11 @@ void cby_networks_trust(const char *path)
 		char *info = NULL;
 		if (curl.getinfo(c, INFO_CAINFO, &info) == 0 && info && *info)
 			usual = info;
+#ifdef __ANDROID__
+		const char *cby_android_certificates(void);
+		if (!usual)
+			usual = cby_android_certificates();
+#endif
 		static const char *const known[] = { "/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/cert.pem",
 						     "/etc/pki/tls/certs/ca-bundle.crt", "/opt/homebrew/etc/ca-certificates/cert.pem",
 						     "/usr/local/etc/ca-certificates/cert.pem", NULL };
@@ -185,6 +190,15 @@ static void trust_for(CURL *c)
 {
 	if (trusted_file)
 		curl.setopt(c, OPT_CAINFO, trusted_file);
+#ifdef __ANDROID__
+	else {
+		/* (Android's own certificates, in one file: rt.c's) */
+		const char *cby_android_certificates(void);
+		const char *all = cby_android_certificates();
+		if (all)
+			curl.setopt(c, OPT_CAINFO, all);
+	}
+#endif
 }
 
 /* what was downloaded, until Cabby takes it (cby_networks_take) */

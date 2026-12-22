@@ -1,0 +1,150 @@
+// pdfs.hby — PDF files read: their pages drawn as pictures, their text,
+// where words are on a page, their links and their contents.
+//
+//     use pdfs
+//
+//     pdfs.document D = pdfs.open "score.pdf"
+//     println D.pages                              how many pages
+//     images.picture P = D.page_picture 0, 2.0     the first page, 2 pixels to a point
+//     Canvas.picture 0, 0, P                       shown on a gui canvas
+//     images.picture Small = D.page_fitted 0, 128, 128     as big as fits
+//     str Words = D.page_text 3
+//     json Found = D.find 3, "allegro"              where on page 3 it says so
+//     json Links = D.links 0
+//     json Contents = D.outline
+//
+// Pages are counted from 0. Places on a page are in points (1/72 of an
+// inch), from its top left corner. A document can be read on a worker (a
+// page drawn there, and handed on with tell_picture), one thread at a
+// time.
+//
+// It reads them with Poppler: on Debian, libpoppler-glib8t64; on Arch,
+// poppler-glib; on a Mac, Homebrew's poppler. Without it, pdfs.open says
+// so (and pdfs.can_open is false, pdfs.problem saying why).
+//
+// The full reference is pdfs.md, next to this file.
+
+use images
+use json
+use addresses
+
+// ---- the C side (runtime/pdfs.h, in images.c)
+
+extern long cby_pdf_open str path
+extern int cby_pdf_can_open str path
+extern long cby_pdf_problem void
+extern void cby_pdf_take address char dst
+extern void cby_pdf_close long id
+extern long cby_pdf_pages long id
+extern double cby_pdf_page_width long id, long page
+extern double cby_pdf_page_height long id, long page
+extern long cby_pdf_title long id
+extern long cby_pdf_author long id
+extern long cby_pdf_page_picture long id, long page, double scale
+extern long cby_pdf_page_fitted long id, long page, long width, long height
+extern long cby_pdf_page_text long id, long page
+extern long cby_pdf_find long id, long page, str words
+extern long cby_pdf_links long id, long page
+extern long cby_pdf_outline long id
+
+// what C has just handed over
+static str pdfs_given long Length {
+	str Text = " ".repeat(Length)
+	address char Room = addresses.of_text Text
+	cby_pdf_take Room
+	return Text
+}
+
+// An open PDF. It's closed when it goes (its pages already drawn stay).
+object pdfs.document {
+	long Id
+
+	// how many pages it has
+	int pages const {
+		return (int)cby_pdf_pages(Id)
+	}
+
+	// a page's size, in points (1/72 of an inch): an A4 page is 595 by 842
+	double page_width int Page const {
+		return cby_pdf_page_width(Id, Page)
+	}
+
+	double page_height int Page const {
+		return cby_pdf_page_height(Id, Page)
+	}
+
+	// what it says it's called, and who by ("" if it doesn't say)
+	str title const {
+		return pdfs_given(cby_pdf_title(Id))
+	}
+
+	str author const {
+		return pdfs_given(cby_pdf_author(Id))
+	}
+
+	// a page drawn, on white: Scale pixels to a point (1: an A4 page 595
+	// pixels across; 2 for a high-density screen's twice that)
+	images.picture page_picture int Page, double Scale {
+		return images.picture{.Id = cby_pdf_page_picture(Id, Page, Scale)}
+	}
+
+	// a page drawn as big as fits in Width by Height pixels, its shape kept
+	images.picture page_fitted int Page, int Width, int Height {
+		return images.picture{.Id = cby_pdf_page_fitted(Id, Page, Width, Height)}
+	}
+
+	// a page's text, as it reads, a line to a line
+	str page_text int Page {
+		return pdfs_given(cby_pdf_page_text(Id, Page))
+	}
+
+	// Where Words are on a page (not minding capitals): a box each time
+	// they're there, {"x", "y", "width", "height"}, in points from the
+	// page's top left corner. An empty list if they aren't there.
+	json find int Page, const str &Words {
+		json Found
+		Found.adopt cby_pdf_find(Id, Page, Words)
+		return Found
+	}
+
+	// A page's links: {"x", "y", "width", "height", "page", "address"}
+	// each, "page" the page it goes to (-1 for a web address) and
+	// "address" the web address ("" for a page).
+	json links int Page {
+		json Found
+		Found.adopt cby_pdf_links(Id, Page)
+		return Found
+	}
+
+	// Its contents, if it has them (the outline a PDF viewer shows at the
+	// side): a list of {"title", "page", "inside"}, "inside" a list of
+	// the same below it. An empty list if it hasn't any.
+	json outline {
+		json Found
+		Found.adopt cby_pdf_outline(Id)
+		return Found
+	}
+
+	~document {
+		if Id != 0 {
+			cby_pdf_close Id
+		}
+	}
+}
+
+// A PDF opened. One that can't be (it isn't there, isn't a PDF, or has a
+// password) is a panic, saying why: pdfs.can_open first, for a careful
+// program.
+pdfs.document pdfs.open const str &Path {
+	return pdfs.document{.Id = cby_pdf_open(Path)}
+}
+
+// whether it can be opened (and if not, pdfs.problem says why)
+bool pdfs.can_open const str &Path {
+	return cby_pdf_can_open(Path) != 0
+}
+
+// why the last pdfs.can_open said no ("" if it said yes)
+str pdfs.problem {
+	return pdfs_given(cby_pdf_problem())
+}

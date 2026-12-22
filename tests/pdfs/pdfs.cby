@@ -1,0 +1,72 @@
+// use pdfs: sample.pdf (make_sample.py's) read, and what's in it checked
+use pdfs
+use images
+use json
+
+int Fails = 0
+
+void check bool Ok, const str &What {
+	if Ok {
+		println "ok   " + What
+	} else {
+		println "FAIL " + What
+		Fails++
+	}
+}
+
+int main {
+	check !pdfs.can_open("not-there.pdf"), "a file that isn't there can't be opened"
+	check pdfs.problem().contains("isn't there"), "and the problem says so: " + pdfs.problem()
+	check !pdfs.can_open("pdfs.cby"), "nor one that isn't a PDF"
+	check pdfs.can_open("sample.pdf"), "sample.pdf can be"
+	pdfs.document D = pdfs.open "sample.pdf"
+	check D.pages == 2, "two pages"
+	check D.page_width(0) == 595.0 && D.page_height(1) == 842.0, "A4 pages, in points"
+	check D.title == "A sample for Cabby", "its title"
+	check D.author == "Thomas Paul Whalan", "its author"
+	check D.page_text(0).contains("Hello from Cabby"), "page 0's text"
+	check D.page_text(1).contains("second page"), "page 1's text"
+	images.picture P = D.page_picture 0, 1.0
+	check P.width == 595 && P.height == 842, "drawn a pixel to a point: 595 by 842"
+	check P.red(10, 10) == 255 && P.blue(10, 10) == 255, "on white"
+	// (the title's letters, dark, about 72 points in and 82 down)
+	bool Dark = false
+	for y in 60 to 84 {
+		for x in 72 to 140 {
+			if P.red(x, y) < 100 {
+				Dark = true
+			}
+		}
+	}
+	check Dark, "its title drawn, where it is"
+	images.picture Big = D.page_picture 0, 2.0
+	check Big.width == 1190, "drawn twice as big"
+	images.picture Small = D.page_fitted 1, 100, 100
+	check Small.height == 100 && Small.width == 71, "fitted in 100 by 100: 71 by 100"
+	json Found = D.find 0, "allegro"
+	check Found.length == 2, "allegro found twice (capitals not minded)"
+	check Found[0]["x"].double > 70.0 && Found[0]["y"].double > 190.0 && Found[0]["y"].double < 210.0, "where it is, from the top: " + Found[0].text
+	check D.find(1, "allegro").length == 0, "not on page 1"
+	json Links = D.links 0
+	check Links.length == 2, "two links on page 0"
+	int ToPage = -2
+	str Address = ""
+	for i in Links.length {
+		if Links[i]["page"].long == 1 {
+			ToPage = 1
+			check Links[i]["y"].double > 125.0 && Links[i]["y"].double < 150.0, "the page link's place: " + Links[i].text
+		}
+		if Links[i]["address"].str.length > 0 {
+			Address = Links[i]["address"].str
+		}
+	}
+	check ToPage == 1, "one goes to page 1"
+	check Address == "https://cabby-lang.github.io/", "one to a web address"
+	check D.links(1).length == 0, "page 1 has none"
+	json Out = D.outline
+	check Out.length == 2, "contents of two"
+	check Out[0]["title"].str == "Beginning" && Out[0]["page"].long == 0, "the first: Beginning, page 0"
+	check Out[1]["page"].long == 1 && Out[1]["inside"].length == 0, "the second: page 1, nothing inside"
+	println Fails == 0 ? "pdfs: all passed" : "pdfs: " + Fails.text + " failed"
+	return Fails == 0 ? 0 : 1
+}
