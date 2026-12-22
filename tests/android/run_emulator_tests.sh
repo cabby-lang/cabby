@@ -34,7 +34,7 @@ python3 look.py out/hello.png || true
 # typed into the text box (a tap on it first, where look.py's picture
 # shows it), then the button tapped: what it printed, checked below
 if [ -n "${TAP_BOX:-}" ]; then
-	adb shell input tap $TAP_BOX; sleep 3
+	adb shell input tap $TAP_BOX; sleep 7
 	echo "--- the text box touched: the keyboard"
 	adb exec-out screencap -p > out/typing.png
 	python3 look.py out/typing.png || true
