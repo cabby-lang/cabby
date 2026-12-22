@@ -236,6 +236,7 @@ a section of their own.
 | 1.106.0 | 22 December | A download's address, bytes so far and size, and whether it was cancelled (`web.download_address`, `download_received`, `download_size`, `download_cancelled`): Cabweb's downloads strip |
 | 1.107.0 | 22 December | A mailbox waits for new mail (`wait_for_change`, IMAP's IDLE), searches on the server (`search_headers`, Gmail's own search there), finds messages by a header (`with_header`), and fetches a list's headers in one go; a message's own headers (`set_header`) |
 | 1.108.0 | 22 December | `use schemes`: the desktop's colour schemes, kept once for every program that shows or writes them (Cabpatch, Cabsettings) |
+| 1.109.0 | 22 December | A panel made ready to show without showing it (`window.prepare`): cabbar's first clicks as quick as its next |
 
 ---
 
@@ -3719,6 +3720,12 @@ Daylight, Silver, Latte, Paper; dark: Mocha, Graphite, Slate, i3) and the
 styles' own looks, kept in one place. Cabpatch and Cabsettings each had a
 copy of every colour, kept in step by hand; they both read these now, so a
 scheme's added once.
+
+*Version 1.109.0.* A panel can be made ready to show without being shown
+(`prepare`): its window and layer surface made, unmapped, and drawn once
+out of sight, so its fonts, pictures and the graphics driver's first work
+are done before it's asked for. cabbar's control centre took 183 ms to
+show the first time and 52 after; made ready, 28 the first time too.
 
 ## Along the way (dates not recorded)
 

@@ -44,6 +44,7 @@ extern void cby_gui_window_close long win
 extern void cby_gui_window_destroy long win
 extern void cby_gui_window_show long win
 extern void cby_gui_window_hide long win
+extern void cby_gui_window_prepare long win
 extern bool cby_gui_window_showing long win
 extern int cby_gui_window_width long win
 extern int cby_gui_window_height long win
@@ -1139,6 +1140,20 @@ object gui.window : gui.container {
 		if Win != 0 {
 			cby_gui_window_hide Win
 		}
+	}
+
+	// A panel made ready to show, without showing it: its window made, and
+	// drawn once out of sight (its fonts and pictures read), so the first
+	// show is as quick as the next. A bar does it with its panels a moment
+	// after it starts, and again after each is hidden. Nothing for a window
+	// that isn't a panel, or one showing.
+	void prepare {
+		open
+		if !Built {
+			Built = true
+			build
+		}
+		cby_gui_window_prepare Win
 	}
 
 	bool showing const {
