@@ -14,8 +14,16 @@ sleep 8
 adb exec-out screencap -p > out/hello.png
 # a tap on the button, then the screen again
 adb shell input keyevent KEYCODE_WAKEUP
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb pull /sdcard/ui.xml out/ >/dev/null 2>&1
-adb exec-out screencap -p > out/hello-2.png
+python3 look.py out/hello.png || true
+# typed into the text box (a tap on it first, where look.py's picture
+# shows it), then the button tapped: what it printed, checked below
+if [ -n "${TAP_BOX:-}" ]; then
+	adb shell input tap $TAP_BOX; sleep 1
+	adb shell input text Ada; sleep 1
+	adb shell input tap $TAP_BUTTON; sleep 2
+	adb exec-out screencap -p > out/hello-2.png
+	python3 look.py out/hello-2.png || true
+fi
 adb logcat -d > out/logcat.txt
 grep -E "cabby|SDL|AndroidRuntime|DEBUG" out/logcat.txt | tail -80
 fail=0

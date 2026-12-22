@@ -75,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install what Cabby builds with
-        run: sudo apt-get update && sudo apt-get install -y clang libffi-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y clang libffi-dev pkg-config python3-pil
       - name: Build cabby
         run: make -j"$(nproc)" cabby
       - name: Build the runtime for Android
@@ -93,6 +93,7 @@ jobs:
           api-level: 34
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: tests/android/run_emulator_tests.sh
