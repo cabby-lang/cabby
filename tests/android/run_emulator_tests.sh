@@ -19,13 +19,17 @@ sleep 2
 adb exec-out screencap -p > out/hello.png
 # a tap on the button, then the screen again
 adb shell input keyevent KEYCODE_WAKEUP
+echo "--- as it opens"
 python3 look.py out/hello.png || true
 # typed into the text box (a tap on it first, where look.py's picture
 # shows it), then the button tapped: what it printed, checked below
 if [ -n "${TAP_BOX:-}" ]; then
-	adb shell input tap $TAP_BOX; sleep 1
+	adb shell input tap $TAP_BOX; sleep 3
+	echo "--- the text box touched: the keyboard"
+	adb exec-out screencap -p > out/typing.png
+	python3 look.py out/typing.png || true
 	adb shell input text Ada; sleep 1
-	adb shell input tap $TAP_BUTTON; sleep 2
+	adb shell input tap $TAP_BUTTON; sleep 3
 fi
 # (the download, half a minute at most)
 for i in $(seq 30); do
@@ -33,6 +37,7 @@ for i in $(seq 30); do
 	sleep 1
 done
 if [ -n "${TAP_BOX:-}" ]; then
+	echo "--- the button touched"
 	adb exec-out screencap -p > out/hello-2.png
 	python3 look.py out/hello-2.png || true
 fi

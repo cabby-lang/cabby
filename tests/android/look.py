@@ -12,12 +12,9 @@ W = 72
 H = int(W * h / w / 2)
 g = im.convert("L").resize((W, H))
 ramp = " .:-=+*#%@"
-dark = sum(g.getdata()) / (W * H) < 128
 for y in range(H):
     row = ""
     for x in range(W):
         v = g.getpixel((x, y))
-        if dark:
-            v = 255 - v
         row += ramp[min(9, (255 - v) * 10 // 256)]
     print("|" + row + "|")

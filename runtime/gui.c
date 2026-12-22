@@ -21,6 +21,8 @@
  * screen's scale in pixels (2.75 on many phones): so a window's size is
  * the screen's in points, its density the screen's scale, and a touch's
  * place (in pixels) is made a place in points as it comes (handle) */
+static Uint64 phone_touched_at;   /* (when the screen was last touched: handle) */
+
 static float phone_scale(SDL_Window *w)
 {
 	float s = w ? SDL_GetWindowDisplayScale(w) : 0;
@@ -3032,8 +3034,16 @@ static void composing_now(int64_t win, const char *text, int start_chars)
 static void set_focus(int64_t win, int64_t id)
 {
 	Item *w = &items[win - 1];
-	if (w->focus == id)
+	if (w->focus == id) {
+#ifdef __ANDROID__
+		/* (a text box that had the keys, touched: the keyboard, if it's gone) */
+		Item *it = id ? &items[id - 1] : NULL;
+		if (it && w->sw && SDL_GetTicks() - phone_touched_at <= 600 && !SDL_TextInputActive(w->sw) &&
+		    (it->kind == K_ENTRY || it->kind == K_TEXT_AREA || it->kind == K_NUMBER || it->kind == K_PAGE))
+			SDL_StartTextInput(w->sw);
+#endif
 		return;
+	}
 	if (composing_win == win)
 		composing_done(win);
 	w->focus = id;
@@ -3054,6 +3064,13 @@ static void set_focus(int64_t win, int64_t id)
 	int editing = id && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA || items[id - 1].kind == K_NUMBER ||
 			     items[id - 1].kind == K_PAGE);
 	editing |= w->texted.fn != NULL;   /* (a window that takes what's typed itself) */
+#ifdef __ANDROID__
+	/* (a phone's keyboard comes up for a text box touched, not for one
+	 * given the keys as the window opens, where it would cover half the
+	 * screen before anything's been done) */
+	if (editing && SDL_GetTicks() - phone_touched_at > 600 && !w->texted.fn)
+		editing = 0;
+#endif
 	if (w->sw) {
 		if (editing)
 			SDL_StartTextInput(w->sw);
@@ -5386,6 +5403,8 @@ static void handle(SDL_Event *e)
 		SDL_Renderer *r = sw ? SDL_GetRenderer(sw) : NULL;
 		if (r)
 			SDL_ConvertEventToRenderCoordinates(r, e);
+		if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_FINGER_DOWN)
+			phone_touched_at = SDL_GetTicks();
 		/* (the phone's Back: Escape, which closes a menu, a dialog) */
 		if ((e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) && e->key.key == SDLK_AC_BACK) {
 			e->key.key = SDLK_ESCAPE;
