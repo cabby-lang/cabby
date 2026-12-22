@@ -570,7 +570,8 @@ object emails.mailbox {
 	// asked for): true if it did (a message came or went, or was marked).
 	// False when the time's up, or if the server can't wait so (error
 	// says; "" when it's only the time). Seconds under 29 minutes: servers
-	// end a wait longer than that. On a thread of its own, as it waits.
+	// end a wait longer than that. On a thread of its own, as it waits: a
+	// worker asked to stop ends its wait at once (false).
 	bool wait_for_change long Seconds {
 		ready
 		Error = ""

@@ -10,6 +10,7 @@
  * themselves are read by emails.c (cby_email_read). */
 
 int64_t cby_email_read(const char *raw, int64_t len);
+bool rt_this_worker_stopping(void);   /* (threads.c's) */
 void cby_email_got_set(int64_t id, int64_t uid, int64_t size, int seen, int flagged);
 
 typedef struct {
@@ -641,13 +642,14 @@ int64_t cby_imap_idle(int64_t id, int64_t seconds)
 		clock_gettime(CLOCK_MONOTONIC, &now);
 		int64_t gone = (int64_t)(now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000;
 		int64_t left = seconds * 1000 - gone;
-		if (left <= 0)
+		/* (a worker asked to stop: done waiting, as if the time were up) */
+		if (left <= 0 || rt_this_worker_stopping())
 			break;
 		struct pollfd p = { c->fd, POLLIN, 0 };
 		bool was = rt_gil_drop();
 		int r;
 		do
-			r = poll(&p, 1, left > 30000 ? 30000 : (int)left);
+			r = poll(&p, 1, left > 400 ? 400 : (int)left);
 		while (r < 0 && errno == EINTR);
 		rt_gil_take(was);
 		if (r > 0) {
