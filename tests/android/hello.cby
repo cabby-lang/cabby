@@ -4,6 +4,7 @@
 use gui
 use files
 use networks
+use secrets
 use time
 
 object hello : gui.window {
@@ -39,6 +40,9 @@ int main {
 	// and the phone's own certificates)
 	str Page = networks.download("https://example.com/")
 	println "android: downloaded", Page.contains("Example Domain")
+	// (a password kept for the app alone)
+	secrets.keep_in_keyring "hello", "password", "sesame"
+	println "android: kept", secrets.from_keyring("hello", "password")
 	hello H
 	H.run
 	println "android: closed"

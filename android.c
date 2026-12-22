@@ -568,7 +568,7 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		"  <application android:label=\"", id);
 	xml_text(f, label);
 	fprintf(f, "\" android:icon=\"@mipmap/ic_launcher\" android:hasCode=\"true\"\n"
-		"      android:extractNativeLibs=\"true\" android:hardwareAccelerated=\"true\"\n"
+		"      android:extractNativeLibs=\"true\" android:hardwareAccelerated=\"true\" android:allowBackup=\"false\"\n"
 		"      android:theme=\"@android:style/Theme.DeviceDefault.NoActionBar\">\n"
 		"    <activity android:name=\"org.cabby.app.CabbyActivity\" android:exported=\"true\"\n"
 		"        android:label=\"");
