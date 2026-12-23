@@ -352,7 +352,7 @@ grows to meet it.
   - [x] A web view for Cabweb (Android's WebView, from the gui library).
   - [x] Notifications (through the app's activity) and sound (AAudio).
   - [x] The camera (permission asked at runtime).
-  - [ ] Recording sound (the guitar tuner's microphone, above).
+  - [x] Recording sound (and its pitch, for a tuner), #178.
   - [x] Signing for release (a key of one's own), and an app's version.
   - [ ] The Play Store's format (.aab).
 - [ ] Microcontrollers.
