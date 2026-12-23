@@ -43,6 +43,7 @@ It's libsmb2's (Ronnie Sahlberg's, under the LGPL), loaded as it's first needed:
 | `shares.share shares.connect const str &Address, const str &User, const str &Password` | Connects to a share, as `User` with `Password` (`""` and `""`: as a guest). Its `ok` says whether it worked, its `problem` why not. |
 | `list str shares.on_server const str &Server, const str &User, const str &Password` | The shares a server has, sorted. These are its folders, not its printers or the hidden ones ending in `$`. Nothing if it couldn't say; `shares.problem` says why. |
 | `str shares.problem` | Why the last `connect` or `on_server` didn't work. |
+| `str shares.address const str &Server` | The address a server's name reaches: the name itself if the computer knows it, else its address asked of the network (NetBIOS, as Windows and Samba answer; then mDNS, as a Mac or a NAS does, `nas.local`), `""` if nothing answers. A phone can't find a NAS by its name through the system, so `connect` and `on_server` do this by themselves. |
 
 ## shares.share
 
