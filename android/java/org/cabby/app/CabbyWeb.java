@@ -165,7 +165,10 @@ class CabbyWeb {
 			p.w.loadUrl(a);
 			break;
 		case "html":
-			w.loadDataWithBaseURL(b.isEmpty() ? null : b, withShim(a), "text/html", "utf-8", null);
+			// (no base: at about:blank, as WebKit has it, which is how a
+			// program tells its own pages' messages from a site's)
+			w.loadDataWithBaseURL(b.isEmpty() ? "about:blank" : b, withShim(a), "text/html", "utf-8",
+					      b.isEmpty() ? "about:blank" : b);
 			break;
 		case "back":
 			w.goBack();

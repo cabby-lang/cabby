@@ -238,6 +238,9 @@ typedef struct Item {
 	int dialog_button;    /* the button with the keys: 0 the first */
 	int64_t *menus;       /* windows: their menus, in order on the bar */
 	int nmenus;
+	int64_t *floats;      /* windows: canvases floating over the rest, in the order they're drawn */
+	int nfloats;
+	int floating, fx, fy; /* canvases: one floating over the window, at fx, fy (its own size) */
 	/* menus: their items (kids); menu items and shortcuts */
 	double bar_x, bar_w;  /* menus: where their title is on the bar */
 	char keys[48];        /* the shortcut, written one way: "ctrl+shift+s" ("": none) */
@@ -897,6 +900,10 @@ static void layout(int64_t win)
 	SDL_GetWindowSize(w->sw, &ww, &wh);
 	int top = bar_h(win), m = margin_of(win);
 	place(w->box, m, top + m, ww - 2 * m, wh - top - 2 * m);
+	for (int i = 0; i < w->nfloats; i++) {
+		Item *f = &items[w->floats[i] - 1];
+		place(w->floats[i], f->fx, f->fy, f->cw, f->ch);
+	}
 	double x = 6;
 	for (int i = 0; i < w->nmenus; i++) {
 		Item *m = &items[w->menus[i] - 1];
@@ -1369,6 +1376,35 @@ int64_t cby_gui_add_canvas(int64_t box, int width, int height)
 	items[id - 1].cw = width < 1 ? 1 : width;
 	items[id - 1].ch = height < 1 ? 1 : height;
 	return id;
+}
+
+/* a canvas floating over the window, its own size, where it's put
+ * (float_at), over everything in it: a menu, a card under a button. It
+ * isn't laid out with the rest, and starts hidden (set_visible shows it). */
+int64_t cby_gui_add_floating_canvas(int64_t win, int width, int height)
+{
+	item(win, K_WINDOW);
+	int64_t id = add_item(K_CANVAS, win, 0);
+	Item *it = &items[id - 1];
+	it->floating = 1;
+	it->hidden = 1;
+	it->cw = width < 1 ? 1 : width;
+	it->ch = height < 1 ? 1 : height;
+	Item *w = &items[win - 1];
+	w->floats = realloc(w->floats, sizeof *w->floats * (size_t)(w->nfloats + 1));
+	w->floats[w->nfloats++] = id;
+	return id;
+}
+
+/* where it floats: its top left corner, in the window */
+void cby_gui_canvas_float_at(int64_t id, int x, int y)
+{
+	Item *it = item(id, K_CANVAS);
+	it->fx = x;
+	it->fy = y;
+	if (it->win > 0)
+		items[it->win - 1].dirty = 1;
+	dirty(id);
 }
 
 /* ------------------------------------------------------------- every widget */
@@ -3078,6 +3114,19 @@ static int64_t at(int64_t box, double x, double y)
 	return 0;
 }
 
+/* what's at x, y in a window: a floating canvas over the rest first (the
+ * last drawn, the top one), then what's under it */
+static int64_t at_top(int64_t win, double x, double y)
+{
+	Item *w = &items[win - 1];
+	for (int i = w->nfloats - 1; i >= 0; i--) {
+		Item *f = &items[w->floats[i] - 1];
+		if (!f->hidden && x >= f->x && y >= f->y && x < f->x + f->w && y < f->y + f->h)
+			return w->floats[i];
+	}
+	return at(w->box, x, y);
+}
+
 /* in order, everything in the window that takes the keys */
 static int focus_order(int64_t box, int64_t *out, int n)
 {
@@ -4338,6 +4387,9 @@ static void draw_window(int64_t win)
 	SDL_SetRenderDrawColorFloat(renderer, bg.r, bg.g, bg.b, w->panel || w->see_through ? bg.a : 1);   /* (a panel, or a window set so, can be see-through) */
 	SDL_RenderClear(renderer);
 	draw_item(w->box, win);
+	for (int i = 0; i < w->nfloats; i++)
+		if (!items[w->floats[i] - 1].hidden)
+			draw_item(w->floats[i], win);
 	draw_menu_bar(win);
 	if (w->popup)
 		draw_popup(win);
@@ -4520,7 +4572,7 @@ static void mouse_down(int64_t win, double mx, double my)
 		choose(win, popup_at(win, mx, my));
 		return;
 	}
-	int64_t id = at(w->box, mx, my);
+	int64_t id = at_top(win, mx, my);
 	if (!id || !usable(id))
 		return;
 	if (takes_focus(id))
@@ -4651,7 +4703,7 @@ static void mouse_move(int64_t win, double mx, double my)
 		page_mouse(w->pressed, CBY_PAGE_MOVE, mx, my, 0);
 		return;
 	}
-	int64_t h = at(w->box, mx, my);
+	int64_t h = at_top(win, mx, my);
 	if (h != w->hover) {
 		int64_t was = w->hover;
 		w->hover = h;
@@ -4700,7 +4752,7 @@ static void wheel(int64_t win, double mx, double my, double dy)
 		return;
 	if (items[win - 1].dialog)
 		return;
-	int64_t id = at(items[win - 1].box, mx, my);
+	int64_t id = at_top(win, mx, my);
 	for (; id; id = items[id - 1].parent) {
 		Item *it = &items[id - 1];
 		if (it->kind == K_PAGE) {
@@ -5336,7 +5388,7 @@ int cby_gui_canvas_dragged_as(int64_t id) { return item(id, K_CANVAS)->drag_acti
 /* the canvas at a point of a window with a handler of that kind (0: none) */
 static int64_t canvas_with(int64_t win, double mx, double my, size_t which)
 {
-	int64_t id = at(items[win - 1].box, mx, my);
+	int64_t id = at_top(win, mx, my);
 	for (; id; id = items[id - 1].parent) {
 		Item *it = &items[id - 1];
 		Handler *h = (Handler *)(void *)((char *)it + which);
@@ -5490,7 +5542,7 @@ static int64_t page_at(int64_t win, double x, double y)
 	Item *w = &items[win - 1];
 	if (w->dialog || w->popup || y < bar_h(win))
 		return 0;
-	int64_t id = at(w->box, x, y);
+	int64_t id = at_top(win, x, y);
 	return id && items[id - 1].kind == K_PAGE && items[id - 1].page ? id : 0;
 }
 
@@ -7448,6 +7500,13 @@ static int pages_tick(void)
 		int on = w->open && !w->closing && !w->destroyed && shown(id);
 		if (p->place && (w->popup || w->dialog))
 			on = 0;   /* (a view over the window would hide its menu) */
+		if (p->place && on)
+			for (int f = 0; f < w->nfloats; f++) {
+				Item *fl = &items[w->floats[f] - 1], *pg = &items[id - 1];
+				if (!fl->hidden && fl->x < pg->x + pg->w && pg->x < fl->x + fl->w && fl->y < pg->y + pg->h &&
+				    pg->y < fl->y + fl->h)
+					on = 0;   /* (nor a canvas floating over it) */
+			}
 		if (on != items[id - 1].page_shown) {
 			items[id - 1].page_shown = on;
 			p->shown(p->self, on);

@@ -171,6 +171,8 @@ extern void cby_gui_canvas_part_selected long canvas, long part, int on
 extern void cby_gui_canvas_part_value long canvas, long part, double value
 extern void cby_gui_canvas_focus_part long canvas, long part
 extern void cby_gui_canvas_focus long canvas
+extern long cby_gui_add_floating_canvas long win, int width, int height
+extern void cby_gui_canvas_float_at long canvas, int x, int y
 extern long cby_gui_canvas_parts long canvas
 extern void cby_gui_canvas_clip long canvas, double x, double y, double w, double h
 extern void cby_gui_canvas_unclip long canvas
@@ -507,6 +509,12 @@ object gui.canvas : gui.widget {
 	// canvas shown in another's place: a switcher, a menu)
 	void focus {
 		cby_gui_canvas_focus Id
+	}
+
+	// where a floating canvas (window.add_floating_canvas) floats: its top
+	// left corner, in the window
+	void float_at int X, int Y {
+		cby_gui_canvas_float_at Id, X, Y
 	}
 
 	// how many it has, as last drawn
@@ -1276,6 +1284,16 @@ object gui.window : gui.container {
 	}
 
 	// ---- menus and shortcuts
+
+	// a canvas floating over the window, Width by Height: over everything
+	// in it, where float_at puts it (a menu, a card under a button). It
+	// isn't laid out with the rest, and starts hidden: set_visible true
+	// shows it. (On a phone, a web page under it is hidden while it shows:
+	// a page can't be drawn over there.)
+	gui.canvas add_floating_canvas int Width, int Height {
+		open
+		return gui.canvas{.Id = cby_gui_add_floating_canvas(Win, Width, Height)}
+	}
 
 	// a menu on the window's menu bar, which appears with the first one
 	gui.menu add_menu const str &Title {

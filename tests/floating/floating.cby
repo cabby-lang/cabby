@@ -1,0 +1,47 @@
+// A canvas floating over the window (add_floating_canvas, float_at): drawn
+// over the canvas under it, clicked first, and once hidden, the click goes
+// to what's under it. Run by tests/run_floating_tests.sh.
+use gui
+
+object w : gui.window {
+	gui.canvas Main
+	gui.canvas Float
+
+	void build {
+		set_title "floating"
+		set_size 400, 300
+		Main = add_canvas 0, 0
+		Main.on_draw draw_main
+		Main.on_click main_clicked
+		Float = add_floating_canvas 160, 80
+		Float.on_draw draw_float
+		Float.on_click float_clicked
+		Float.float_at 200, 40
+		Float.set_visible true
+	}
+
+	void draw_main {
+		Main.set_color "#3366cc"
+		Main.fill_rectangle 0.0, 0.0, (double)Main.width, (double)Main.height
+	}
+
+	void draw_float {
+		Float.set_color "#ee8833"
+		Float.fill_rectangle 0.0, 0.0, 160.0, 80.0
+	}
+
+	void main_clicked {
+		println "main clicked"
+	}
+
+	void float_clicked {
+		println "float clicked at", Float.mouse_x, Float.mouse_y
+		Float.set_visible false
+	}
+}
+
+int main {
+	w W
+	W.run
+	return 0
+}

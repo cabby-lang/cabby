@@ -3794,7 +3794,9 @@ first argument). Then (#178) the processes library on Android (by the
 phone's own shell), and `gui.one_window`, true on a phone, for a program
 that would otherwise open a second window; `canvas.focus` (the window's
 keys given to a canvas), and an item hidden with the keys lets them go.
-On a phone, a page hidden puts its keyboard away.
+On a phone, a page hidden puts its keyboard away. And canvases that float
+over the window (`add_floating_canvas`, `float_at`), in gui and gtk, for
+menus and cards under a button.
 
 ## Along the way (dates not recorded)
 
