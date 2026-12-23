@@ -55,8 +55,9 @@ Android's own tools, once.
 
    This builds SDL 3 from its source (fetched with git), then Cabby's runtime
    and its gui and game libraries for both kinds of processor. It puts them in
-   `lib/android`, and `make install` (or the packages) installs them with the
-   rest.
+   `lib/android`, and `make install` installs them with the rest. If you
+   install Cabby as a Debian package, `packaging/debian/build-deb.sh` runs
+   `make android` itself when the SDK is there, and the package has them.
 
 Cabby finds the SDK in `~/Android/Sdk`, or wherever `$ANDROID_HOME` says. It
 finds the NDK in the SDK's `ndk` folder, or wherever `$ANDROID_NDK_HOME` says.
