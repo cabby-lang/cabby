@@ -16,6 +16,7 @@ use desktop
 object pages : gui.window {
 	gui.label Said
 	web.view Page
+	bool Listening
 	int Step
 
 	void build {
@@ -52,6 +53,10 @@ object pages : gui.window {
 	// a web address opened with the app while it runs (as a page on the
 	// home screen is): heard, not started again
 	void anything_opened {
+		if !Listening {
+			Listening = true
+			println "android: listening for what's opened"
+		}
 		str A = desktop.next_opened
 		if A.length > 0 {
 			println "android: opened", A

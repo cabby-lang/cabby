@@ -99,6 +99,7 @@ public class CabbyActivity extends SDLActivity {
 			return;
 		// (a program that listens for what's opened while it runs: told,
 		// not started again: desktop.next_opened)
+		android.util.Log.i("cabby", "opened while running: " + path + (listening ? " (told)" : " (started again)"));
 		if (listening) {
 			cabbyOpened(path);
 			return;
