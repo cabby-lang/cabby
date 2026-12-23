@@ -1436,6 +1436,20 @@ void cby_gui_canvas_float_at(int64_t id, int x, int y, int width, int height)
 	dirty(id);
 }
 
+/* a canvas's own size changed (0: that way, as it is; a bar's width is its
+ * room's still): laid out again, a bar made taller or shorter */
+void cby_gui_canvas_set_size(int64_t id, int width, int height)
+{
+	Item *it = item(id, K_CANVAS);
+	if (width > 0)
+		it->cw = width;
+	if (height > 0)
+		it->ch = height;
+	if (it->win > 0)
+		items[it->win - 1].dirty = 1;
+	dirty(id);
+}
+
 /* ------------------------------------------------------------- every widget */
 
 void cby_gui_set_description(int64_t id, const char *text) { set_str(&item(id, 0)->described, text); }

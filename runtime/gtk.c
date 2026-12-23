@@ -1145,6 +1145,16 @@ void cby_gtk_canvas_float_at(int64_t id, int x, int y, int width, int height)
 	}
 }
 
+/* a canvas's own size changed (0: that way, as it is): a bar made taller or shorter */
+void cby_gtk_canvas_set_size(int64_t id, int width, int height)
+{
+	Item *it = item(id, K_CANVAS);
+	if (width > 0)
+		gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(it->w), width);
+	if (height > 0)
+		gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(it->w), height);
+}
+
 int cby_gtk_canvas_width(int64_t id) { return item(id, K_CANVAS)->width; }
 int cby_gtk_canvas_height(int64_t id) { return item(id, K_CANVAS)->height; }
 

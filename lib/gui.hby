@@ -181,6 +181,7 @@ extern void cby_gui_canvas_focus_part long canvas, long part
 extern void cby_gui_canvas_focus long canvas
 extern long cby_gui_add_floating_canvas long win, int width, int height
 extern void cby_gui_canvas_float_at long canvas, int x, int y, int width, int height
+extern void cby_gui_canvas_set_size long canvas, int width, int height
 extern long cby_gui_canvas_parts long canvas
 extern void cby_gui_canvas_clip long canvas, double x, double y, double w, double h
 extern void cby_gui_canvas_unclip long canvas
@@ -517,6 +518,13 @@ object gui.canvas : gui.widget {
 	// canvas shown in another's place: a switcher, a menu)
 	void focus {
 		cby_gui_canvas_focus Id
+	}
+
+	// the size it asks for, as add_canvas's was (0: that way, as it is):
+	// a bar made taller or shorter as what it shows changes, the window
+	// laid out again round it
+	void set_size int Width, int Height {
+		cby_gui_canvas_set_size Id, Width, Height
 	}
 
 	// where a floating canvas (window.add_floating_canvas) floats, and how
