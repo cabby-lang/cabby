@@ -3805,7 +3805,10 @@ touch screen. Recording on a phone (its microphone),
 and a recording's `pitch` and `clarity` (McLeod's method), with
 `keep_only`, for a tuner. The shares library: network drives (SMB)
 reached directly, with nothing mounted (libsmb2's, a phone's built in),
-for CabRider on a phone.
+for CabRider on a phone. Then (#179) the look library (`use look`): the look
+every Cabpatch program drew with, from a copy of its own in each
+(thirteen, drifting apart), made one: the colors by name, the sizes,
+cards, buttons, switches and all their icons, following the desktop's look.
 
 ## Along the way (dates not recorded)
 

@@ -42,6 +42,8 @@ $t/run_floating_tests.sh ./cabby run
 $t/run_floating_tests.sh ./cabby compile
 $t/run_touch_tests.sh ./cabby run
 $t/run_touch_tests.sh ./cabby compile
+$t/run_look_tests.sh ./cabby run
+$t/run_look_tests.sh ./cabby compile
 $t/run_shares_tests.sh ./cabby run
 $t/run_shares_tests.sh ./cabby compile
 $t/run_accessibility_tests.sh ./cabby run
