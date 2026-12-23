@@ -3788,7 +3788,9 @@ session has them as `cabby.missing` and `cabby.get`.
 Then (#175, #176) the packages: Debian's `build-deb.sh` and Arch's
 `build.sh` build Cabby's runtime for Android themselves where Android's
 SDK is, and the package has it. And `use pdfs` on Android, with the
-phone's own PDF renderer, for CabRead on a phone.
+phone's own PDF renderer, for CabRead on a phone; and `--app-opens`,
+for an app that's offered in a phone's "Open with" (the file is its
+first argument).
 
 ## Along the way (dates not recorded)
 

@@ -41,7 +41,11 @@ object hello : gui.window {
 	}
 }
 
-int main {
+int main int Argc, str Argv[] {
+	// (a file it was opened with, from "Open with": built with --app-opens)
+	if Argc >= 2 {
+		println "android: given", Argv[1]
+	}
 	files.write "kept.txt", "kept in the app's folder"
 	println "android: files", files.read("kept.txt")
 	// (a password kept for the app alone)

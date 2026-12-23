@@ -13,6 +13,18 @@ emulator (x86_64). The app's name on the phone is the file's name
 If there's a picture beside the program with its name (`hello.png`, square,
 192×192 is plenty), that's the app's icon. Otherwise it's Cabby's cabbage.
 
+A phone has no command line, so a file comes to an app as "Open with"
+does it (from Files, Downloads, a mail). `--app-opens` names the kinds of
+file it's offered for, and the file comes to the program as its first
+argument (`Argv[1]`), as a file named on a computer's command line does:
+
+    cabby -c cabread.cby --android --app-opens "application/pdf"
+    cabby -c cabview.cby --android --app-opens "image/*"
+
+(The file is copied into the app's cache first: another app's file is
+lent, not a path. Opened while the app is running, the app starts again
+with it.)
+
 Its version is 1.0.0 unless it's given: `--app-version 1.2.3`. Android
 compares versions by a number made from it (10203), so each must be higher
 than the last for one to install over it.

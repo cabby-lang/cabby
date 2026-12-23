@@ -11,6 +11,13 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,6 +34,76 @@ public class CabbyActivity extends SDLActivity {
 	@Override
 	protected String getMainFunction() {
 		return "main";
+	}
+
+	// ---- a file opened with the app ("Open with", cabby -c --app-opens):
+	// copied into the cache (another app's file is lent, not a path), and
+	// the program's first argument, as a file named on a command line is
+
+	@Override
+	protected String[] getArguments() {
+		String path = opened(getIntent());
+		return path == null ? new String[0] : new String[] { path };
+	}
+
+	private String opened(Intent intent) {
+		if (intent == null)
+			return null;
+		// (copied already, before it started again)
+		String copied = intent.getStringExtra("org.cabby.opened");
+		if (copied != null)
+			return copied;
+		Uri uri = null;
+		if (Intent.ACTION_VIEW.equals(intent.getAction()))
+			uri = intent.getData();
+		else if (Intent.ACTION_SEND.equals(intent.getAction()))
+			uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+		if (uri == null)
+			return null;
+		if ("file".equals(uri.getScheme()))
+			return uri.getPath();
+		String name = null;
+		try (Cursor c = getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+			if (c != null && c.moveToFirst())
+				name = c.getString(0);
+		} catch (Exception e) {
+			// (no name given)
+		}
+		if (name == null || name.isEmpty())
+			name = uri.getLastPathSegment() == null ? "opened" : uri.getLastPathSegment();
+		name = name.replace('/', '_');
+		File dir = new File(getCacheDir(), "opened");
+		dir.mkdirs();
+		File out = new File(dir, name);
+		try (InputStream in = getContentResolver().openInputStream(uri); OutputStream o = new FileOutputStream(out)) {
+			byte[] buf = new byte[65536];
+			int n;
+			while ((n = in.read(buf)) > 0)
+				o.write(buf, 0, n);
+		} catch (Exception e) {
+			return null;
+		}
+		return out.getAbsolutePath();
+	}
+
+	// a file opened while the program runs: it starts again with it (its
+	// arguments are given once, as it starts)
+	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		String path = opened(intent);
+		if (path == null)
+			return;
+		Intent again = new Intent(this, getClass());
+		again.putExtra("org.cabby.opened", path);
+		again.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+		PendingIntent p = PendingIntent.getActivity(this, 7100, again,
+							    PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+		android.app.AlarmManager alarms = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+		if (alarms != null)
+			alarms.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, p);
+		finishAndRemoveTask();
+		Runtime.getRuntime().exit(0);
 	}
 
 	@Override
