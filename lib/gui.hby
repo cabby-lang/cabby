@@ -86,6 +86,7 @@ extern double cby_gui_canvas_density long canvas
 extern void cby_gui_canvas_on_wheel long canvas, handler h
 extern void cby_gui_canvas_on_pan long canvas, handler h
 extern void cby_gui_canvas_on_pinch long canvas, handler h
+extern void cby_gui_canvas_on_hold long canvas, handler h
 extern double cby_gui_canvas_pan_dx long canvas
 extern double cby_gui_canvas_pan_dy long canvas
 extern double cby_gui_canvas_pinch_scale long canvas
@@ -736,6 +737,14 @@ object gui.canvas : gui.widget {
 	// to zoom in), about pinch_x, pinch_y in the canvas
 	void on_pinch handler h {
 		cby_gui_canvas_on_pinch Id, h
+	}
+
+	// calls h when a finger is held still on the canvas for half a second
+	// (a phone's long press, a touch screen's): mouse_x and mouse_y say
+	// where. The tap it would have been isn't given then, and a finger held
+	// there doesn't pan.
+	void on_hold handler h {
+		cby_gui_canvas_on_hold Id, h
 	}
 
 	// calls h when the canvas is clicked with the right button (mouse_x

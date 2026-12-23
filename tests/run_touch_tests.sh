@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A finger on a gui window (swipe, tap): taps click, swipes pan and
-# fling on a canvas with on_pan, and a pinch reaches on_pinch. Skipped
+# fling on a canvas with on_pan, a pinch reaches on_pinch, and a finger
+# held still reaches on_hold (not a tap). Skipped
 # without the gui library.
 #
 # Usage: run_touch_tests.sh ./cabby [run|compile]
@@ -24,7 +25,7 @@ if [[ "$MODE" == compile ]]; then
 	fi
 	prog=("$TMP/touch")
 fi
-(export CABBY_GUI_SCRIPT="wait 50; tap 120 80; tap 120 250; swipe 200 180 0 -200; pause 1200; pinch 1 200 100 1.25; close"; timeout 60 "${prog[@]}") > "$TMP/out" 2> "$TMP/err"
+(export CABBY_GUI_SCRIPT="wait 50; tap 120 80; longtap 60 40; hold 1 30 20; tap 120 250; swipe 200 180 0 -200; pause 1200; pinch 1 200 100 1.25; close"; timeout 60 "${prog[@]}") > "$TMP/out" 2> "$TMP/err"
 pass=0; fail=0
 check() {
 	if grep -qF -- "$1" "$TMP/out"; then
@@ -34,6 +35,9 @@ check() {
 	fi
 }
 check "tapped at 120 80" "a tap on it: a click, where it was"
+check "held at 60 40" "a finger held still: a long press, where it was"
+check "held at 30 20" "the script's hold: a long press"
+if grep -q "tapped at 60 40" "$TMP/out"; then fail=$((fail+1)); echo "FAIL touch ($MODE): a long press was a tap too"; else pass=$((pass+1)); fi
 check "plain clicked" "a tap on a plain canvas: the mouse's click"
 check "panned past the finger in many steps" "a swipe pans it, and it goes on after (a fling)"
 check "pinched 1.25" "a pinch reaches on_pinch"

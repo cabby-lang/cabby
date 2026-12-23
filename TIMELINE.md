@@ -3800,8 +3800,8 @@ menus and cards under a button. A page's own HTML on a phone has the address
 `about:blank`, as on a computer. `desktop.add_to_home` (a page pinned
 to a phone's home screen, or a `.desktop` file on Linux) and
 `desktop.next_opened`, for one tapped while the program runs. And fingers on a canvas:
-`on_pan` (a swipe, with a fling after) and `on_pinch`, on a phone and a
-touch screen. Recording on a phone (its microphone),
+`on_pan` (a swipe, with a fling after), `on_pinch` and `on_hold` (a long
+press), on a phone and a touch screen. Recording on a phone (its microphone),
 and a recording's `pitch` and `clarity` (McLeod's method), with
 `keep_only`, for a tuner. The shares library: network drives (SMB)
 reached directly, with nothing mounted (libsmb2's, a phone's built in),

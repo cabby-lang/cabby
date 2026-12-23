@@ -634,7 +634,7 @@ void open_menu {
 On a phone a web page can't be drawn over, so a page under a floating
 canvas is hidden while it shows.
 
-### Fingers: swipes and pinches
+### Fingers: swipes, pinches and long presses
 
 A canvas that scrolls or zooms what it shows (a document, a photo, a
 map) can take a finger as a phone's apps do, on a phone and on a
@@ -643,6 +643,7 @@ touch screen:
 ```cabby
 	C.on_pan panned       // a finger drawn across it
 	C.on_pinch pinched    // two fingers apart or together
+	C.on_hold held        // a finger held still: a long press
 
 	void panned {
 		ScrollY -= C.pan_dy   // (the finger up: less than 0, so what's below comes up)
@@ -658,10 +659,15 @@ touch screen:
 `pan_dx` and `pan_dy` are how far the finger moved since the last call,
 in points; lifted while it's moving, it goes on a little, slowing (a
 fling), with more calls. `pinch_scale` is how much the fingers moved
-apart since the last call (more than 1: apart, to zoom in). A tap is
+apart since the last call (more than 1: apart, to zoom in). A finger
+held still for half a second is a long press (`on_hold`, with `mouse_x`
+and `mouse_y` where it is), given while it's still down, as a phone's
+are: the tap it would have been isn't given then, and it doesn't pan
+from there. A tap is
 still a click (`on_click`, as the finger lifts), and the mouse and the
 wheel are as they were. A canvas with neither handler takes a finger as
-the mouse, as before: a drag on it is a mouse drag. (gtk windows: not
+the mouse, as before: a drag on it is a mouse drag (one with only
+`on_hold` takes a finger as its own, so a drag doesn't drag). (gtk windows: not
 yet; their canvases take a finger as the mouse.)
 
 ### Right clicks, drags and drops
@@ -1190,6 +1196,7 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `drop <n> <x> <y> <path>\|<path>...` | drops files from another program on the n-th canvas there (dragged over it first) |
 | `wheel <n> <x> <y> <steps>` | turns the mouse wheel over it (up: more than 0) |
 | `pan <n> <dx> <dy>` | a finger drawn across the n-th canvas, `dx`, `dy` points (its `on_pan`) |
+| `hold <n> <x> <y>` | a finger held still on the n-th canvas there: a long press (its `on_hold`) |
 | `pinch <n> <x> <y> <scale>` | two fingers on it, apart (`scale` more than 1) or together, about `x`, `y` (its `on_pinch`) |
 | `point <n> <x> <y>` | moves the mouse over the n-th canvas, to that pixel |
 | `key <name>` | presses a key in the first canvas that takes keys (`space` for a space), or else gives it to the window's `on_key` |
@@ -1200,6 +1207,7 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `shortcut <keys>` | presses a shortcut: `shortcut Ctrl+S` |
 | `mouse <x> <y>` | clicks there in the window, as a person would (gui only) |
 | `tap <x> <y>` | a finger put down there and lifted, as SDL gives a touch (gui only) |
+| `longtap <x> <y>` | a finger put down there, held still for most of a second (a long press, on a canvas with `on_hold`), then lifted (gui only) |
 | `swipe <x> <y> <dx> <dy>` | a finger put down there and drawn `dx`, `dy` in a tenth of a second, then lifted: a fling, if the canvas pans (gui only) |
 | `double <x> <y>`, `triple <x> <y>` | a double click (a word) or a triple click (a line) there (gui only) |
 | `drag <x1> <y1> <x2> <y2>` | presses the mouse at one place and lets go at the other (gui only) |
