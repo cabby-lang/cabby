@@ -634,13 +634,22 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 				"  <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" "
 				"android:maxSdkVersion=\"28\" />\n");
 	}
+	/* --app-all-files: every file on the phone (a file browser), Android
+	 * asking the person in its settings (CabbyActivity opens them) */
+	if (opt->app_all_files)
+		fprintf(f, "  <uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" />\n"
+			"  <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" "
+			"android:maxSdkVersion=\"32\" />\n");
 	fprintf(f, "  <application android:label=\"");
 	xml_text(f, label);
-	fprintf(f, "\" android:icon=\"@mipmap/ic_launcher\" android:hasCode=\"true\"\n"
-		"      android:extractNativeLibs=\"true\" android:hardwareAccelerated=\"true\" android:allowBackup=\"false\"\n"
+	fprintf(f, "\"%s android:icon=\"@mipmap/ic_launcher\" android:hasCode=\"true\"\n",
+		opt->app_all_files ? " android:requestLegacyExternalStorage=\"true\"" : "");
+	fprintf(f, "      android:extractNativeLibs=\"true\" android:hardwareAccelerated=\"true\" android:allowBackup=\"false\"\n"
 		"      android:theme=\"@android:style/Theme.DeviceDefault.NoActionBar\">\n"
+		"%s"
 		"    <activity android:name=\"org.cabby.app.CabbyActivity\" android:exported=\"true\"\n"
-		"        android:label=\"");
+		"        android:label=\"",
+		opt->app_all_files ? "    <meta-data android:name=\"org.cabby.all_files\" android:value=\"true\" />\n" : "");
 	xml_text(f, label);
 	fprintf(f, "\" android:launchMode=\"singleInstance\" android:alwaysRetainTaskState=\"true\"\n"
 		"        android:windowSoftInputMode=\"adjustResize\"\n"

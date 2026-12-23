@@ -47,6 +47,7 @@ typedef struct CompileOptions {
 	const char *app_version;       /* --app-version: 1.2.0 (versionName; versionCode 10200) */
 	bool release;                  /* --release: signed with a key of one's own, not the debug key */
 	const char *app_opens;         /* --app-opens: the kinds of file it opens ("application/pdf"), for "Open with" */
+	bool app_all_files;            /* --app-all-files: it may see every file on the phone (a file browser) */
 } CompileOptions;
 
 /* Writes the LLVM IR module for the program. */

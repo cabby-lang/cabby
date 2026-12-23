@@ -141,6 +141,36 @@ public class CabbyActivity extends SDLActivity {
 			// (none of these is needed to start)
 		}
 		super.onCreate(state);
+		// (a file given to another app as file://, as desktop.open gives
+		// one: allowed, as it was before Android 7)
+		try {
+			android.os.StrictMode.setVmPolicy(new android.os.StrictMode.VmPolicy.Builder().build());
+		} catch (Exception e) {
+			// (it opens through a content:// address, or not at all)
+		}
+		askForAllFiles();
+	}
+
+	// --app-all-files: every file on the phone, for a file browser.
+	// Android asks the person in its own settings, the first time (and
+	// each time it starts till it's allowed).
+	private void askForAllFiles() {
+		try {
+			android.content.pm.ApplicationInfo ai = getPackageManager().getApplicationInfo(getPackageName(), android.content.pm.PackageManager.GET_META_DATA);
+			if (ai.metaData == null || !ai.metaData.getBoolean("org.cabby.all_files", false))
+				return;
+			if (Build.VERSION.SDK_INT >= 30) {
+				if (!android.os.Environment.isExternalStorageManager()) {
+					Intent ask = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+								Uri.parse("package:" + getPackageName()));
+					startActivity(ask);
+				}
+			} else if (checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED) {
+				requestPermissions(new String[] { "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE" }, 7002);
+			}
+		} catch (Exception e) {
+			// (its own folder, then)
+		}
 	}
 
 	// ---- notifications (desktop.notify, through the runtime's JNI):

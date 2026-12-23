@@ -156,6 +156,11 @@ Either of these:
 - **One window.** A phone shows one at a time, the whole screen:
   `gui.one_window` is true, so a program that would open another window
   (a private one, a second document) does it in the one it has.
+- **Every file.** An app built with `--app-all-files` (a file browser)
+  may see every file on the phone, not just its own folder: Android
+  asks the person in its settings as it first starts. Its files are in
+  `/storage/emulated/0` (Download, Pictures, DCIM, Music...).
+  `desktop.open` gives a file to whichever app the phone opens it with.
 - **Network drives.** The shares library reaches SMB shares (a NAS,
   Windows, Samba) directly, with libsmb2 built into the app.
 - **Fingers.** A tap is a click. A canvas with `on_pan` scrolls with a
