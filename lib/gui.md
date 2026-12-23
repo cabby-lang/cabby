@@ -611,8 +611,9 @@ background first and the details last.
 
 A card under a button (a menu, what's downloading) floats over what's in
 the window, rather than pushing it down. `add_floating_canvas Width,
-Height` makes one: it isn't laid out with the rest, `float_at X, Y` puts
-its top left corner in the window, and it starts hidden, so `set_visible
+Height` makes one: it isn't laid out with the rest, `float_at X, Y,
+Width, Height` puts its top left corner in the window and sizes it to fit
+what it shows (0, 0 keeps its size), and it starts hidden, so `set_visible
 true` shows it. It's drawn over everything in the window and takes the
 clicks there; hidden, the clicks go to what's under it. `focus` gives it
 the keys, so Escape can close it.
@@ -624,7 +625,7 @@ Menu.on_click menu_clicked
 Menu.on_key menu_keyed
 ...
 void open_menu {
-	Menu.float_at Bar.width - 270, 52   // under the menu's button
+	Menu.float_at Bar.width - 270, 52, 260, 44 * Items.length + 16   // under the menu's button
 	Menu.set_visible true
 	Menu.focus
 }

@@ -16,7 +16,7 @@ object w : gui.window {
 		Float = add_floating_canvas 160, 80
 		Float.on_draw draw_float
 		Float.on_click float_clicked
-		Float.float_at 200, 40
+		Float.float_at 200, 40, 0, 0
 		Float.set_visible true
 	}
 

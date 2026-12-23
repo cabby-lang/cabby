@@ -1131,12 +1131,18 @@ int64_t cby_gtk_add_floating_canvas(int64_t win, int width, int height)
 	return id;
 }
 
-/* where it floats: its top left corner, in the window */
-void cby_gtk_canvas_float_at(int64_t id, int x, int y)
+/* where it floats, and how big it is: its top left corner, in the window */
+void cby_gtk_canvas_float_at(int64_t id, int x, int y, int width, int height)
 {
 	Item *it = item(id, K_CANVAS);
 	gtk_widget_set_margin_start(it->w, x < 0 ? 0 : x);
 	gtk_widget_set_margin_top(it->w, y < 0 ? 0 : y);
+	if (width > 0 && height > 0) {
+		it->width = width;
+		it->height = height;
+		gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(it->w), width);
+		gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(it->w), height);
+	}
 }
 
 int cby_gtk_canvas_width(int64_t id) { return item(id, K_CANVAS)->width; }

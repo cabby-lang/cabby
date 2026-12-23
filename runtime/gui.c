@@ -1396,12 +1396,16 @@ int64_t cby_gui_add_floating_canvas(int64_t win, int width, int height)
 	return id;
 }
 
-/* where it floats: its top left corner, in the window */
-void cby_gui_canvas_float_at(int64_t id, int x, int y)
+/* where it floats, and how big it is: its top left corner, in the window */
+void cby_gui_canvas_float_at(int64_t id, int x, int y, int width, int height)
 {
 	Item *it = item(id, K_CANVAS);
 	it->fx = x;
 	it->fy = y;
+	if (width > 0)
+		it->cw = width;
+	if (height > 0)
+		it->ch = height;
 	if (it->win > 0)
 		items[it->win - 1].dirty = 1;
 	dirty(id);
