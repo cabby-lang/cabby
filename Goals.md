@@ -250,6 +250,11 @@ newest Cabby and runs its tests).
   - [ ] *Cabemu (cabby-lang/cabemu), in cabbar's look: each command a
     card, the input line apart. Pseudo-terminals (`in_terminal`), text
     typed as text (`on_text`) and the clipboard: 1.86.0.*
+  - [ ] The input card kept for a program that marks its prompt (OSC
+    133, as Cabemu's bash does): Cabby's REPL marking its own, and a
+    shell over ssh whose `.bashrc` has the marks (Cabemu offering the
+    line), each line sent to it a command with its own time, the session
+    round them. Full-screen programs (vim, top) stay in the output card.
 - [ ] A chord chart generator, written entirely in Cabby: a chord's name
   (G, Am7, D/F#, Cadd9...) to its diagram (the strings and frets, the
   fingers, open and muted strings, a barre, the fret it starts at),
@@ -263,7 +268,8 @@ newest Cabby and runs its tests).
   first beat marked, subdivisions, sounds to choose, and a light for each
   beat; its timing exact (the sound library's own clock, not timers).
   The tuner needs recording sound (the sound library on Linux and a Mac,
-  and on Android, below). For music students.
+  and on Android, below). For music students. The model: Soundcorset's
+  tuner and metronome (Android), Thomas's favourite.
 
 ## Bigger programs in Cabby
 
@@ -320,6 +326,10 @@ grows to meet it.
   network drives in one floating card, no close button and no
   preferences. *See-through windows and what its canvas needs (1.83.0);
   its first milestone. Renaming, dragging and drives' passwords to come.*
+  - [ ] *On Android, for SMB drives above all: an `smb` library (libsmb2,
+    a small C SMB client, built in) connecting to them directly, as GIO
+    does on Linux; files copied between the phone and a drive both ways,
+    with their progress; Android's "All files access".*
 - [ ] A web browser, and a server, both in Cabby: the browser syncs its
   settings, bookmarks, history and passwords with the server, on your own
   computer, so every computer has the same.
