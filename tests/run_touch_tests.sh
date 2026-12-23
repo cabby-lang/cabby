@@ -41,5 +41,16 @@ if grep -q "tapped at 60 40" "$TMP/out"; then fail=$((fail+1)); echo "FAIL touch
 check "plain clicked" "a tap on a plain canvas: the mouse's click"
 check "panned past the finger in many steps" "a swipe pans it, and it goes on after (a fling)"
 check "pinched 1.25" "a pinch reaches on_pinch"
+# on a phone, a second window's shown over the first, and Back hides it
+stack=("$CLI" "$ROOT/tests/phone/stack.cby")
+if [[ "$MODE" == compile ]]; then
+	"$CLI" -c "$ROOT/tests/phone/stack.cby" -o "$TMP/stack" > "$TMP/err" 2>&1 && stack=("$TMP/stack")
+fi
+(export CABBY_GUI_PHONE=412x860 CABBY_GUI_SCRIPT="wait 50; click Open; wait 50; shot $TMP/over.png; type 1 Tom; press-key Escape; wait 50; shot $TMP/back.png; click Say; click Open; wait 50; type 1 Ann; click Done; wait 50; click Say; close"; timeout 60 "${stack[@]}") > "$TMP/out" 2> "$TMP/err"
+check "one window: yes" "a pretend phone: one window"
+check "first's button: the second hidden" "Back hides the window shown over the first"
+check "done: Ann" "the window shown over: its own buttons, its entry typed in"
+if [[ -s "$TMP/over.png" && -s "$TMP/back.png" ]] && ! cmp -s "$TMP/over.png" "$TMP/back.png"; then pass=$((pass+1)); else
+	fail=$((fail+1)); echo "FAIL touch ($MODE): the first window drawn again after Back"; fi
 echo "touch ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

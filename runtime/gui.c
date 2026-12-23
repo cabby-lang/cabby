@@ -232,6 +232,7 @@ typedef struct Item {
 	int was_hidden;       /* shown, then hidden: its timers start again when it's shown */
 	int see_through;      /* its background can be seen through (set_background "transparent") */
 	int has_keys;         /* windows: it has the keyboard (the one in front) */
+	int64_t under, over;  /* windows, on a phone (one window): the one this is shown over, and the one shown over it */
 	SDL_Keycode held[8];  /* windows: keys pressed in it and not yet let go (a key repeated must be one) */
 	int nheld;
 	Handler focus_h;      /* windows: on_focus */
@@ -1264,7 +1265,23 @@ static void hide_window(int64_t win)
 {
 	Item *w = &items[win - 1];
 	videos_end(win);
-	if (w->sw) {
+	if (w->under) {
+		/* (shown over another, on a phone: the window's the other's, and
+		 * it's drawn again) */
+		Item *u = &items[w->under - 1];
+		u->over = w->over;
+		if (w->over)
+			items[w->over - 1].under = w->under;
+		u->dirty = 1;
+		u->has_keys = 1;
+		if (u->texted.fn)
+			SDL_StartTextInput(u->sw);
+		else
+			SDL_StopTextInput(u->sw);
+		w->sw = NULL;
+		w->r = NULL;
+		w->under = w->over = 0;
+	} else if (w->sw) {
 		PICTURES_SAY("'%s' hidden: renderer %p", w->title ? w->title : "(untitled)", (void *)w->r);
 		forget_textures(w->r);
 		forget_pictures_shown(w->r);
@@ -4431,8 +4448,16 @@ static void draw_window(int64_t win)
 	w->dirty = 0;
 }
 
+static int64_t top_of(int64_t win)
+{
+	while (win && items[win - 1].kind == K_WINDOW && items[win - 1].over)
+		win = items[win - 1].over;
+	return win;
+}
+
 static void show(int64_t win)
 {
+	win = top_of(win);
 	draw_window(win);
 	if (items[win - 1].r)
 		SDL_RenderPresent(items[win - 1].r);
@@ -4902,6 +4927,8 @@ static void popup_key(int64_t win, SDL_Keycode k)
 	items[win - 1].dirty = 1;
 }
 
+void cby_gui_window_hide(int64_t win);
+
 static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 {
 	Item *w = &items[win - 1];
@@ -4966,6 +4993,13 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 			KEYS_SAY("  a shortcut: %s", norm);
 			return;
 		}
+	}
+	/* (on a phone, a window shown over another: Back, Escape, hides it,
+	 * unless it takes keys itself) */
+	if (w->under && k == SDLK_ESCAPE && !w->keyed.fn) {
+		KEYS_SAY("  Back: hidden, the window under it shown again");
+		cby_gui_window_hide(win);
+		return;
 	}
 	if (k == SDLK_TAB && !(mods & SDL_KMOD_CTRL) && !(w->texted.fn && !takes_text(w->focus)) && !(w->keyed.fn && focusables(win) <= 1) &&
 	    !page_focused(win)) {
@@ -5345,8 +5379,8 @@ static void start_sdl(void)
 static int64_t window_of(SDL_WindowID id)
 {
 	for (int64_t i = 1; i <= nitems; i++)
-		if (items[i - 1].kind == K_WINDOW && items[i - 1].sw && SDL_GetWindowID(items[i - 1].sw) == id)
-			return i;
+		if (items[i - 1].kind == K_WINDOW && items[i - 1].sw && !items[i - 1].over && SDL_GetWindowID(items[i - 1].sw) == id)
+			return i;   /* (on a phone, the one in front: those under it share its window) */
 	return 0;
 }
 
@@ -5883,7 +5917,8 @@ static void handle(SDL_Event *e)
 	switch (e->type) {
 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
 		w->closing = 1;
-		SDL_HideWindow(w->sw);
+		if (!w->under)
+			SDL_HideWindow(w->sw);
 		break;
 	case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 		w->density = SDL_GetWindowPixelDensity(w->sw);
@@ -6018,7 +6053,7 @@ static void show_changed(void)
 	a11y_tick();
 	drag_tick();
 	for (int64_t i = 1; i <= nitems; i++)
-		if (items[i - 1].kind == K_WINDOW && items[i - 1].open && items[i - 1].dirty && !items[i - 1].closing)
+		if (items[i - 1].kind == K_WINDOW && items[i - 1].open && items[i - 1].dirty && !items[i - 1].closing && !items[i - 1].over)
 			show(i);
 }
 
@@ -6159,7 +6194,24 @@ static void open_window(int64_t win)
 		w->lock_refused = 0;
 		return;
 	}
-	if (!w->sw) {
+	/* On a phone there's one window: another's shown over the one in
+	 * front, filling it, until it's hidden (Back hides it) */
+	int64_t front = 0;
+	if (!w->sw && !w->panel && cby_gui_one_window())
+		for (int64_t i = 1; i <= nitems; i++)
+			if (i != win && items[i - 1].kind == K_WINDOW && items[i - 1].open && items[i - 1].sw &&
+			    !items[i - 1].over && !items[i - 1].panel && !items[i - 1].closing)
+				front = i;
+	if (front) {
+		Item *f = &items[front - 1];
+		w->sw = f->sw;
+		w->r = f->r;
+		w->density = f->density;
+		w->under = front;
+		f->over = win;
+		f->has_keys = 0;
+		w->has_keys = 1;
+	} else if (!w->sw) {
 		SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN;
 		/* (a background that can be seen through: the window's made so) */
 		Item *b = &items[w->box - 1];
@@ -6198,6 +6250,8 @@ static void open_window(int64_t win)
 	if (w->panel) {
 		if (!w->is_layer)
 			place_panel(win, nw, nh);
+	} else if (w->under) {
+		/* (the window's the one under it: its size, as it is) */
 	} else {
 		SDL_SetWindowMinimumSize(w->sw, nw, nh);
 		SDL_SetWindowSize(w->sw, w->width > nw ? w->width : nw, w->height > nh ? w->height : nh);
@@ -6214,7 +6268,8 @@ static void open_window(int64_t win)
 				w->timers[i].next = now + w->timers[i].every;
 		w->was_hidden = 0;
 	}
-	SDL_ShowWindow(w->sw);
+	if (!w->under)
+		SDL_ShowWindow(w->sw);
 	if (w->texted.fn)
 		SDL_StartTextInput(w->sw);
 	if (!w->focus)
@@ -6786,9 +6841,9 @@ static void run_script(int64_t win)
 	}
 }
 
-static void run_script_steps(int64_t win)
+static void run_script_steps(int64_t script_win)
 {
-	while (script_left && *script_left && !items[win - 1].closing && !items[win - 1].destroyed) {
+	while (script_left && *script_left && !items[script_win - 1].closing && !items[script_win - 1].destroyed) {
 		char *cmd = script_left, *semi = strchr(cmd, ';');
 		if (semi) {
 			*semi = '\0';
@@ -6802,6 +6857,8 @@ static void run_script_steps(int64_t win)
 		while (end > cmd && end[-1] == ' ')
 			*--end = '\0';
 		look_file_changed();   /* (as the window's loop does) */
+		/* (on a phone, what's done is done in the window in front) */
+		int64_t win = top_of(script_win);
 		draw_window(win);   /* (laid out, as it would be on screen) */
 		const char *text;
 		if (strncmp(cmd, "click ", 6) == 0) {
