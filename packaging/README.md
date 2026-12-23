@@ -60,7 +60,16 @@ The package's dependencies come from what it's linked with:
 
 For `cabby -c --wasm` (compiling for a browser, `wasm/README.md`), run
 `make wasm` first: the package then takes in the runtime for WebAssembly
-too (`/usr/lib/cabby/wasm`). (The Arch and Mac packages are built from a
+too (`/usr/lib/cabby/wasm`).
+
+For `cabby -c --android` (apps for a phone, `android/README.md`), install
+Android's SDK and NDK once, as its "What it needs" says. Then
+`build-deb.sh` runs `make android` itself and the package has the runtime
+for Android (`/usr/lib/cabby/android`). SDL 3, OpenSSL, curl and SQLite
+for Android are kept in `build/android`, so only the first time is slow.
+Without the SDK, it says at the end that Android isn't in the package.
+`CABBY_ANDROID=0 packaging/debian/build-deb.sh` leaves it out even with
+the SDK installed. (The Arch and Mac packages are built from a
 fresh copy, without it: there, `CABBY_LIB` points `cabby` at a folder
 where `make wasm` was run.)
 

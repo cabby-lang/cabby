@@ -7,6 +7,12 @@
 # for what uses them), and dpkg-dev, for dpkg-shlibdeps. A library whose
 # -dev package isn't installed is left out of the package: it says which
 # at the end.
+#
+# With Android's SDK and NDK installed (android/README.md), it builds
+# Cabby's runtime for Android too (make android, here: SDL, OpenSSL and
+# the rest are kept in build/android, so it's quick after the first time),
+# and the package has it, for cabby -c prog.cby --android. CABBY_ANDROID=0
+# leaves it out.
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 VERSION=$(sed -n 's/.*CABBY_VERSION "\(.*\)".*/\1/p' "$ROOT/version.h")
@@ -15,12 +21,30 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 PKG=$WORK/cabby_${VERSION}_$ARCH
 
+# for Android, where its SDK is: built here, in lib/android, which goes
+# into the package with the rest
+SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
+ANDROID_NOTE=""
+if [ "${CABBY_ANDROID:-1}" = 0 ]; then
+	ANDROID_NOTE="left out (CABBY_ANDROID=0)"
+elif [ -d "$SDK/ndk" ] || [ -n "${ANDROID_NDK_HOME:-}" ]; then
+	echo "building Cabby's runtime for Android (make android)"
+	if ! make -C "$ROOT" android; then
+		ANDROID_NOTE="make android didn't finish: the messages above say why"
+	fi
+else
+	ANDROID_NOTE="Android's SDK and NDK aren't installed here (android/README.md, 'What it needs')"
+fi
+# (only one built just now: an old one, from another Cabby, isn't packaged)
+NO_ANDROID=()
+[ -z "$ANDROID_NOTE" ] || NO_ANDROID=(--exclude='./lib/android')
+
 # built afresh, for /usr
 SRC=$WORK/src
 mkdir -p "$SRC"
 (cd "$ROOT" && tar cf - --exclude='./build' --exclude='./bench/build' --exclude='*.o' --exclude='./lib/libcabby*' \
 	--exclude='./lib/*.link' --exclude='./lib/gtk.hby' --exclude='./lib/tgame.hby' --exclude='./lib/sdlgui.hby' \
-	--exclude='./packaging/*/out' --exclude='./machine-results.txt' .) | (cd "$SRC" && tar xf -)
+	--exclude='./packaging/*/out' --exclude='./machine-results.txt' "${NO_ANDROID[@]}" .) | (cd "$SRC" && tar xf -)
 make -C "$SRC" PREFIX=/usr -j"$(nproc)"
 make -C "$SRC" install install-extras PREFIX=/usr DESTDIR="$PKG"
 install -Dm644 "$SRC/LICENSE" "$PKG/usr/share/doc/cabby/copyright"
@@ -89,6 +113,10 @@ if [ -n "$LEFT_OUT" ]; then
 	echo "note: these libraries aren't in this package, because what they're built with isn't installed here."
 	echo "Install it, then run build-deb.sh again, for a package with them:"
 	printf "$LEFT_OUT"
+fi
+if [ -n "$ANDROID_NOTE" ]; then
+	echo
+	echo "note: apps for Android (cabby -c --android) aren't in this package: $ANDROID_NOTE."
 fi
 # (a Cabby installed before by `sudo make install` is in /usr/local, which
 # comes first: `cabby` would still be that one, whatever the package is)
