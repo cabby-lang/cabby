@@ -313,6 +313,10 @@ static void pump(void)
 		} else if (id && !view(id)->closed) {
 			View *v = view(id);
 			const char *w = e->what;
+			if ((!strcmp(w, "address") || !strcmp(w, "started")) && !strncmp(e->a, "data:", 5)) {
+				free(e->a);
+				e->a = strdup("about:blank");   /* (the program's own page) */
+			}
 			if (!strcmp(w, "address")) {
 				if (strcmp(v->address ? v->address : "", e->a)) {
 					set_str(&v->address, e->a);
@@ -546,7 +550,12 @@ void cby_page_go(int64_t id, const char *address)
 	jcall(v->jid, "go", address, "", 0);
 }
 
-void cby_page_show_html(int64_t id, const char *html, const char *base) { jcall(view(id)->jid, "html", html, base, 0); }
+void cby_page_show_html(int64_t id, const char *html, const char *base)
+{
+	View *v = view(id);
+	set_str(&v->address, base && *base ? base : "about:blank");   /* (at once, as WebKit has it) */
+	jcall(v->jid, "html", html, base, 0);
+}
 void cby_page_back(int64_t id) { jcall(view(id)->jid, "back", "", "", 0); }
 void cby_page_forward(int64_t id) { jcall(view(id)->jid, "forward", "", "", 0); }
 void cby_page_reload(int64_t id) { jcall(view(id)->jid, "reload", "", "", 0); }

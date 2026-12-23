@@ -11,10 +11,12 @@ use camera
 use images
 use pdfs
 use files
+use desktop
 
 object pages : gui.window {
 	gui.label Said
 	web.view Page
+	bool Listening
 	int Step
 
 	void build {
@@ -25,6 +27,7 @@ object pages : gui.window {
 		Page.on_message heard
 		Page.on_loaded loaded
 		Page.on_change changed
+		every time.seconds(1), anything_opened
 		Page.show_html "<html><body style='font: 32px sans-serif; background: #2c7'><h1>Cabby's own page</h1><script>window.webkit.messageHandlers.cabby.postMessage('hello from the page')</script></body></html>", "https://cabby.example/"
 	}
 
@@ -47,7 +50,21 @@ object pages : gui.window {
 		}
 	}
 
+	// a web address opened with the app while it runs (as a page on the
+	// home screen is): heard, not started again
+	void anything_opened {
+		if !Listening {
+			Listening = true
+			println "android: listening for what's opened"
+		}
+		str A = desktop.next_opened
+		if A.length > 0 {
+			println "android: opened", A
+		}
+	}
+
 	void pictures {
+		println "android: pinned", desktop.add_to_home("Example", "https://example.com/", "")
 		a_pdf
 		list camera.device All = camera.cameras
 		println "android: cameras", All.length

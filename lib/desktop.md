@@ -36,6 +36,8 @@ int main {
 | `desktop.notify_again Number, Title, Body` | The notification `Number`, changed where it is (a progress "37%"); its number. On a Mac each is a new one: Notification Center can't change one. |
 | `desktop.open What` | Opens a file, a folder or a web address (`https://...`, `mailto:...`): `true` if it was. |
 | `desktop.on_a_mac` | `true` on a Mac: for the rare thing that has to differ. |
+| `desktop.add_to_home Name, Address, Icon` | Puts a page (anything the program opens, given as its argument) on the home screen as an icon of its own, `Name` under it, `Icon` a PNG (`""`: the program's own); running it runs the program with `Address`. On a phone it's a shortcut pinned to the home screen (Android asks first); on Linux, a `.desktop` file in `~/.local/share/applications` (`$XDG_DATA_HOME`), so launchers list it, its icon copied beside it. `true` if it was put there; `false` on a Mac and for a program the interpreter runs. |
+| `desktop.next_opened` | What's been opened with the program while it runs, one at a time (`""`: nothing): on a phone, a page on the home screen tapped while it's open. Asked for now and then (a timer); until it is, a phone's app starts again with it instead. On a computer it's always `""`: each one opened is a program of its own.|
 
 On a Mac the notifications are shown as from Script Editor (it's
 `osascript` that asks for them); the first one may ask whether Script

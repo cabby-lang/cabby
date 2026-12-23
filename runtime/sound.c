@@ -2250,6 +2250,8 @@ typedef struct {
 	double started;            /* (from a file: when, for the level) */
 	int clip;                  /* played as this clip, while it hasn't changed (-1: none) */
 	uint64_t clip_frames;
+	uint64_t keep;             /* frames kept, the last (0: all): a recording listened to, as a tuner's */
+	double clarity;            /* how clear the last pitch found was (0 to 1) */
 } Recording;
 
 static pthread_mutex_t rec_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -2370,6 +2372,12 @@ static void settle(Recording *r)
 		keep_frames(r, out, out_frames);
 		done += in_frames;
 	}
+	/* (only the last of it kept: let go of the rest, now and then) */
+	if (r->keep && r->frames > r->keep * 2) {
+		uint64_t from = r->frames - r->keep;
+		memmove(r->pcm, r->pcm + from * (size_t)r->channels, sizeof *r->pcm * r->keep * (size_t)r->channels);
+		r->frames = r->keep;
+	}
 	pthread_mutex_lock(&rec_lock);
 	if (!r->spare) {
 		r->spare = got;
@@ -2444,8 +2452,50 @@ static int contains_text(const char *text, const char *name)
 
 static void start_monitoring_file(int64_t id);
 
+#ifdef __ANDROID__
+/* ---- Android's question: may the app use the microphone? (asked as the
+ * first recording starts, as the camera library asks for the camera) */
+
+#include <dlfcn.h>
+#include <stdatomic.h>
+#include <unistd.h>
+
+static atomic_int mic_answer;   /* 0 waiting, 1 yes, 2 no */
+
+static void mic_answered(void *data, const char *permission, bool granted)
+{
+	(void)data, (void)permission;
+	atomic_store(&mic_answer, granted ? 1 : 2);
+}
+
+static int may_use_microphone(void)
+{
+	static int known;
+	if (known)
+		return 1;
+	void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+	bool (*ask)(const char *, void (*)(void *, const char *, bool), void *) =
+		sdl ? (bool (*)(const char *, void (*)(void *, const char *, bool), void *))dlsym(sdl, "SDL_RequestAndroidPermission")
+		    : NULL;
+	if (!ask)
+		return 1;
+	atomic_store(&mic_answer, 0);
+	if (!ask("android.permission.RECORD_AUDIO", mic_answered, NULL))
+		return 0;
+	for (int i = 0; i < 6000 && atomic_load(&mic_answer) == 0; i++)
+		usleep(10000);
+	known = atomic_load(&mic_answer) == 1;
+	return known;
+}
+#endif
+
 static int64_t start_recording(const char *name)
 {
+#ifdef __ANDROID__
+	/* (said no: a silent recording, as with no input; the program goes on) */
+	if (!getenv("CABBY_SOUND_IN") && !may_use_microphone())
+		fprintf(stderr, "sound: the microphone wasn't allowed, so the recording is silent\n");
+#endif
 	close_input();
 	Recording *r = calloc(1, sizeof *r);
 	r->channels = rec_channels;
@@ -2661,6 +2711,107 @@ double cby_sound_recording_level(int64_t id)
 		}
 	}
 	return level > 1 ? 1 : level;
+}
+
+/* ---- the pitch of what's being recorded: McLeod's (the normalised
+ * square difference: a peak where the sound repeats), on the last
+ * twelfth of a second, made a quarter of the rate first (a low note's
+ * period still fits; a phone keeps up). Hz; 0 if there's none: too quiet,
+ * or no note in it. */
+
+#define PITCH_DOWN 4
+#define PITCH_N 1024   /* frames, at RATE / PITCH_DOWN: 85 ms */
+
+void cby_sound_recording_keep_only(int64_t id, double seconds)
+{
+	Recording *r = recording(id);
+	r->keep = seconds > 0 ? (uint64_t)(seconds * RATE) : 0;
+	if (r->keep && r->keep < (uint64_t)PITCH_N * PITCH_DOWN)
+		r->keep = (uint64_t)PITCH_N * PITCH_DOWN;
+}
+
+double cby_sound_recording_pitch(int64_t id)
+{
+	Recording *r = recording(id);
+	settle(r);
+	r->clarity = 0;
+	uint64_t end = r->frames;
+	if (r->from_file) {
+		uint64_t at = (uint64_t)((seconds_now() - r->started) * RATE);
+		end = at < r->frames ? at : r->frames;
+	}
+	uint64_t need = (uint64_t)PITCH_N * PITCH_DOWN;
+	if (end < need)
+		return 0;
+	static double x[PITCH_N], nsdf[PITCH_N / 2];
+	int ch = r->channels;
+	double peak = 0, mean = 0;
+	for (int i = 0; i < PITCH_N; i++) {
+		/* (four frames averaged, the channels together: a gentle low pass too) */
+		double v = 0;
+		const float *f = r->pcm + (end - need + (uint64_t)i * PITCH_DOWN) * (size_t)ch;
+		for (int k = 0; k < PITCH_DOWN * ch; k++)
+			v += f[k];
+		x[i] = v / (PITCH_DOWN * ch);
+		mean += x[i];
+	}
+	mean /= PITCH_N;
+	for (int i = 0; i < PITCH_N; i++) {
+		x[i] -= mean;
+		if (fabs(x[i]) > peak)
+			peak = fabs(x[i]);
+	}
+	if (peak < 0.004)
+		return 0;   /* (silence, near enough) */
+	int lags = PITCH_N / 2;
+	for (int t = 0; t < lags; t++) {
+		double ac = 0, m = 0;
+		for (int i = 0; i + t < PITCH_N; i++) {
+			ac += x[i] * x[i + t];
+			m += x[i] * x[i] + x[i + t] * x[i + t];
+		}
+		nsdf[t] = m > 0 ? 2 * ac / m : 0;
+	}
+	/* the peaks between where it crosses up through 0 and down again; the
+	 * first nearly as high as the highest is the note (higher ones are
+	 * its octaves below) */
+	int best = -1;
+	double highest = 0;
+	int t = 1;
+	while (t < lags && nsdf[t] > 0)
+		t++;
+	int cand[64], ncand = 0;
+	while (t < lags && ncand < 64) {
+		while (t < lags && nsdf[t] <= 0)
+			t++;
+		int top = -1;
+		while (t < lags && nsdf[t] > 0) {
+			if (top < 0 || nsdf[t] > nsdf[top])
+				top = t;
+			t++;
+		}
+		if (top > 0 && t < lags) {
+			cand[ncand++] = top;
+			if (nsdf[top] > highest)
+				highest = nsdf[top];
+		}
+	}
+	for (int i = 0; i < ncand && best < 0; i++)
+		if (nsdf[cand[i]] >= 0.9 * highest)
+			best = cand[i];
+	if (best < 1 || highest < 0.5)
+		return 0;
+	/* (between the lags: the peak of the parabola through it and its neighbours) */
+	double a = nsdf[best - 1], b = nsdf[best], c = best + 1 < lags ? nsdf[best + 1] : b;
+	double d = a - 2 * b + c;
+	double shift = d != 0 ? 0.5 * (a - c) / d : 0;
+	r->clarity = b;
+	return (double)RATE / PITCH_DOWN / (best + shift);
+}
+
+double cby_sound_recording_clarity(int64_t id)
+{
+	return recording(id)->clarity;
 }
 
 static void put_little(FILE *f, uint32_t v, int size)

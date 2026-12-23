@@ -431,9 +431,9 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		return 1;
 	}
 	int rc = 1;
-	const char *zip_names[24];
-	const char *zip_paths[24];
-	char *owned[24];
+	const char *zip_names[40];
+	const char *zip_paths[40];
+	char *owned[40];
 	int nzip = 0, nowned = 0, built = 0;
 	char ll[4200];
 	snprintf(ll, sizeof ll, "%s/prog.ll", work);
@@ -527,9 +527,16 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			if (nm && strcmp(nm, "databases") == 0)
 				keeps = true;
 		}
-		static const char *const net_libs[] = { "libssl.so", "libcrypto.so", "libcurl.so", "libsqlite3.so" };
-		for (size_t k = 0; k < 4 && nzip < 16; k++) {
-			if (k < 3 ? !connects : !keeps)
+		/* libsmb2, for one that reaches network drives (the shares library) */
+		bool shares = false;
+		for (int i = 0; i < prog->natives.len; i++) {
+			const char *nm = prog->natives.items[i].name;
+			if (nm && strcmp(nm, "shares") == 0)
+				shares = true;
+		}
+		static const char *const net_libs[] = { "libssl.so", "libcrypto.so", "libcurl.so", "libsqlite3.so", "libsmb2.so" };
+		for (size_t k = 0; k < 5 && nzip < 32; k++) {
+			if (k < 3 ? !connects : k == 3 ? !keeps : !shares)
 				continue;
 			char *from = malloc(4600), *in = malloc(64);
 			snprintf(from, 4600, "%s/%s", abi_dir, net_libs[k]);
@@ -603,32 +610,46 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	 * the camera (the camera library, and pages' video calls), the
 	 * microphone and where the phone is (pages'), and saving downloads */
 	{
-		bool camera = false, pages = false;
+		bool camera = false, pages = false, sound = false;
 		for (int i = 0; i < S->prog->natives.len; i++) {
 			const char *nm = S->prog->natives.items[i].name;
 			if (nm && strcmp(nm, "camera") == 0)
 				camera = true;
 			if (nm && strcmp(nm, "guiweb") == 0)
 				pages = true;
+			if (nm && strcmp(nm, "sound") == 0)
+				sound = true;
 		}
 		if (camera || pages)
 			fprintf(f, "  <uses-permission android:name=\"android.permission.CAMERA\" />\n"
 				"  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n");
-		if (pages)
+		/* (the sound library's recordings: the microphone, asked for as one starts) */
+		if (pages || sound)
 			fprintf(f, "  <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n"
-				"  <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />\n"
+				"  <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />\n");
+		if (pages)
+			fprintf(f,
 				"  <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n"
 				"  <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n"
 				"  <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" "
 				"android:maxSdkVersion=\"28\" />\n");
 	}
+	/* --app-all-files: every file on the phone (a file browser), Android
+	 * asking the person in its settings (CabbyActivity opens them) */
+	if (opt->app_all_files)
+		fprintf(f, "  <uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" />\n"
+			"  <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" "
+			"android:maxSdkVersion=\"32\" />\n");
 	fprintf(f, "  <application android:label=\"");
 	xml_text(f, label);
-	fprintf(f, "\" android:icon=\"@mipmap/ic_launcher\" android:hasCode=\"true\"\n"
-		"      android:extractNativeLibs=\"true\" android:hardwareAccelerated=\"true\" android:allowBackup=\"false\"\n"
+	fprintf(f, "\"%s android:icon=\"@mipmap/ic_launcher\" android:hasCode=\"true\"\n",
+		opt->app_all_files ? " android:requestLegacyExternalStorage=\"true\"" : "");
+	fprintf(f, "      android:extractNativeLibs=\"true\" android:hardwareAccelerated=\"true\" android:allowBackup=\"false\"\n"
 		"      android:theme=\"@android:style/Theme.DeviceDefault.NoActionBar\">\n"
+		"%s"
 		"    <activity android:name=\"org.cabby.app.CabbyActivity\" android:exported=\"true\"\n"
-		"        android:label=\"");
+		"        android:label=\"",
+		opt->app_all_files ? "    <meta-data android:name=\"org.cabby.all_files\" android:value=\"true\" />\n" : "");
 	xml_text(f, label);
 	fprintf(f, "\" android:launchMode=\"singleInstance\" android:alwaysRetainTaskState=\"true\"\n"
 		"        android:windowSoftInputMode=\"adjustResize\"\n"

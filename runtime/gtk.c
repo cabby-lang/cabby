@@ -125,6 +125,7 @@ typedef struct Item {
 	GdkRGBA edge;
 	/* windows: their menus and shortcuts */
 	GtkWidget *frame;    /* windows: holds the menu bar, then the contents */
+	GtkWidget *overlay;  /* windows: what canvases float in, over the frame (made for the first) */
 	GMenu *bar;          /* the menu bar's menus (NULL: none yet) */
 	GSimpleActionGroup *actions;
 	GtkEventController *keys;   /* the shortcuts */
@@ -1093,6 +1094,57 @@ int64_t cby_gtk_add_canvas(int64_t box, int width, int height)
 	return id;
 }
 
+/* a canvas floating over the window, its own size, where it's put
+ * (float_at): the window's contents put in an overlay, the first time,
+ * and it over them. It starts hidden. */
+int64_t cby_gtk_add_floating_canvas(int64_t win, int width, int height)
+{
+	Item *w = item(win, K_WINDOW);
+	if (!w->overlay) {
+		GtkWidget *ov = gtk_overlay_new();
+		GtkWidget *frame = w->frame;
+		g_object_ref(frame);
+		gtk_window_set_child(GTK_WINDOW(w->w), NULL);
+		gtk_overlay_set_child(GTK_OVERLAY(ov), frame);
+		g_object_unref(frame);
+		gtk_window_set_child(GTK_WINDOW(w->w), ov);
+		w = item(win, K_WINDOW);
+		w->overlay = ov;
+	}
+	GtkWidget *a = gtk_drawing_area_new();
+	if (width < 1)
+		width = 1;
+	if (height < 1)
+		height = 1;
+	gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(a), width);
+	gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(a), height);
+	gtk_widget_set_focusable(a, TRUE);
+	gtk_widget_set_halign(a, GTK_ALIGN_START);
+	gtk_widget_set_valign(a, GTK_ALIGN_START);
+	gtk_widget_set_visible(a, FALSE);
+	gtk_overlay_add_overlay(GTK_OVERLAY(items[win - 1].overlay), a);
+	int64_t id = add_item(a, K_CANVAS, win);
+	items[id - 1].outer = a;
+	items[id - 1].width = width;
+	items[id - 1].height = height;
+	gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(a), on_canvas_draw, (gpointer)(intptr_t)id, NULL);
+	return id;
+}
+
+/* where it floats, and how big it is: its top left corner, in the window */
+void cby_gtk_canvas_float_at(int64_t id, int x, int y, int width, int height)
+{
+	Item *it = item(id, K_CANVAS);
+	gtk_widget_set_margin_start(it->w, x < 0 ? 0 : x);
+	gtk_widget_set_margin_top(it->w, y < 0 ? 0 : y);
+	if (width > 0 && height > 0) {
+		it->width = width;
+		it->height = height;
+		gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(it->w), width);
+		gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(it->w), height);
+	}
+}
+
 int cby_gtk_canvas_width(int64_t id) { return item(id, K_CANVAS)->width; }
 int cby_gtk_canvas_height(int64_t id) { return item(id, K_CANVAS)->height; }
 
@@ -1118,6 +1170,7 @@ void cby_gtk_canvas_part_selected(int64_t id, int64_t i, int on) { (void)i; (voi
 void cby_gtk_canvas_part_value(int64_t id, int64_t i, double v) { (void)i; (void)v; item(id, K_CANVAS); }
 /* (GTK's reader isn't told of parts yet; the canvas takes the keys) */
 void cby_gtk_canvas_focus_part(int64_t id, int64_t i) { (void)i; gtk_widget_grab_focus(item(id, K_CANVAS)->w); }
+void cby_gtk_canvas_focus(int64_t id) { gtk_widget_grab_focus(item(id, K_CANVAS)->w); }
 int64_t cby_gtk_canvas_parts(int64_t id) { return item(id, K_CANVAS)->nparts; }
 
 static GdkRGBA color_of(const char *spec)
@@ -1364,6 +1417,14 @@ void cby_gtk_canvas_path(int64_t id, double x, double y, double scale, const cha
 int cby_gtk_canvas_clicks(int64_t id) { item(id, K_CANVAS); return 1; }
 double cby_gtk_canvas_wheel_steps(int64_t id) { item(id, K_CANVAS); return 0; }
 void cby_gtk_canvas_on_wheel(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
+/* (a finger's pans and pinches: GTK's touch gestures, not yet) */
+void cby_gtk_canvas_on_pan(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
+void cby_gtk_canvas_on_pinch(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
+double cby_gtk_canvas_pan_dx(int64_t id) { item(id, K_CANVAS); return 0; }
+double cby_gtk_canvas_pan_dy(int64_t id) { item(id, K_CANVAS); return 0; }
+double cby_gtk_canvas_pinch_scale(int64_t id) { item(id, K_CANVAS); return 1; }
+double cby_gtk_canvas_pinch_x(int64_t id) { item(id, K_CANVAS); return 0; }
+double cby_gtk_canvas_pinch_y(int64_t id) { item(id, K_CANVAS); return 0; }
 /* (not in GTK's yet: a right click, a release, and files dropped) */
 void cby_gtk_canvas_on_right_click(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
 void cby_gtk_canvas_on_release(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
@@ -1410,6 +1471,9 @@ int cby_gtk_ctrl_held(void) { return (modifiers() & GDK_CONTROL_MASK) != 0; }
 int cby_gtk_mouse_held(void) { return 0; }
 int64_t cby_gtk_now_ms(void) { return g_get_monotonic_time() / 1000; }
 int cby_gtk_shift_held(void) { return (modifiers() & GDK_SHIFT_MASK) != 0; }
+
+/* (GTK's windows are a computer's: many at once) */
+bool cby_gtk_one_window(void) { return false; }
 
 /* a picture's file, by its name (gtk reads it with cairo, which takes PNGs) */
 int cby_gtk_is_picture(const char *path)

@@ -121,8 +121,9 @@ Either of these:
   13 and later ask whether the app may; until it's allowed, `notify`
   says no. Touching one opens the app.
 - **Sound.** The sound library plays through the phone's own sound
-  (AAudio): sound files, music, notes and MIDI. Recording isn't there
-  yet.
+  (AAudio): sound files, music, notes and MIDI; and records from its
+  microphone (Android asks first, as the first recording starts), its
+  pitch heard as a tuner hears it.
 - **Web pages.** `use web` after `use gui` is the phone's own WebView,
   laid over the window where the page's place is: the same `web.view` as
   on a computer, so Cabweb's code is the same. A view can't be drawn
@@ -148,8 +149,28 @@ Either of these:
 
       adb logcat -s cabby
 
-- **Not there on a phone yet:** recording sound. Not there
-  at all: other programs (processes, the shell), D-Bus
+- **Other programs.** The processes library runs them as on a computer,
+  by the phone's own shell (`/system/bin/sh`, with Android's toybox
+  commands: `ls`, `cat`, `grep`, `uname`...). There's no other app's
+  program to start, and no `cabby` there.
+- **One window.** A phone shows one at a time, the whole screen:
+  `gui.one_window` is true, so a program that would open another window
+  (a private one, a second document) does it in the one it has.
+- **Every file.** An app built with `--app-all-files` (a file browser)
+  may see every file on the phone, not just its own folder: Android
+  asks the person in its settings as it first starts. Its files are in
+  `/storage/emulated/0` (Download, Pictures, DCIM, Music...).
+  `desktop.open` gives a file to whichever app the phone opens it with.
+- **Network drives.** The shares library reaches SMB shares (a NAS,
+  Windows, Samba) directly, with libsmb2 built into the app.
+- **Fingers.** A tap is a click. A canvas with `on_pan` scrolls with a
+  swipe (and flings), and one with `on_pinch` zooms with two fingers
+  (gui.md, "Fingers").
+- **The home screen.** `desktop.add_to_home` pins a page there (Android
+  asks first): tapped, it opens the app with its address. A program that
+  asks `desktop.next_opened` now and then is told of one tapped while it
+  runs; one that doesn't is started again with it.
+- **Not there at all:** D-Bus
   and the desktop's parts, and C libraries of the computer's
   (`extern library`). A call to one of these says so when it's made (a
   panic: "… isn't here (on Android)"). The program still builds.

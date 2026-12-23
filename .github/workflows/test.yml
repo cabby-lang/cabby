@@ -48,6 +48,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: make -j"$(nproc)"
+      - name: Test the shares library on a Samba share of its own
+        run: |
+          # (libsmb2 from Arch's packages, if they have it; else built, as a phone's is)
+          pacman -S --noconfirm --needed samba cmake
+          if ! pacman -S --noconfirm --needed libsmb2; then
+            git -c advice.detachedHead=false clone -q --depth 1 --branch v6.0.0 https://github.com/sahlberg/libsmb2.git /tmp/libsmb2
+            cmake -S /tmp/libsmb2 -B /tmp/libsmb2/build -DBUILD_SHARED_LIBS=ON -DENABLE_LIBKRB5=OFF -DENABLE_EXAMPLES=OFF > /dev/null
+            cmake --build /tmp/libsmb2/build -j"$(nproc)" > /dev/null
+            export CABBY_LIBSMB2=$(ls /tmp/libsmb2/build/lib/libsmb2.so | head -1)
+          fi
+          tests/run_shares_tests.sh ./cabby run
+          tests/run_shares_tests.sh ./cabby compile
       - name: Test the web library in gui windows
         run: |
           test -f lib/libcabbyguiweb.so

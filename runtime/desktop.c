@@ -27,7 +27,9 @@
  * read instead of /etc/os-release.
  */
 #include "rt.h"
+#include <ctype.h>
 #include <dlfcn.h>
+#include <pthread.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <grp.h>
@@ -1678,7 +1680,9 @@ static long read_number(const char *dir, const char *name)
 }
 
 #ifdef __APPLE__
+#include <ctype.h>
 #include <dlfcn.h>
+#include <pthread.h>
 static int mac_display_brightness(float *get, const float *set)
 {
 	static void *ds, *cg;
@@ -2075,4 +2079,210 @@ int64_t cby_keyboard_lock(int64_t which)
 	}
 	closedir(d);
 	return found;
+}
+
+/* ------------------------------------------------------------ on the home screen */
+
+/* A page (anything the program opens, given as its argument) put on the
+ * home screen, as its own icon: on Android a shortcut pinned there
+ * (Android asks the person); on Linux a .desktop file in the applications
+ * folder (~/.local/share/applications), so launchers list it, its icon
+ * kept beside it. Running it runs the program with Address. */
+
+#ifdef __ANDROID__
+static JNIEnv *android_env(jobject *activity)
+{
+	void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+	void *(*get_env)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
+	void *(*get_activity)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidActivity") : NULL;
+	if (!get_env || !get_activity)
+		return NULL;
+	JNIEnv *env = get_env();
+	*activity = env ? get_activity() : NULL;
+	return *activity ? env : NULL;
+}
+#endif
+
+/* a desktop file's word: quoted, its \ " ` $ escaped, and % doubled */
+static void desktop_quoted(FILE *f, const char *s)
+{
+	fputc('"', f);
+	for (; *s; s++) {
+		if (*s == '"' || *s == '`' || *s == '$' || *s == '\\')
+			fputc('\\', f);
+		if (*s == '%')
+			fputc('%', f);
+		if (*s != '\n' && *s != '\r')
+			fputc(*s, f);
+	}
+	fputc('"', f);
+}
+
+int cby_desktop_add_to_home(const char *name, const char *address, const char *icon)
+{
+#ifdef __ANDROID__
+	jobject act;
+	JNIEnv *env = android_env(&act);
+	if (!env)
+		return 0;
+	jclass cls = (*env)->GetObjectClass(env, act);
+	jmethodID m = (*env)->GetMethodID(env, cls, "cabbyAddToHome", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
+	int ok = 0;
+	if (m) {
+		jstring n = (*env)->NewStringUTF(env, name ? name : "");
+		jstring a = (*env)->NewStringUTF(env, address ? address : "");
+		jstring i = (*env)->NewStringUTF(env, icon ? icon : "");
+		ok = (*env)->CallBooleanMethod(env, act, m, n, a, i);
+		(*env)->DeleteLocalRef(env, n);
+		(*env)->DeleteLocalRef(env, a);
+		(*env)->DeleteLocalRef(env, i);
+	}
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		ok = 0;
+	}
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, act);
+	return ok;
+#else
+	if (as_mac() || !name || !*name || !address || !*address)
+		return 0;
+	char exe[4096];
+	ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+	if (n <= 0)
+		return 0;
+	exe[n] = 0;
+	const char *prog = strrchr(exe, '/') ? strrchr(exe, '/') + 1 : exe;
+	/* (the interpreter's own: a program it runs has no program of its own to start) */
+	if (!strcmp(prog, "cabby"))
+		return 0;
+	const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+	char data[4096];
+	if (xdg && *xdg)
+		snprintf(data, sizeof data, "%s", xdg);
+	else if (home && *home)
+		snprintf(data, sizeof data, "%s/.local/share", home);
+	else
+		return 0;
+	/* its file's name: the program's, then the name's letters ("cabweb-the-guardian") */
+	char slug[128];
+	size_t k = 0;
+	for (const char *c = name; *c && k < sizeof slug - 1; c++) {
+		unsigned char ch = (unsigned char)*c;
+		if (isalnum(ch))
+			slug[k++] = (char)tolower(ch);
+		else if (k > 0 && slug[k - 1] != '-')
+			slug[k++] = '-';
+	}
+	while (k > 0 && slug[k - 1] == '-')
+		k--;
+	slug[k] = 0;
+	if (!k)
+		snprintf(slug, sizeof slug, "page");
+	char dir[4352], path[4608], icon_path[4608];
+	snprintf(dir, sizeof dir, "%s/applications", data);
+	char made[4352];
+	snprintf(made, sizeof made, "%s", data);
+	mkdir(made, 0755);
+	mkdir(dir, 0755);
+	snprintf(path, sizeof path, "%s/%s-%s.desktop", dir, prog, slug);
+	/* its icon, copied beside it (the one given may be a passing file) */
+	icon_path[0] = 0;
+	if (icon && *icon) {
+		const char *ext = strrchr(icon, '.');
+		snprintf(icon_path, sizeof icon_path, "%s/%s-%s%s", dir, prog, slug, ext && !strchr(ext, '/') ? ext : ".png");
+		FILE *in = fopen(icon, "rb");
+		FILE *out = in ? fopen(icon_path, "wb") : NULL;
+		if (in && out) {
+			char buf[8192];
+			size_t got;
+			while ((got = fread(buf, 1, sizeof buf, in)) > 0)
+				fwrite(buf, 1, got, out);
+		}
+		if (in)
+			fclose(in);
+		if (out)
+			fclose(out);
+		else
+			icon_path[0] = 0;
+	}
+	FILE *f = fopen(path, "w");
+	if (!f)
+		return 0;
+	fprintf(f, "[Desktop Entry]\nType=Application\nName=");
+	for (const char *c = name; *c; c++)
+		if (*c != '\n' && *c != '\r')
+			fputc(*c, f);
+	fprintf(f, "\nExec=");
+	desktop_quoted(f, exe);
+	fputc(' ', f);
+	desktop_quoted(f, address);
+	fprintf(f, "\nIcon=%s\nTerminal=false\nCategories=Network;\nStartupWMClass=%s\n", icon_path[0] ? icon_path : prog, prog);
+	int ok = fclose(f) == 0;
+	chmod(path, 0755);
+	return ok;
+#endif
+}
+
+/* ---- what's opened with the running program: an address (a page pinned
+ * to a phone's home screen, tapped while it's open), one at a time. Asked
+ * for, it's listened for from then on: before, a phone's app starts again
+ * with it. On a computer, nothing comes: each is a program of its own. */
+
+static pthread_mutex_t opened_lock = PTHREAD_MUTEX_INITIALIZER;
+static char **opened_queue;
+static int nopened;
+
+#ifdef __ANDROID__
+static void JNICALL opened_native(JNIEnv *env, jclass cls, jstring what)
+{
+	(void)cls;
+	const char *c = what ? (*env)->GetStringUTFChars(env, what, NULL) : NULL;
+	pthread_mutex_lock(&opened_lock);
+	opened_queue = realloc(opened_queue, sizeof *opened_queue * (size_t)(nopened + 1));
+	opened_queue[nopened++] = strdup(c ? c : "");
+	pthread_mutex_unlock(&opened_lock);
+	if (c)
+		(*env)->ReleaseStringUTFChars(env, what, c);
+}
+
+static void listen_opened(void)
+{
+	static int done;
+	if (done)
+		return;
+	done = 1;
+	jobject act;
+	JNIEnv *env = android_env(&act);
+	if (!env)
+		return;
+	jclass cls = (*env)->GetObjectClass(env, act);
+	JNINativeMethod nm = { "cabbyOpened", "(Ljava/lang/String;)V", (void *)opened_native };
+	if ((*env)->RegisterNatives(env, cls, &nm, 1) == 0) {
+		jmethodID m = (*env)->GetStaticMethodID(env, cls, "cabbyListenOpened", "()V");
+		if (m)
+			(*env)->CallStaticVoidMethod(env, cls, m);
+	}
+	if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, act);
+}
+#endif
+
+int64_t cby_desktop_next_opened(void)
+{
+#ifdef __ANDROID__
+	listen_opened();
+#endif
+	char *got = NULL;
+	pthread_mutex_lock(&opened_lock);
+	if (nopened > 0) {
+		got = opened_queue[0];
+		for (int i = 1; i < nopened; i++)
+			opened_queue[i - 1] = opened_queue[i];
+		nopened--;
+	}
+	pthread_mutex_unlock(&opened_lock);
+	return give_text(got);
 }

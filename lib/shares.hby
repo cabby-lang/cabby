@@ -1,0 +1,243 @@
+// shares.hby — folders shared over a network (SMB: Windows', a NAS's,
+// Samba's), reached directly, with nothing mounted: on a computer and on
+// a phone alike (a phone can't mount them). A share's folders listed; its
+// files copied down to the computer and up to the share, whole or a piece
+// at a time (to show how far it's got); folders made; things renamed and
+// removed.
+//
+//     use shares
+//
+//     shares.share Nas = shares.connect "smb://nas/Music", "thomas", Password
+//     if !Nas.ok {
+//         println Nas.problem
+//     }
+//     for E in Nas.entries("Albums") {
+//         println E.Name, E.Folder ? "(a folder)" : E.Size.text + " bytes"
+//     }
+//     Nas.download "Albums/song.flac", "/tmp/song.flac"
+//     list str Shared = shares.on_server "nas", "thomas", Password
+//
+// Paths in a share are from its top ("Albums/song.flac"), with / between
+// folders. It needs libsmb2 (shares.can_use says): the system's on a
+// computer (libsmb2 on Arch and Homebrew; Debian's libsmb2), and on a
+// phone, the app's own. The full reference is shares.md, next to this file.
+
+use addresses
+
+extern int cby_shares_can_use void
+extern long cby_shares_connect str address, str user, str password
+extern long cby_shares_problem void
+extern void cby_shares_close long id
+extern long cby_shares_list long id, str folder
+extern int cby_shares_kind long id, str path
+extern long cby_shares_last_size void
+extern long cby_shares_last_time void
+extern int cby_shares_make_folder long id, str path
+extern int cby_shares_remove long id, str path, int folder
+extern int cby_shares_rename long id, str source, str dest
+extern long cby_shares_download long id, str source, str dest, long offset, long count
+extern long cby_shares_upload long id, str source, str dest, long offset, long count
+extern long cby_shares_on_server str server, str user, str password
+extern long cby_shares_said void
+extern long cby_shares_said_length long i
+extern void cby_shares_said_take long i, address char dst
+
+// (what the C said, the I-th: text)
+str shares.said long I {
+	long Length = cby_shares_said_length(I)
+	str Text = " ".repeat(Length)
+	if Length > 0 {
+		address char Room = addresses.of_text Text
+		cby_shares_said_take I, Room
+	}
+	return Text
+}
+
+// whether shares can be reached here: libsmb2 is there
+bool shares.can_use {
+	return cby_shares_can_use() != 0
+}
+
+// what's in a share's folder: its name; a folder, or a file of Size
+// bytes; when it was last changed (seconds since 1970)
+struct shares.entry {
+	str Name
+	bool Folder
+	long Size
+	long Modified
+}
+
+// A share connected to (shares.connect). It's let go of as it's dropped.
+object shares.share {
+	long Id
+	str Address
+	str Problem
+
+	~shares.share {
+		if Id > 0 {
+			cby_shares_close Id
+		}
+	}
+
+	// whether it's connected: if not, problem says why
+	bool ok const {
+		return Id > 0
+	}
+
+	// why the last thing didn't work ("" if it did)
+	str problem const {
+		return Problem.copy
+	}
+
+	// (what went wrong, as the C said)
+	void went_wrong {
+		cby_shares_problem
+		Problem = shares.said(0)
+	}
+
+	// what's in a folder ("": the share's top), folders first, then by name
+	list shares.entry entries const str &Folder {
+		list shares.entry Out
+		if Id <= 0 {
+			return Out
+		}
+		long N = cby_shares_list(Id, Folder)
+		if N < 0 {
+			went_wrong
+			return Out
+		}
+		Problem = ""
+		list shares.entry Files
+		for I in N {
+			long At = I * 4
+			shares.entry E = {.Name = shares.said(At), .Folder = shares.said(At + 1) == "d", .Size = shares.said(At + 2).to_long, .Modified = shares.said(At + 3).to_long}
+			if E.Folder {
+				Out.add E
+			} else {
+				Files.add E
+			}
+		}
+		Out.sort_by entry_key
+		Files.sort_by entry_key
+		Files.reverse
+		while Files.length > 0 {
+			Out.add Files.take_last
+		}
+		return Out
+	}
+
+	// whether a path is there (a file or a folder)
+	bool exists const str &Path {
+		return Id > 0 && cby_shares_kind(Id, Path) != 0
+	}
+
+	// whether it's a folder
+	bool is_folder const str &Path {
+		return Id > 0 && cby_shares_kind(Id, Path) == 2
+	}
+
+	// a file's size, in bytes (-1 if it isn't there)
+	long size const str &Path {
+		if Id <= 0 || cby_shares_kind(Id, Path) == 0 {
+			return -1
+		}
+		return cby_shares_last_size
+	}
+
+	// a folder made (its folder must be there): true if it was
+	bool make_folder const str &Path {
+		return Id > 0 && did(cby_shares_make_folder(Id, Path))
+	}
+
+	// a file removed: true if it was
+	bool remove const str &Path {
+		return Id > 0 && did(cby_shares_remove(Id, Path, 0))
+	}
+
+	// an empty folder removed: true if it was
+	bool remove_folder const str &Path {
+		return Id > 0 && did(cby_shares_remove(Id, Path, 1))
+	}
+
+	// a file or folder renamed (or moved, within the share): true if it was
+	bool rename const str &From, const str &To {
+		return Id > 0 && did(cby_shares_rename(Id, From, To))
+	}
+
+	// the share's file From, copied whole to the computer's To: true if it was
+	bool download const str &From, const str &To {
+		return Id > 0 && download_part(From, To, 0, 0) >= 0
+	}
+
+	// the computer's file From, copied whole to the share's To: true if it was
+	bool upload const str &From, const str &To {
+		return Id > 0 && upload_part(From, To, 0, 0) >= 0
+	}
+
+	// Count bytes of the share's From (0: to its end), from Offset, written
+	// at Offset in the computer's To (made new at 0): how many came (0 at
+	// its end), or -1 (problem says why). A big file a piece at a time,
+	// how far it's got said between: Offset 0, then where it got to.
+	long download_part const str &From, const str &To, long Offset, long Count {
+		long Got = cby_shares_download(Id, From, To, Offset, Count)
+		if Got < 0 {
+			went_wrong
+		}
+		return Got
+	}
+
+	// the same, up: the computer's From to the share's To
+	long upload_part const str &From, const str &To, long Offset, long Count {
+		long Sent = cby_shares_upload(Id, From, To, Offset, Count)
+		if Sent < 0 {
+			went_wrong
+		}
+		return Sent
+	}
+
+	// (a C function's yes: its problem kept, if not)
+	bool did int Said {
+		if Said == 0 {
+			went_wrong
+			return false
+		}
+		Problem = ""
+		return true
+	}
+}
+
+// (by name, big and small letters alike)
+str entry_key const shares.entry &E {
+	return E.Name.lower
+}
+
+// A share connected to: "smb://server/share" (or "smb://server/share/a
+// folder": its top there), as User with Password ("" and "": as a guest).
+// ok says whether it worked; problem why not.
+shares.share shares.connect const str &Address, const str &User, const str &Password {
+	shares.share S = {.Id = cby_shares_connect(Address, User, Password), .Address = Address.copy}
+	if S.Id <= 0 {
+		cby_shares_problem
+		S.Problem = shares.said(0)
+	}
+	return S
+}
+
+// The shares a server has (its folders: not its printers, nor the hidden
+// ones ending in $), asked as User ("": a guest). Nothing if it couldn't
+// say: shares.problem says why.
+list str shares.on_server const str &Server, const str &User, const str &Password {
+	list str Out
+	long N = cby_shares_on_server(Server, User, Password)
+	for I in N < 0 ? 0 : N {
+		Out.add shares.said(I)
+	}
+	Out.sort
+	return Out
+}
+
+// why the last shares.connect or shares.on_server didn't work
+str shares.problem {
+	cby_shares_problem
+	return shares.said(0)
+}

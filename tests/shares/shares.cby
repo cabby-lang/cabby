@@ -1,0 +1,36 @@
+// shares.cby -- a share on Samba (run_shares_tests.sh starts it, on the
+// port SHARES_PORT says): connected to as a guest, its top listed (the
+// folders first), a file copied down whole and a big one in pieces, a
+// folder made, a file copied up, renamed and removed; a folder that
+// isn't there; the server's shares; a share that isn't there.
+use shares
+use files
+use shell
+
+int main {
+	println "can use:", shares.can_use
+	str Port = shell.get "SHARES_PORT"
+	str Here = shell.get "SHARES_HERE"
+	shares.share S = shares.connect "smb://127.0.0.1:" + Port + "/Music", "", ""
+	println "ok:", S.ok, S.problem
+	for E in S.entries("") {
+		println E.Name, E.Folder, E.Size, E.Modified > 0
+	}
+	println "download:", S.download("hello.txt", Here + "/got.txt"), files.read(Here + "/got.txt").trim
+	long Off = 0
+	long Got = S.download_part("Albums/big.bin", Here + "/big.bin", 0, 1000000)
+	while Got > 0 {
+		Off += Got
+		Got = S.download_part("Albums/big.bin", Here + "/big.bin", Off, 1000000)
+	}
+	println "pieces:", Off, files.size(Here + "/big.bin")
+	println "folder:", S.make_folder("New"), S.is_folder("New")
+	println "upload:", S.upload(Here + "/got.txt", "New/up.txt"), S.size("New/up.txt")
+	println "rename:", S.rename("New/up.txt", "New/moved.txt"), S.exists("New/moved.txt"), S.exists("New/up.txt")
+	println "remove:", S.remove("New/moved.txt"), S.remove_folder("New"), S.exists("New")
+	println "missing:", S.entries("nope").length, S.problem.length > 0
+	println "on server:", shares.on_server("127.0.0.1:" + Port, "", "")
+	shares.share Bad = shares.connect "smb://127.0.0.1:" + Port + "/Nope", "", ""
+	println "bad:", Bad.ok, Bad.problem.length > 0
+	return 0
+}

@@ -5790,6 +5790,25 @@ int main {
 	return 0
 }
 
+### sound_recording_pitch
+// (a recording's pitch, as a tuner hears it: CABBY_SOUND_IN's guitar, its
+// last note an A, 220 Hz; heard clearly, and again a moment later)
+//> an A: true clear: true
+//> still: true
+use sound
+use time
+
+int main {
+	sound.recording R = sound.record
+	R.keep_only 1.0
+	time.sleep time.milliseconds(1500)
+	double P = R.pitch
+	println "an A:", P > 216.0 && P < 226.0, "clear:", R.clarity > 0.9
+	time.sleep time.milliseconds(100)
+	println "still:", R.pitch > 216.0
+	return 0
+}
+
 ### sound_midi_synthesizer_monitoring
 // (a synthesizer, written down by CABBY_MIDI_OUT, read back; a keyboard
 // (CABBY_MIDI_IN's file) sent on to it, an octave up by its handler, and

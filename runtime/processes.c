@@ -22,6 +22,14 @@
 #if !defined(_XOPEN_SOURCE) && !defined(__APPLE__)
 #define _XOPEN_SOURCE 700   /* (posix_openpt, grantpt and the rest: pseudo-terminals) */
 #endif
+
+/* the shell a command is run by: Android's is /system/bin/sh (there's no /bin) */
+#ifdef __ANDROID__
+#define CBY_SHELL "/system/bin/sh"
+#else
+#define CBY_SHELL "/bin/sh"
+#endif
+
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -509,7 +517,7 @@ static void start_in_terminal(int64_t id, const char *command)
 		close(master);
 		setenv("TERM", "xterm-256color", 1);
 		setenv("COLORTERM", "truecolor", 1);
-		execl("/bin/sh", "sh", "-c", command, (char *)NULL);
+		execl(CBY_SHELL, "sh", "-c", command, (char *)NULL);
 		_exit(127);
 	}
 	close(ready[1]);
@@ -632,7 +640,7 @@ void cby_process_start(int64_t id, const char *command)
 			if (fork() != 0)
 				_exit(0);
 			child_setup("/dev/null");
-			execl("/bin/sh", "sh", "-c", command, (char *)NULL);
+			execl(CBY_SHELL, "sh", "-c", command, (char *)NULL);
 			_exit(127);
 		}
 		int st;
@@ -668,7 +676,7 @@ void cby_process_start(int64_t id, const char *command)
 			close(err[0]);
 			close(err[1]);
 		}
-		execl("/bin/sh", "sh", "-c", command, (char *)NULL);
+		execl(CBY_SHELL, "sh", "-c", command, (char *)NULL);
 		_exit(127);
 	}
 	close(in[0]);

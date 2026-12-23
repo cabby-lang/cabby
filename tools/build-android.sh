@@ -10,6 +10,7 @@
 #                                      OpenSSL and libcurl, for the
 #                                      networks and emails libraries
 #   lib/android/<abi>/libsqlite3.so    SQLite, for the databases library
+#   lib/android/<abi>/libsmb2.so       libsmb2, for the shares library
 #                                      (Android's own isn't for apps)
 #   lib/android/classes.dex            SDL's activity, and Cabby's
 #   lib/android/icon.png               an app's icon, when it has none
@@ -24,6 +25,7 @@ ABIS=${ANDROID_ABIS:-"arm64-v8a x86_64"}
 SDL_BRANCH=${SDL_BRANCH:-release-3.2.x}
 OPENSSL_TAG=${OPENSSL_TAG:-openssl-3.4.1}
 CURL_TAG=${CURL_TAG:-curl-8_11_1}
+SMB2_TAG=${SMB2_TAG:-v6.0.0}
 SQLITE_ZIP=${SQLITE_ZIP:-https://www.sqlite.org/2024/sqlite-amalgamation-3470200.zip}
 
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
@@ -50,6 +52,9 @@ fi
 if [ ! -d $W/curl ]; then
 	git -c advice.detachedHead=false clone -q --depth 1 --branch "$CURL_TAG" https://github.com/curl/curl.git $W/curl
 fi
+if [ ! -d $W/libsmb2 ]; then
+	git -c advice.detachedHead=false clone -q --depth 1 --branch "$SMB2_TAG" https://github.com/sahlberg/libsmb2.git $W/libsmb2
+fi
 if [ ! -f $W/sqlite/sqlite3.c ]; then
 	rm -rf $W/sqlite && mkdir -p $W/sqlite
 	curl -fsSL "$SQLITE_ZIP" -o $W/sqlite.zip
@@ -60,7 +65,7 @@ for n in z.namelist():
 		open(os.path.join(sys.argv[2],os.path.basename(n)),'wb').write(z.read(n))" $W/sqlite.zip $W/sqlite
 fi
 
-RT="rt dates json csv networks markup bytes patterns hashes archives databases threads dbus bluetooth emails
+RT="rt dates json csv networks markup bytes patterns hashes archives shares databases threads dbus bluetooth emails
     secrets desktop zones connections images os linux camera"
 
 for ABI in $ABIS; do
@@ -115,6 +120,17 @@ for ABI in $ABIS; do
 			-Wl,-z,max-page-size=16384 $W/sqlite/sqlite3.c -o $B/libsqlite3.so -lm -ldl
 	fi
 	cp $B/libsqlite3.so $OUT/
+	# libsmb2 (the shares library loads it as it's first used: network
+	# drives, reached directly, as a phone has no mounts)
+	if [ ! -f $B/smb2/lib/libsmb2.so ]; then
+		cmake -S $W/libsmb2 -B $B/smb2 -G "Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake \
+			-DANDROID_ABI=$ABI -DANDROID_PLATFORM=android-$API -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+			-DENABLE_LIBKRB5=OFF -DENABLE_EXAMPLES=OFF -DENABLE_UTILS=OFF \
+			-DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384" > $B/smb2-cmake.log 2>&1 \
+		  || { tail -40 $B/smb2-cmake.log; exit 1; }
+		cmake --build $B/smb2 -j"$(nproc)" > $B/smb2-build.log 2>&1 || { tail -40 $B/smb2-build.log; exit 1; }
+	fi
+	cp "$(ls $B/smb2/lib/libsmb2.so* | head -1)" $OUT/libsmb2.so
 	for so in $OUT/*.so; do "$TC"/bin/llvm-strip --strip-unneeded $so; done
 	"$TC"/bin/llvm-readelf -d $OUT/libcurl.so | grep -E "NEEDED|SONAME"
 	SDL_INC=$W/SDL/include
@@ -137,20 +153,23 @@ for ABI in $ABIS; do
 	$CC $CFLAGS -c runtime/midi.c -o $B/midi.o || FAILED="$FAILED midi"
 	# (web pages in a gui window: Android's own WebView, laid over it)
 	$CC $CFLAGS -c runtime/webview_android.c -o $B/guiweb.o || FAILED="$FAILED webview_android"
+	# (other programs a program starts: the phone's own, by /system/bin/sh)
+	$CC $CFLAGS -c runtime/processes.c -o $B/processes.o || FAILED="$FAILED processes"
 	[ -z "$FAILED" ] || { echo "make android: these didn't build for $ABI:$FAILED"; exit 1; }
 	# (what the libraries call that isn't here: a stand-in, saying so)
 	"$TC"/bin/llvm-nm --defined-only -j $OBJS | sort -u > $B/rt-defined.txt
-	"$TC"/bin/llvm-nm --defined-only -j $B/gui.o $B/game.o $B/sound.o $B/midi.o $B/guiweb.o >> $B/rt-defined.txt
+	"$TC"/bin/llvm-nm --defined-only -j $B/gui.o $B/game.o $B/sound.o $B/midi.o $B/guiweb.o $B/processes.o >> $B/rt-defined.txt
 	sort -u -o $B/rt-defined.txt $B/rt-defined.txt
 	python3 tools/make-wasm-calls.py --missing $B/rt-defined.txt $B/rt-missing.c lib/*.hby > /dev/null
 	sed -i 's/(in a browser)/(on Android)/; s/cby_wasm_missing/cby_android_missing/g' $B/rt-missing.c
 	$CC $CFLAGS -c $B/rt-missing.c -o $B/rt-missing.o
-	rm -f $OUT/libcabbyrt.a $OUT/libcabbygui.a $OUT/libcabbygame.a $OUT/libcabbysound.a $OUT/libcabbyguiweb.a
+	rm -f $OUT/libcabbyrt.a $OUT/libcabbygui.a $OUT/libcabbygame.a $OUT/libcabbysound.a $OUT/libcabbyguiweb.a $OUT/libcabbyprocesses.a
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbyrt.a $OBJS $B/rt-missing.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbygui.a $B/gui.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbygame.a $B/game.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbysound.a $B/sound.o $B/midi.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbyguiweb.a $B/guiweb.o
+	"$TC"/bin/llvm-ar rcs $OUT/libcabbyprocesses.a $B/processes.o
 	echo "make android: lib/android/$ABI"
 done
 

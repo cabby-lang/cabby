@@ -3790,7 +3790,22 @@ Then (#175, #176) the packages: Debian's `build-deb.sh` and Arch's
 SDK is, and the package has it. And `use pdfs` on Android, with the
 phone's own PDF renderer, for CabRead on a phone; and `--app-opens`,
 for an app that's offered in a phone's "Open with" (the file is its
-first argument).
+first argument). Then (#178) the processes library on Android (by the
+phone's own shell), and `gui.one_window`, true on a phone, for a program
+that would otherwise open a second window; `canvas.focus` (the window's
+keys given to a canvas), and an item hidden with the keys lets them go.
+On a phone, a page hidden puts its keyboard away. And canvases that float
+over the window (`add_floating_canvas`, `float_at`), in gui and gtk, for
+menus and cards under a button. A page's own HTML on a phone has the address
+`about:blank`, as on a computer. `desktop.add_to_home` (a page pinned
+to a phone's home screen, or a `.desktop` file on Linux) and
+`desktop.next_opened`, for one tapped while the program runs. And fingers on a canvas:
+`on_pan` (a swipe, with a fling after) and `on_pinch`, on a phone and a
+touch screen. Recording on a phone (its microphone),
+and a recording's `pitch` and `clarity` (McLeod's method), with
+`keep_only`, for a tuner. The shares library: network drives (SMB)
+reached directly, with nothing mounted (libsmb2's, a phone's built in),
+for CabRider on a phone.
 
 ## Along the way (dates not recorded)
 

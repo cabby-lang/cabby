@@ -607,6 +607,63 @@ always be drawn again from the program's fields.
 **Shapes are drawn in order**, each over what's already there, so draw the
 background first and the details last.
 
+### Floating over the window
+
+A card under a button (a menu, what's downloading) floats over what's in
+the window, rather than pushing it down. `add_floating_canvas Width,
+Height` makes one: it isn't laid out with the rest, `float_at X, Y,
+Width, Height` puts its top left corner in the window and sizes it to fit
+what it shows (0, 0 keeps its size), and it starts hidden, so `set_visible
+true` shows it. It's drawn over everything in the window and takes the
+clicks there; hidden, the clicks go to what's under it. `focus` gives it
+the keys, so Escape can close it.
+
+```cabby
+Menu = add_floating_canvas 260, 320
+Menu.on_draw draw_menu
+Menu.on_click menu_clicked
+Menu.on_key menu_keyed
+...
+void open_menu {
+	Menu.float_at Bar.width - 270, 52, 260, 44 * Items.length + 16   // under the menu's button
+	Menu.set_visible true
+	Menu.focus
+}
+```
+
+On a phone a web page can't be drawn over, so a page under a floating
+canvas is hidden while it shows.
+
+### Fingers: swipes and pinches
+
+A canvas that scrolls or zooms what it shows (a document, a photo, a
+map) can take a finger as a phone's apps do, on a phone and on a
+touch screen:
+
+```cabby
+	C.on_pan panned       // a finger drawn across it
+	C.on_pinch pinched    // two fingers apart or together
+
+	void panned {
+		ScrollY -= C.pan_dy   // (the finger up: less than 0, so what's below comes up)
+		C.redraw
+	}
+
+	void pinched {
+		Zoom *= C.pinch_scale   // about C.pinch_x, C.pinch_y
+		C.redraw
+	}
+```
+
+`pan_dx` and `pan_dy` are how far the finger moved since the last call,
+in points; lifted while it's moving, it goes on a little, slowing (a
+fling), with more calls. `pinch_scale` is how much the fingers moved
+apart since the last call (more than 1: apart, to zoom in). A tap is
+still a click (`on_click`, as the finger lifts), and the mouse and the
+wheel are as they were. A canvas with neither handler takes a finger as
+the mouse, as before: a drag on it is a mouse drag. (gtk windows: not
+yet; their canvases take a finger as the mouse.)
+
 ### Right clicks, drags and drops
 
 A file browser's canvas: a right click for a menu, something dragged
@@ -961,6 +1018,11 @@ void toggle_calendar {
 }
 ```
 
+On a phone the screen shows one window at a time, the whole screen:
+`gui.one_window` is true there (false on a computer). A program that would
+open another window, such as a private one or a second document, does it
+in the one it has.
+
 ## Panels: bars, launchers and backgrounds
 
 A window can be a *panel*: a bar along an edge of the screen, a dock, a
@@ -1127,6 +1189,8 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `right <n> <x> <y>` | clicks the n-th canvas with the right button, at that pixel |
 | `drop <n> <x> <y> <path>\|<path>...` | drops files from another program on the n-th canvas there (dragged over it first) |
 | `wheel <n> <x> <y> <steps>` | turns the mouse wheel over it (up: more than 0) |
+| `pan <n> <dx> <dy>` | a finger drawn across the n-th canvas, `dx`, `dy` points (its `on_pan`) |
+| `pinch <n> <x> <y> <scale>` | two fingers on it, apart (`scale` more than 1) or together, about `x`, `y` (its `on_pinch`) |
 | `point <n> <x> <y>` | moves the mouse over the n-th canvas, to that pixel |
 | `key <name>` | presses a key in the first canvas that takes keys (`space` for a space), or else gives it to the window's `on_key` |
 | `menu <Menu> > <Item>` | chooses an item from a menu: `menu File > Save` |
@@ -1135,6 +1199,8 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `sort <n> <heading>` | sorts the n-th table by that column, as a click on its heading does |
 | `shortcut <keys>` | presses a shortcut: `shortcut Ctrl+S` |
 | `mouse <x> <y>` | clicks there in the window, as a person would (gui only) |
+| `tap <x> <y>` | a finger put down there and lifted, as SDL gives a touch (gui only) |
+| `swipe <x> <y> <dx> <dy>` | a finger put down there and drawn `dx`, `dy` in a tenth of a second, then lifted: a fling, if the canvas pans (gui only) |
 | `double <x> <y>`, `triple <x> <y>` | a double click (a word) or a triple click (a line) there (gui only) |
 | `drag <x1> <y1> <x2> <y2>` | presses the mouse at one place and lets go at the other (gui only) |
 | `press-key <key>` | presses a key in the window, as SDL names it: `Return`, `Left`, `Ctrl+Z`, `Alt+Left` (gui only) |
@@ -1161,6 +1227,9 @@ CABBY_GUI_SCRIPT="type 1 Ada; click Say hello; shot greeter.png; close" cabby gr
 Under a script, gui draws its windows off screen, so no display is needed,
 and always in the light look. Cabby's own tests run its window tutorials
 this way (and with gtk, on a virtual display, `xvfb-run`).
+
+
+**As a phone.** `CABBY_GUI_PHONE=412x860` runs a program as if on a phone: `gui.one_window` is true, and its window is the phone's screen's size, whatever `set_size` asks. A program's phone layout can be tested, and pictured, on a computer.
 
 ## The look
 
