@@ -603,20 +603,25 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	 * the camera (the camera library, and pages' video calls), the
 	 * microphone and where the phone is (pages'), and saving downloads */
 	{
-		bool camera = false, pages = false;
+		bool camera = false, pages = false, sound = false;
 		for (int i = 0; i < S->prog->natives.len; i++) {
 			const char *nm = S->prog->natives.items[i].name;
 			if (nm && strcmp(nm, "camera") == 0)
 				camera = true;
 			if (nm && strcmp(nm, "guiweb") == 0)
 				pages = true;
+			if (nm && strcmp(nm, "sound") == 0)
+				sound = true;
 		}
 		if (camera || pages)
 			fprintf(f, "  <uses-permission android:name=\"android.permission.CAMERA\" />\n"
 				"  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n");
-		if (pages)
+		/* (the sound library's recordings: the microphone, asked for as one starts) */
+		if (pages || sound)
 			fprintf(f, "  <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n"
-				"  <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />\n"
+				"  <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />\n");
+		if (pages)
+			fprintf(f,
 				"  <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n"
 				"  <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n"
 				"  <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" "

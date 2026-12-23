@@ -3801,7 +3801,9 @@ menus and cards under a button. A page's own HTML on a phone has the address
 to a phone's home screen, or a `.desktop` file on Linux) and
 `desktop.next_opened`, for one tapped while the program runs. And fingers on a canvas:
 `on_pan` (a swipe, with a fling after) and `on_pinch`, on a phone and a
-touch screen.
+touch screen. Recording on a phone (its microphone),
+and a recording's `pitch` and `clarity` (McLeod's method), with
+`keep_only`, for a tuner.
 
 ## Along the way (dates not recorded)
 

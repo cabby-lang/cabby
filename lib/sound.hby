@@ -107,6 +107,9 @@ extern void cby_sound_recording_resume long id
 extern int cby_sound_recording_going long id
 extern double cby_sound_recording_seconds long id
 extern double cby_sound_recording_level long id
+extern void cby_sound_recording_keep_only long id, double seconds
+extern double cby_sound_recording_pitch long id
+extern double cby_sound_recording_clarity long id
 extern void cby_sound_recording_save long id, str path
 extern void cby_sound_to_wav str from, str into, long rate, long channels
 extern void cby_sound_recording_play long id
@@ -651,6 +654,28 @@ object sound.recording {
 	// how loud it's coming in now, from 0 to 1: for a meter
 	double level const {
 		return cby_sound_recording_level Id
+	}
+
+	// the note coming in now, its pitch in Hz (110.0: the A string), as a
+	// tuner hears it: the last twelfth of a second listened to. 0 if
+	// there's none (quiet, or noise with no note in it). Asked often, it
+	// follows the note as it's played.
+	double pitch {
+		return cby_sound_recording_pitch Id
+	}
+
+	// how clearly the last pitch was heard, from 0 to 1 (a plucked string,
+	// ringing: over 0.9; a voice, a breath: less), for a tuner's needle to
+	// hold still when it's unsure
+	double clarity const {
+		return cby_sound_recording_clarity Id
+	}
+
+	// only the last Seconds of it kept, the rest let go of as it comes: a
+	// recording that's listened to and not kept (a tuner's, left running
+	// for hours). Its seconds, and what's saved or played, are those last.
+	void keep_only double Seconds {
+		cby_sound_recording_keep_only Id, Seconds
 	}
 
 	// saves it as a WAV file: 24 bits (or 16: sound.set_recording_bits)

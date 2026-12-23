@@ -121,8 +121,9 @@ Either of these:
   13 and later ask whether the app may; until it's allowed, `notify`
   says no. Touching one opens the app.
 - **Sound.** The sound library plays through the phone's own sound
-  (AAudio): sound files, music, notes and MIDI. Recording isn't there
-  yet.
+  (AAudio): sound files, music, notes and MIDI; and records from its
+  microphone (Android asks first, as the first recording starts), its
+  pitch heard as a tuner hears it.
 - **Web pages.** `use web` after `use gui` is the phone's own WebView,
   laid over the window where the page's place is: the same `web.view` as
   on a computer, so Cabweb's code is the same. A view can't be drawn
@@ -162,8 +163,7 @@ Either of these:
   asks first): tapped, it opens the app with its address. A program that
   asks `desktop.next_opened` now and then is told of one tapped while it
   runs; one that doesn't is started again with it.
-- **Not there on a phone yet:** recording sound. Not there
-  at all: D-Bus
+- **Not there at all:** D-Bus
   and the desktop's parts, and C libraries of the computer's
   (`extern library`). A call to one of these says so when it's made (a
   panic: "… isn't here (on Android)"). The program still builds.
