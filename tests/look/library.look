@@ -1,0 +1,22 @@
+# Cabpatch's Cabby style's look: the test's own, whatever this computer's is
+background #11111b
+card #1e1e2e
+field #181825
+border #313244
+button #313244
+track #45475a
+text #cdd6f4
+subtext #a6adc8
+faint #6c7086
+accent #89b4fa
+on_accent #11111b
+good #a6e3a1
+needs_you #fab387
+danger #f38ba8
+warm #f9e2af
+radius 8
+card_radius 12
+gap 8
+cards yes
+see_through 0
+animations yes

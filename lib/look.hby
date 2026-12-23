@@ -1,0 +1,340 @@
+// look.hby — the suite's one look: Cabpatch's programs (cabbar, CabRider,
+// Cabemu, CabRead, CabLife, CabTune, CabBus...) all draw their windows with
+// it, so they look as one, and change as one when the desktop's look does
+// (Cabpatch's Cabby style, its minimal style, a light or dark scheme).
+//
+//     use look
+//
+//     look.card_at C, 0.0, 0.0, W, H          // a card
+//     C.set_color TEXT                         // the look's colors, by name
+//     look.icon C, "search", 12.0, 12.0, 24.0, SUBTEXT
+//     look.button C, X, Y, 120.0, "Open", ACCENT, ON_ACCENT
+//
+// Its colors and sizes are the look's (gui.look_value: the look file Cabpatch
+// writes, ~/.config/cabby/look), so they're whatever the desktop says and
+// change with it. The full reference is look.md, next to this file.
+
+use gui
+use time
+
+// ---- colors: the look's (Cabby's gui.look), by name, so they're whatever
+// the desktop's look says (Cabpatch's Cabby style: Catppuccin Mocha's; its
+// minimal style: plain), and change as it does
+
+const str DESKTOP = "@background"
+const str CARD = "@card"
+const str BORDER = "@border"     // a card's edge, and a control under the pointer
+const str TRACK = "@track"      // a slider's track, a switch that's off
+const str FIELD = "@field"      // a box to type in, inside a card
+const str TEXT = "@text"
+const str SUBTEXT = "@subtext"
+const str FAINT = "@faint"      // what can't be used now: Forward with nowhere to go
+const str ACCENT = "@accent"     // the one accent: what's chosen, what's on
+const str ON_ACCENT = "@on_accent"  // text and icons on it
+const str GOOD = "@good"
+const str NEEDS_YOU = "@needs_you"
+const str DANGER = "@danger"
+const str WARM = "@warm"
+
+// ---- sizes: an 8 pixel grid
+
+const int BAR_HEIGHT = 48       // the bar's panel: its islands are 40 high, 4 from its top
+const int ISLAND_HEIGHT = 40
+const double LINE = 1.75        // an icon's lines, at 24 pixels
+
+// ---- the look's sizes: its cards' corners, a control's, the gap between
+// cards, and whether a window's parts are cards apart at all (Cabpatch's
+// minimal style: one window, square, its parts with lines between)
+
+double look.card_radius {
+	return gui.look_value("card_radius").to_double
+}
+
+double look.control_radius {
+	return gui.look_value("radius").to_double
+}
+
+double look.gap {
+	return gui.look_value("gap").to_double
+}
+
+int look.gap_px {
+	return gui.look_value("gap").to_int
+}
+
+bool look.cards {
+	return gui.look_value("cards") != "0"
+}
+
+// what a window's filled with, under its cards: nothing (the desktop shows
+// between them) when they're apart; the look's background when the window's
+// one
+str look.window_fill {
+	return look.cards ? "transparent" : "@background"
+}
+
+// ---- icons: SVG path data on a 24 pixel square
+
+str look.icon_path const str &Name {
+	if Name == "overview" {
+		return "M8 6h8v12H8z M4 8v8 M20 8v8"
+	} else if Name == "launcher" {
+		return "M5 5h3v3H5z M10.5 5h3v3h-3z M16 5h3v3h-3z M5 10.5h3v3H5z M10.5 10.5h3v3h-3z M16 10.5h3v3h-3z M5 16h3v3H5z M10.5 16h3v3h-3z M16 16h3v3h-3z"
+	} else if Name == "keyboard" {
+		return "M3 7h18v10H3z M7 11h.01 M10.5 11h.01 M14 11h.01 M17 11h.01 M8 14h8"
+	} else if Name == "bell" {
+		return "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z M10 20.5a2 2 0 0 0 4 0"
+	} else if Name == "wifi" {
+		return "M2.5 9a14 14 0 0 1 19 0 M5.5 12.5a9.5 9.5 0 0 1 13 0 M8.5 16a5 5 0 0 1 7 0 M12 19.5h.01"
+	} else if Name == "bluetooth" {
+		return "M7 7l10 10-5 4V3l5 4L7 17"
+	} else if Name == "volume" {
+		return "M4 9h4l5-4v14l-5-4H4z M16.5 9a4 4 0 0 1 0 6 M19 6.5a8 8 0 0 1 0 11"
+	} else if Name == "muted" {
+		return "M4 9h4l5-4v14l-5-4H4z M16 9l5 6 M21 9l-5 6"
+	} else if Name == "brightness" {
+		return "M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4"
+	} else if Name == "battery" {
+		return "M3 8h15v8H3z M21 11v2 M6 11v2 M9 11v2 M12 11v2"
+	} else if Name == "settings" {
+		return "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"
+	} else if Name == "power" {
+		return "M12 3v8 M6.3 6.3a8 8 0 1 0 11.4 0"
+	} else if Name == "reboot" {
+		return "M20 12a8 8 0 1 1-2.3-5.6 M20 4v5h-5"
+	} else if Name == "logout" {
+		return "M10 4H5v16h5 M14 8l4 4-4 4 M8 12h10"
+	} else if Name == "lock" {
+		return "M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3"
+	} else if Name == "quiet" {
+		return "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"
+	} else if Name == "zoom in" {
+		return "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M15.5 15.5L20 20 M10.5 7.5v6 M7.5 10.5h6"
+	} else if Name == "zoom out" {
+		return "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M15.5 15.5L20 20 M7.5 10.5h6"
+	} else if Name == "sidebar" {
+		return "M4 5h16v14H4z M9 5v14"
+	} else if Name == "fit width" {
+		return "M4 5v14 M20 5v14 M7 12h10 M9 9.5L6.5 12L9 14.5 M15 9.5l2.5 2.5l-2.5 2.5"
+	} else if Name == "fit page" {
+		return "M7 3h10v18H7z M10 8h4 M10 12h4 M10 16h2"
+	} else if Name == "open" {
+		return "M3 7h6l2 2h10v10H3z M12 12v5 M9.5 14.5L12 12l2.5 2.5"
+	} else if Name == "search" {
+		return "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M15.5 15.5L20 20"
+	} else if Name == "printer" {
+		return "M7 9V4h10v5 M5 9h14v7h-2 M7 14h10v6H7z M5 16V9"
+	} else if Name == "screen" {
+		return "M3 5h18v11H3z M8 20h8 M12 16v4"
+	} else if Name == "music" {
+		return "M9 18V6l10-2v12 M9 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z M19 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z"
+	} else if Name == "play" {
+		return "M8 5l11 7-11 7z"
+	} else if Name == "pause" {
+		return "M9 5v14 M15 5v14"
+	} else if Name == "next" {
+		return "M6 5l9 7-9 7z M18 5v14"
+	} else if Name == "previous" {
+		return "M18 5l-9 7 9 7z M6 5v14"
+	} else if Name == "close" {
+		return "M6 6l12 12 M18 6L6 18"
+	} else if Name == "folder" {
+		return "M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+	} else if Name == "file" {
+		return "M6 3h8l5 5v13H6z M14 3v5h5"
+	} else if Name == "doc" {
+		return "M6 3h8l5 5v13H6z M14 3v5h5 M9 13h7 M9 17h5"
+	} else if Name == "image" {
+		return "M4 5h16v14H4z M4 16l5-5 4 4 3-3 4 4 M15.5 8.5h.01"
+	} else if Name == "audio" {
+		return "M9 18V6l10-2v12 M9 18a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z M19 16a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0z"
+	} else if Name == "video" {
+		return "M3 6h13v12H3z M16 10l5-3v10l-5-3"
+	} else if Name == "archive" {
+		return "M4 4h16v4H4z M5 8v12h14V8 M10 12h4"
+	} else if Name == "code" {
+		return "M8 8l-4 4 4 4 M16 8l4 4-4 4 M13.5 6l-3 12"
+	} else if Name == "home" {
+		return "M4 11l8-7 8 7 M6 10v10h12V10"
+	} else if Name == "downloads" {
+		return "M12 4v11 M7 10l5 5 5-5 M5 20h14"
+	} else if Name == "trash" {
+		return "M5 7h14 M10 7V4h4v3 M7 7l1 13h8l1-13"
+	} else if Name == "network" {
+		return "M5 5h14v5H5z M5 14h14v5H5z M8 7.5h.01 M8 16.5h.01"
+	} else if Name == "computer" {
+		return "M3 5h18v11H3z M8 20h8 M12 16v4"
+	} else if Name == "check" {
+		return "M5 12.5l4.5 4.5L19 7.5"
+	} else if Name == "up" {
+		return "M6 15l6-6 6 6"
+	} else if Name == "down" {
+		return "M6 9l6 6 6-6"
+	} else if Name == "left" {
+		return "M15 6l-6 6 6 6"
+	} else if Name == "right" {
+		return "M9 6l6 6-6 6"
+	} else if Name == "plus" {
+		return "M12 5v14 M5 12h14"
+	} else if Name == "sun" {
+		return "M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4"
+	} else if Name == "partly" {
+		return "M8 4v1.5 M3.5 9H5 M4.8 5.8l1 1 M11.2 5.8l-1 1 M6 11a3 3 0 1 1 5.2-2 M8 19h9a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.5 1.5A3 3 0 0 0 8 19z"
+	} else if Name == "cloud" {
+		return "M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.6A3.2 3.2 0 0 0 7 18z"
+	} else if Name == "fog" {
+		return "M7 13h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.6A3.2 3.2 0 0 0 7 13z M4 17h16 M6 20.5h12"
+	} else if Name == "rain" {
+		return "M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.6A3.2 3.2 0 0 0 7 14z M8 17l-1 3 M12 17l-1 3 M16 17l-1 3"
+	} else if Name == "snow" {
+		return "M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.6A3.2 3.2 0 0 0 7 14z M8 18h.01 M12 19h.01 M16 18h.01 M10 21h.01 M14 21h.01"
+	} else if Name == "storm" {
+		return "M7 14h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.6A3.2 3.2 0 0 0 7 14z M13 14l-3 4h4l-3 4"
+	} else if Name == "refresh" {
+		return "M20 12a8 8 0 1 1-2.3-5.6 M20 4v5h-5"
+	} else if Name == "terminal" {
+		return "M4 5h16v14H4z M8 10l3 2-3 2 M13 15h3"
+	} else if Name == "write" {
+		return "M4 20h4L19 9l-4-4L4 16z M13.5 6.5l4 4"
+	} else if Name == "reply" {
+		return "M10 7L4 12l6 5 M4 12h10a6 6 0 0 1 6 6"
+	} else if Name == "reply_all" {
+		return "M11 7l-5 5 5 5 M7 7l-5 5 5 5 M6 12h8a6 6 0 0 1 6 6"
+	} else if Name == "forward" {
+		return "M14 7l6 5-6 5 M20 12H10a6 6 0 0 0-6 6"
+	} else if Name == "inbox" {
+		return "M4 13l2.5-7h11L20 13v5H4z M4 13h5l1 2h4l1-2h5"
+	} else if Name == "send" {
+		return "M4 12l16-8-6 16-3-7z M11 13l9-9"
+	} else if Name == "drafts" {
+		return "M6 3h8l4 4v14H6z M14 3v4h4 M9 13h6 M9 17h4"
+	} else if Name == "junk" {
+		return "M12 3l9 16H3z M12 10v4 M12 17h.01"
+	} else if Name == "paperclip" {
+		return "M16 7l-7.5 7.5a2 2 0 0 0 3 3L19 10a4 4 0 0 0-6-6l-7.5 7.5a6 6 0 0 0 9 9L20 15"
+	} else if Name == "sync" {
+		return "M20 12a8 8 0 0 1-14 5.3 M4 12a8 8 0 0 1 14-5.3 M18 3v4h-4 M6 21v-4h4"
+	} else if Name == "account" {
+		return "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 20a8 8 0 0 1 16 0"
+	} else if Name == "looks" {
+		return "M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 9h18"
+	} else if Name == "rules" {
+		return "M3 4h18v16H3z M12 4v16 M12 12h9"
+	} else if Name == "camera" {
+		return "M3 7h4l2-3h6l2 3h4v13H3z M12 10a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z"
+	} else if Name == "mouse" {
+		return "M7 9a5 5 0 0 1 10 0v6a5 5 0 0 1-10 0z M12 6v4"
+	} else if Name == "person" {
+		return "M12 2.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4z M5 8l7 1.5 7-1.5 M12 9.5V15l-3 6 M12 15l3 6"
+	} else if Name == "warning" {
+		return "M12 3l10 18H2z M12 10v5 M12 18v.01"
+	} else if Name == "zoom-in" {
+		return "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M15.5 15.5L20 20 M7.5 10.5h6 M10.5 7.5v6"
+	} else if Name == "zoom-out" {
+		return "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z M15.5 15.5L20 20 M7.5 10.5h6"
+	} else if Name == "turn-left" {
+		return "M4 12a8 8 0 1 0 2.4-5.7L4 8.6 M4 4v4.6h4.6"
+	} else if Name == "turn-right" {
+		return "M20 12a8 8 0 1 1-2.4-5.7L20 8.6 M20 4v4.6h-4.6"
+	} else if Name == "copy" {
+		return "M8 8h12v12H8z M4 16V4h12"
+	} else if Name == "info" {
+		return "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17z M12 11v5.5 M12 7.5v.01"
+	} else if Name == "expand" {
+		return "M4 9V4h5 M20 9V4h-5 M4 15v5h5 M20 15v5h-5"
+	} else if Name == "shrink" {
+		return "M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5"
+	}
+	return ""
+}
+
+// ---- drawing
+
+// an icon, Size pixels square with its top left at X, Y, in Color
+void look.icon gui.canvas &C, const str &Name, double X, double Y, double Size, const str &Color {
+	double Scale = Size / 24.0
+	C.set_color Color
+	C.set_line_width LINE * Scale
+	C.path X, Y, Scale, look.icon_path(Name)
+}
+
+// a card: the card color, its edge, its corners
+void look.card_at gui.canvas &C, double X, double Y, double Width, double Height {
+	look.card_edged C, X, Y, Width, Height, BORDER
+}
+
+// a card with an edge of its own color: ACCENT for the card with the keys
+void look.card_edged gui.canvas &C, double X, double Y, double Width, double Height, const str &Edge {
+	// (filled, the edge's color and then the card's inside it, on whole
+	// pixels: an outline drawn as a line showed breaks round the corners;
+	// a lit edge, two pixels, a plain one, one)
+	// (the look's cards off, one window: no card lit, the window's tile
+	// shows which has the keys)
+	str Line = look.cards ? Edge.copy : BORDER.copy
+	double Wide = Line == BORDER ? 1.0 : 2.0
+	C.set_color Line
+	C.fill_round_rectangle X, Y, Width, Height, look.card_radius
+	C.set_color CARD
+	C.fill_round_rectangle X + Wide, Y + Wide, Width - 2.0 * Wide, Height - 2.0 * Wide, look.card_radius - Wide
+}
+
+// text with its middle at X (and its top at Y)
+void look.write_centered gui.canvas &C, double X, double Y, const str &Text {
+	C.write X - C.text_width(Text) / 2.0, Y, Text
+}
+
+// a button with words on it, Width wide and 32 high: Fill behind, Ink the words
+void look.button gui.canvas &C, double X, double Y, double Width, const str &Words, const str &Fill, const str &Ink {
+	C.set_color Fill
+	C.fill_round_rectangle X, Y, Width, 32.0, look.control_radius
+	C.set_color Ink
+	look.write_centered C, X + Width / 2.0, Y + 8.0, Words
+}
+
+// whether byte At of Text is inside a letter of more than one byte (UTF-8's
+// 10xxxxxx), so text isn't cut there
+bool look.inside_a_letter const str &Text, long At {
+	if At >= Text.length {
+		return false
+	}
+	return ((int)Text[At] & 0xC0) == 0x80
+}
+
+// Text cut short with "…" to fit in Width (in the font set now)
+str look.fitted gui.canvas &C, const str &Text, double Width {
+	if C.text_width(Text) <= Width {
+		return Text.copy
+	}
+	long Keep = Text.length
+	while Keep > 1 {
+		Keep--
+		if look.inside_a_letter Text, Keep {
+			continue
+		}
+		str Part = Text[0 to Keep - 1] + "…"
+		if C.text_width(Part) <= Width {
+			return Part
+		}
+	}
+	return "…"
+}
+
+// a switch, 36 by 20: on (the accent, its knob right) or off
+void look.switch gui.canvas &C, double X, double Y, bool On {
+	C.set_color On ? ACCENT : TRACK
+	C.fill_round_rectangle X, Y, 36.0, 20.0, 10.0
+	C.set_color On ? ON_ACCENT : TEXT
+	C.fill_circle On ? X + 26.0 : X + 10.0, Y + 10.0, 7.0
+}
+
+// now, in milliseconds (for how long something's been shown)
+long look.now_ms {
+	return (long)time.now / 1000000
+}
+
+// whether keys should be taken yet by a window shown at Since: not in its
+// first moment, when keys still held from the shortcut that showed it
+// (Super+d) can come to it
+bool look.settled long Since {
+	return look.now_ms - Since >= 150
+}

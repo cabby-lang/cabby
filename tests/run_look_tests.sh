@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# The look library (use look): the look's sizes and icons, and a card, a
+# button, an icon and a switch drawn in its colors (a look file of the
+# test's own, CABBY_LOOK). (gui.look's own tests are tests/look/run.sh.)
+# Skipped without the gui library.
+#
+# Usage: run_look_tests.sh ./cabby [run|compile]
+source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+CLI=$(from_here "${1:-}" cabby)
+MODE=${2:-run}
+needs "$CLI"
+LIBDIR=${CABBY_LIB:-$(dirname "$CLI")/lib}
+if [[ ! -f "$LIBDIR/libcabbygui.so" && ! -f "$LIBDIR/libcabbygui.dylib" ]]; then
+	echo "look ($MODE): skipped (no gui library)"
+	exit 0
+fi
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+prog=("$CLI" "$ROOT/tests/look/library.cby")
+if [[ "$MODE" == compile ]]; then
+	if ! "$CLI" -c "$ROOT/tests/look/library.cby" -o "$TMP/look" > "$TMP/err" 2>&1; then
+		echo "FAIL look (compile)"; head -10 "$TMP/err" | sed 's/^/  | /'
+		echo "look ($MODE): 0 passed, 1 failed"
+		exit 1
+	fi
+	prog=("$TMP/look")
+fi
+(export CABBY_LOOK="$ROOT/tests/look/library.look" CABBY_GUI_SCRIPT="wait 50; pixel 100 60; pixel 10 60; pixel 25 145; pixel 238 160; close"; timeout 60 "${prog[@]}") > "$TMP/out" 2> "$TMP/err"
+pass=0; fail=0
+check() {
+	if grep -qF -- "$1" "$TMP/out"; then
+		pass=$((pass+1))
+	else
+		fail=$((fail+1)); echo "FAIL look ($MODE): $2"; sed 's/^/  | /' "$TMP/out" | head -8; head -3 "$TMP/err" | sed 's/^/  ! /'
+	fi
+}
+check "sizes: 12.0 8.0 8 true" "the look's sizes: its cards' corners, a control's, the gap, cards apart"
+check "icons: true M5 12.5l4.5 4.5L19 7.5 0" "its icons, by name (none: nothing)"
+check "pixel 100 60: #1e1e2e" "a card: its inside, the look's card color"
+check "pixel 10 60: #313244" "its edge, the look's border"
+check "pixel 25 145: #89b4fa" "a button, in the accent"
+check "pixel 238 160: #89b4fa" "a switch that's on, in the accent"
+echo "look ($MODE): $pass passed, $fail failed"
+[[ $fail -eq 0 ]]

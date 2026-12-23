@@ -1768,6 +1768,12 @@ makes a zip (or a .tar, .tar.gz or .tar.xz, by its name); `unpack`,
 and 7-Zip do, and `unpack_with_password` reads it (and the old ZipCrypto
 of `zip -e`). The reference page is `lib/archives.md`.
 
+**The suite's look: `use look`.** The look Cabpatch's programs share, so they
+look as one: its colors by name (`CARD`, `ACCENT`...), its sizes, cards,
+buttons, switches, and its icons, all following the desktop's look as it
+changes (Cabby style, minimal, light or dark). The reference page is
+`lib/look.md`.
+
 **Network drives: `use shares`.** `shares.connect "smb://nas/Music",
 User, Password` reaches a folder a NAS, Windows or Samba shares, with
 nothing mounted (so on a phone too): `entries` lists a folder,
