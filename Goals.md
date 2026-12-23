@@ -255,6 +255,15 @@ newest Cabby and runs its tests).
   fingers, open and muted strings, a barre, the fret it starts at),
   several shapes for each, other tunings and capo; a song's chords as a
   sheet of charts, printed or saved (PDF, PNG, SVG). For music students.
+- [ ] A guitar tuner and a metronome, written entirely in Cabby, on the
+  desktop and as Android apps, in the suite's look. The tuner: the
+  microphone heard, its note and how far off it is (cents), standard
+  tuning and others, a string at a time or any note; the needle steady,
+  not jumping. The metronome: tempo (tapped in too), beats to a bar, the
+  first beat marked, subdivisions, sounds to choose, and a light for each
+  beat; its timing exact (the sound library's own clock, not timers).
+  The tuner needs recording sound (the sound library on Linux and a Mac,
+  and on Android, below). For music students.
 
 ## Bigger programs in Cabby
 
@@ -333,7 +342,7 @@ grows to meet it.
   - [x] A web view for Cabweb (Android's WebView, from the gui library).
   - [x] Notifications (through the app's activity) and sound (AAudio).
   - [x] The camera (permission asked at runtime).
-  - [ ] Recording sound.
+  - [ ] Recording sound (the guitar tuner's microphone, above).
   - [x] Signing for release (a key of one's own), and an app's version.
   - [ ] The Play Store's format (.aab).
 - [ ] Microcontrollers.
