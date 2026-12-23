@@ -1,6 +1,7 @@
-// touch.cby -- a finger on a canvas with on_pan and on_pinch: a tap is
+// touch.cby -- a finger on a canvas with on_pan, on_pinch and on_hold: a tap is
 // still a click, a finger drawn across pans it (and, lifted while moving,
-// it goes on a while, slowing), two fingers pinch it. A plain canvas
+// it goes on a while, slowing), two fingers pinch it, and one held still is
+// a long press (and not a tap). A plain canvas
 // beside it takes a finger as the mouse. For run_touch_tests.sh.
 use gui
 
@@ -18,12 +19,17 @@ object touched : gui.window {
 		C.on_click clicked
 		C.on_pan panned
 		C.on_pinch pinched
+		C.on_hold held
 		Plain = add_canvas 400, 100
 		Plain.on_click plain_clicked
 	}
 
 	void clicked {
 		println "tapped at", C.mouse_x, C.mouse_y
+	}
+
+	void held {
+		println "held at", C.mouse_x, C.mouse_y
 	}
 
 	void plain_clicked {

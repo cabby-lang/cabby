@@ -1420,6 +1420,7 @@ void cby_gtk_canvas_on_wheel(int64_t id, void *obj, void *fn) { (void)obj; (void
 /* (a finger's pans and pinches: GTK's touch gestures, not yet) */
 void cby_gtk_canvas_on_pan(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
 void cby_gtk_canvas_on_pinch(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
+void cby_gtk_canvas_on_hold(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
 double cby_gtk_canvas_pan_dx(int64_t id) { item(id, K_CANVAS); return 0; }
 double cby_gtk_canvas_pan_dy(int64_t id) { item(id, K_CANVAS); return 0; }
 double cby_gtk_canvas_pinch_scale(int64_t id) { item(id, K_CANVAS); return 1; }

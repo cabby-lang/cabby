@@ -164,7 +164,8 @@ Either of these:
 - **Network drives.** The shares library reaches SMB shares (a NAS,
   Windows, Samba) directly, with libsmb2 built into the app.
 - **Fingers.** A tap is a click. A canvas with `on_pan` scrolls with a
-  swipe (and flings), and one with `on_pinch` zooms with two fingers
+  swipe (and flings), one with `on_pinch` zooms with two fingers, and
+  one with `on_hold` hears a long press
   (gui.md, "Fingers").
 - **The home screen.** `desktop.add_to_home` pins a page there (Android
   asks first): tapped, it opens the app with its address. A program that
