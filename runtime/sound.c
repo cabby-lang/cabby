@@ -231,15 +231,19 @@ static void at_end(void)
 
 /* the system's sound, for playing and recording: the usual sound systems,
  * in order (not JACK: it's for studios, and PipeWire answers as PulseAudio
- * anyway) */
+ * anyway). On Android, its own: AAudio (Android 8.1 on), else OpenSL ES */
 static ma_context context;
 static int context_state;      /* 0 not tried, 1 ready, -1 none */
 
 static int get_context(void)
 {
 	if (!context_state) {
+#ifdef __ANDROID__
+		ma_backend backends[] = { ma_backend_aaudio, ma_backend_opensl };
+#else
 		ma_backend backends[] = { ma_backend_coreaudio, ma_backend_pulseaudio, ma_backend_alsa, ma_backend_sndio,
 					  ma_backend_audio4, ma_backend_oss };
+#endif
 		ma_uint32 n = sizeof backends / sizeof *backends;
 		/* CABBY_SOUND_SYSTEM=alsa (or pulseaudio, coreaudio) uses that one
 		 * only: to find out whether a problem is the sound system's */
