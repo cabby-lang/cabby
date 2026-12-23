@@ -410,5 +410,19 @@ if [[ "$(uname)" != Darwin ]]; then   # (on a Mac, its own screens are there)
 	check "screens on a Mac (from Linux)" "$SETTINGS CABBY_DESKTOP_AS=macos CABBY_HAVE=none" screens "$(cat "$DIR/expect/screens-mac.out")"
 fi
 
+# alarms, on a computer: kept for the desktop's ringer
+mkdir -p "$TMP/alarm-data"
+check "alarms" "XDG_DATA_HOME=$TMP/alarm-data" alarms "set true true
+mine 2 true true
+rung here, before a ringer false
+a ringer true true
+the ringer's 60 Lesson with Ada
+snoozed true
+moved to 300
+set again (moved) true 2
+cancelled true 1
+done true
+left 0 ringing true"
+
 echo "desktop and power ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

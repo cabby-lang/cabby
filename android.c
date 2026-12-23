@@ -634,6 +634,23 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 				"  <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" "
 				"android:maxSdkVersion=\"28\" />\n");
 	}
+	/* alarms (desktop.set_alarm, in the program's own files, not a
+	 * library's): Android's alarm clock, which an alarm or calendar app may
+	 * use with nothing asked (USE_EXACT_ALARM; before Android 13,
+	 * SCHEDULE_EXACT_ALARM) */
+	{
+		bool alarms = false;
+		for (int i = 0; i < S->prog->files.len && !alarms; i++) {
+			const char *src = S->prog->files.items[i].src;
+			const char *path = S->prog->files.items[i].path;
+			if (src && path && !strstr(path, ".hby") && strstr(src, "desktop.set_alarm"))
+				alarms = true;
+		}
+		if (alarms)
+			fprintf(f, "  <uses-permission android:name=\"android.permission.USE_EXACT_ALARM\" />\n"
+				"  <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" "
+				"android:maxSdkVersion=\"32\" />\n");
+	}
 	/* --app-all-files: every file on the phone (a file browser), Android
 	 * asking the person in its settings (CabbyActivity opens them) */
 	if (opt->app_all_files)

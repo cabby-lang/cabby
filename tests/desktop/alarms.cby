@@ -1,0 +1,32 @@
+// alarms.cby -- desktop.set_alarm on a computer: kept for the desktop's
+// ringer (in $XDG_DATA_HOME/alarms), listed, moved, taken away; and the
+// ringer's side: every program's, snoozed, done. For run_desktop_tests.sh.
+use desktop
+use time
+
+int main {
+	long Now = (long)time.now / 1000000000
+	println "set", desktop.set_alarm("lesson-1", Now + 60, "Lesson with Ada"), desktop.set_alarm("dinner/2", Now + 120, "Family dinner")
+	list str Mine = desktop.alarms
+	println "mine", Mine.length, Mine.contains("lesson-1"), Mine.contains("dinner/2")
+	println "rung here, before a ringer", desktop.alarms_ring
+	println "a ringer", desktop.ring_alarms, desktop.alarms_ring
+	for A in desktop.every_alarm {
+		if A.Title == "Lesson with Ada" {
+			println "the ringer's", A.At - Now, A.Title
+			println "snoozed", desktop.snooze_alarm(A, Now + 300)
+		}
+	}
+	for A in desktop.every_alarm {
+		if A.Title == "Lesson with Ada" {
+			println "moved to", A.At - Now
+		}
+	}
+	println "set again (moved)", desktop.set_alarm("dinner/2", Now + 600, "Family dinner"), desktop.alarms.length
+	println "cancelled", desktop.cancel_alarm("lesson-1"), desktop.alarms.length
+	for A in desktop.every_alarm {
+		println "done", desktop.alarm_done(A)
+	}
+	println "left", desktop.alarms.length, "ringing", desktop.alarm_ringing == ""
+	return 0
+}

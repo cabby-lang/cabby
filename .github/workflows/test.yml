@@ -98,6 +98,9 @@ jobs:
           # (web pages in a gui window, and the camera)
           ./cabby -c tests/android/pages.cby --android -o tests/android/pages.apk
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump permissions tests/android/pages.apk | grep -E "CAMERA|RECORD_AUDIO"
+          # (alarms: Android's alarm clock, its permission in the manifest)
+          ./cabby -c tests/android/alarm.cby --android -o tests/android/alarm.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump permissions tests/android/alarm.apk | grep USE_EXACT_ALARM
           # (one with sound, built only: the emulator here has none; and its version)
           ./cabby -c tests/android/tones.cby --android --app-version 1.2.3 -o tests/android/tones.apk
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump badging tests/android/tones.apk | grep -E "versionCode='10203'.*versionName='1.2.3'"

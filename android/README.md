@@ -163,6 +163,10 @@ Either of these:
   `desktop.open` gives a file to whichever app the phone opens it with.
 - **Network drives.** The shares library reaches SMB shares (a NAS,
   Windows, Samba) directly, with libsmb2 built into the app.
+- **Alarms.** `desktop.set_alarm` is Android's alarm clock: at its time
+  the phone's woken, the app opened over the lock screen with the alarm
+  tone playing, and `desktop.alarm_ringing` says which (desktop.md,
+  "Alarms").
 - **Fingers.** A tap is a click. A canvas with `on_pan` scrolls with a
   swipe (and flings), and one with `on_pinch` zooms with two fingers
   (gui.md, "Fingers").

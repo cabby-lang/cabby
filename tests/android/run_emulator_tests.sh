@@ -2,7 +2,8 @@
 # Cabby's Android check, in an emulator (CI's android job): hello.apk
 # installed and started; what it printed (Android's log) checked, and the
 # screen kept (tests/android/out/*.png). Then pages.apk: web pages in a gui
-# window (Android's WebView), and the camera.
+# window (Android's WebView), and the camera; then alarm.apk: an alarm
+# set, rung with the app put away.
 set -u
 cd "$(dirname "$0")"
 mkdir -p out
@@ -122,6 +123,38 @@ if [ -f pages.apk ]; then
 		    "android: pdf pages 1 size 200.0 x 100.0" "android: pdf drawn 400 x 200" "android: pinned true" \
 		    "android: opened https://example.org/opened"; do
 		if grep -qE "$want" out/pages-logcat.txt; then
+			echo "ok: $want"
+		else
+			echo "MISSING: $want"; fail=1
+		fi
+	done
+fi
+# ---- alarm.apk: an alarm set (Android's alarm clock), the app put away;
+# it rings, opening the app with it, which hears which
+if [ -f alarm.apk ]; then
+	adb install -r alarm.apk || exit 1
+	sleep 10
+	adb logcat -c
+	adb shell am start -W -n org.cabby.alarm/org.cabby.app.CabbyActivity
+	for i in $(seq 30); do
+		adb logcat -d -s cabby | grep -q "android: alarm set" && break
+		sleep 1
+	done
+	adb shell input keyevent KEYCODE_HOME
+	echo "--- the next alarm, as Android has it"
+	adb shell dumpsys alarm 2>/dev/null | grep -iE "org.cabby.alarm|next alarm clock" | head -6
+	for i in $(seq 60); do
+		adb logcat -d -s cabby | grep -q "android: alarm rang" && break
+		sleep 1
+	done
+	sleep 2
+	adb exec-out screencap -p > out/alarm.png
+	echo "--- rung"
+	python3 look.py out/alarm.png || true
+	adb logcat -d > out/alarm-logcat.txt
+	grep -E " cabby |org\.cabby\.alarm|AndroidRuntime" out/alarm-logcat.txt | grep -v glBind | tail -30
+	for want in "android: alarm set true" "android: alarms check-1" "android: alarms ring true" "android: alarm rang check-1" "android: alarms after 0"; do
+		if grep -q "$want" out/alarm-logcat.txt; then
 			echo "ok: $want"
 		else
 			echo "MISSING: $want"; fail=1
