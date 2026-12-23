@@ -155,6 +155,10 @@ Either of these:
 - **One window.** A phone shows one at a time, the whole screen:
   `gui.one_window` is true, so a program that would open another window
   (a private one, a second document) does it in the one it has.
+- **The home screen.** `desktop.add_to_home` pins a page there (Android
+  asks first): tapped, it opens the app with its address. A program that
+  asks `desktop.next_opened` now and then is told of one tapped while it
+  runs; one that doesn't is started again with it.
 - **Not there on a phone yet:** recording sound. Not there
   at all: D-Bus
   and the desktop's parts, and C libraries of the computer's

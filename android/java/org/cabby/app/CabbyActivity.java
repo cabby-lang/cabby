@@ -62,6 +62,9 @@ public class CabbyActivity extends SDLActivity {
 			return null;
 		if ("file".equals(uri.getScheme()))
 			return uri.getPath();
+		// (a web address: itself, as a page on the home screen gives it)
+		if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
+			return uri.toString();
 		String name = null;
 		try (Cursor c = getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
 			if (c != null && c.moveToFirst())
@@ -94,6 +97,12 @@ public class CabbyActivity extends SDLActivity {
 		String path = opened(intent);
 		if (path == null)
 			return;
+		// (a program that listens for what's opened while it runs: told,
+		// not started again: desktop.next_opened)
+		if (listening) {
+			cabbyOpened(path);
+			return;
+		}
 		Intent again = new Intent(this, getClass());
 		again.putExtra("org.cabby.opened", path);
 		again.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -244,4 +253,44 @@ public class CabbyActivity extends SDLActivity {
 	public static String cabbyPdfText(int id, int page) { return CabbyPdf.text(id, page); }
 	public static String cabbyPdfFind(int id, int page, String words) { return CabbyPdf.find(id, page, words); }
 	public static String cabbyPdfLinks(int id, int page) { return CabbyPdf.links(id, page); }
+
+	// ---- a page on the home screen (desktop.add_to_home): a shortcut
+	// pinned there, which opens the app with its address
+
+	public boolean cabbyAddToHome(String name, String address, String icon) {
+		try {
+			android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+			if (sm == null || !sm.isRequestPinShortcutSupported())
+				return false;
+			Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(address));
+			open.setClass(this, getClass());
+			android.graphics.drawable.Icon pic = null;
+			if (icon != null && !icon.isEmpty()) {
+				android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(icon);
+				if (b != null)
+					pic = android.graphics.drawable.Icon.createWithBitmap(b);
+			}
+			if (pic == null)
+				pic = android.graphics.drawable.Icon.createWithResource(this, getApplicationInfo().icon);
+			android.content.pm.ShortcutInfo info = new android.content.pm.ShortcutInfo.Builder(this, "page-" + Integer.toHexString(address.hashCode()))
+				.setShortLabel(name.isEmpty() ? address : name)
+				.setIcon(pic)
+				.setIntent(open)
+				.build();
+			return sm.requestPinShortcut(info, null);
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	// ---- what's opened while the program runs (desktop.next_opened):
+	// listened for once it's asked; the C side registers cabbyOpened
+
+	private static volatile boolean listening;
+
+	public static void cabbyListenOpened() {
+		listening = true;
+	}
+
+	static native void cabbyOpened(String what);
 }

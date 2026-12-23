@@ -104,6 +104,9 @@ if [ -f pages.apk ]; then
 		[ $i = 20 ] && { adb exec-out screencap -p > out/pages.png; echo "--- the site"; python3 look.py out/pages.png || true; }
 		sleep 1
 	done
+	# a web address opened with it while it runs: heard (desktop.next_opened)
+	adb shell am start -a android.intent.action.VIEW -d "https://example.org/opened" -n org.cabby.pages/org.cabby.app.CabbyActivity
+	sleep 4
 	adb exec-out screencap -p > out/pages-2.png
 	echo "--- at the end"
 	python3 look.py out/pages-2.png || true
@@ -116,7 +119,8 @@ if [ -f pages.apk ]; then
 	for want in "android: page said hello from the page" "android: page loaded 2 https://example.com/" \
 		    "android: page title Example Domain" "android: page can go back true" "android: page secure true" \
 		    "android: page said script ran: Example Domain" "android: camera picture [1-9][0-9]* x [1-9]" \
-		    "android: pdf pages 1 size 200.0 x 100.0" "android: pdf drawn 400 x 200"; do
+		    "android: pdf pages 1 size 200.0 x 100.0" "android: pdf drawn 400 x 200" "android: pinned true" \
+		    "android: opened https://example.org/opened"; do
 		if grep -qE "$want" out/pages-logcat.txt; then
 			echo "ok: $want"
 		else

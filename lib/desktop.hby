@@ -12,12 +12,17 @@
 //
 // The full reference is desktop.md, next to this file.
 
+use addresses
+
 // ---- the C side (runtime/desktop.c)
 
 extern long cby_desktop_notify str app, str title, str body, long replaces
 extern int cby_desktop_open str what
 extern void cby_desktop_set_app_name str name
 extern int cby_desktop_on_a_mac void
+extern int cby_desktop_add_to_home str name, str address, str icon
+extern long cby_desktop_next_opened void
+extern void cby_desktop_take_text address char dst
 
 // A notification, as the desktop shows them: true if it was shown
 // (false: nothing shows them, as on a computer with no notification
@@ -56,4 +61,30 @@ bool desktop.open const str &What {
 // true on a Mac, false on Linux: for the rare thing that has to differ
 bool desktop.on_a_mac {
 	return cby_desktop_on_a_mac != 0
+}
+
+// A page (or anything the program opens, given as its argument) put on
+// the home screen as an icon of its own, Name under it, Icon its picture
+// (a PNG; "": the program's own): running it runs the program with
+// Address. On a phone, a shortcut pinned to the home screen (Android asks
+// first); on Linux, a .desktop file in the applications folder
+// (~/.local/share/applications), so launchers list it. True if it was put
+// there (false on a Mac, or for a program the interpreter runs).
+bool desktop.add_to_home const str &Name, const str &Address, const str &Icon {
+	return cby_desktop_add_to_home(Name, Address, Icon) != 0
+}
+
+// What's been opened with the program while it runs ("" if nothing has),
+// one at a time: on a phone, a page on the home screen tapped while it's
+// open. Asked for now and then (a timer), it's listened for: before it's
+// asked, a phone's app starts again with it as its argument. On a
+// computer it's always "": each one opened is a program of its own.
+str desktop.next_opened {
+	long Length = cby_desktop_next_opened
+	str Text = " ".repeat(Length)
+	if Length > 0 {
+		address char Room = addresses.of_text Text
+		cby_desktop_take_text Room
+	}
+	return Text
 }
