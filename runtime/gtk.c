@@ -1118,6 +1118,7 @@ void cby_gtk_canvas_part_selected(int64_t id, int64_t i, int on) { (void)i; (voi
 void cby_gtk_canvas_part_value(int64_t id, int64_t i, double v) { (void)i; (void)v; item(id, K_CANVAS); }
 /* (GTK's reader isn't told of parts yet; the canvas takes the keys) */
 void cby_gtk_canvas_focus_part(int64_t id, int64_t i) { (void)i; gtk_widget_grab_focus(item(id, K_CANVAS)->w); }
+void cby_gtk_canvas_focus(int64_t id) { gtk_widget_grab_focus(item(id, K_CANVAS)->w); }
 int64_t cby_gtk_canvas_parts(int64_t id) { return item(id, K_CANVAS)->nparts; }
 
 static GdkRGBA color_of(const char *spec)

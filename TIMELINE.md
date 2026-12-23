@@ -3792,7 +3792,9 @@ phone's own PDF renderer, for CabRead on a phone; and `--app-opens`,
 for an app that's offered in a phone's "Open with" (the file is its
 first argument). Then (#178) the processes library on Android (by the
 phone's own shell), and `gui.one_window`, true on a phone, for a program
-that would otherwise open a second window.
+that would otherwise open a second window; `canvas.focus` (the window's
+keys given to a canvas), and an item hidden with the keys lets them go.
+On a phone, a page hidden puts its keyboard away.
 
 ## Along the way (dates not recorded)
 

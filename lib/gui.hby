@@ -170,6 +170,7 @@ extern void cby_gui_canvas_part_checked long canvas, long part, int on
 extern void cby_gui_canvas_part_selected long canvas, long part, int on
 extern void cby_gui_canvas_part_value long canvas, long part, double value
 extern void cby_gui_canvas_focus_part long canvas, long part
+extern void cby_gui_canvas_focus long canvas
 extern long cby_gui_canvas_parts long canvas
 extern void cby_gui_canvas_clip long canvas, double x, double y, double w, double h
 extern void cby_gui_canvas_unclip long canvas
@@ -500,6 +501,12 @@ object gui.canvas : gui.widget {
 	// Down through a list): the reader says it (-1: none)
 	void focus_part int Part {
 		cby_gui_canvas_focus_part Id, (long)Part
+	}
+
+	// the window's keys given to it: what's typed goes to its on_key (a
+	// canvas shown in another's place: a switcher, a menu)
+	void focus {
+		cby_gui_canvas_focus Id
 	}
 
 	// how many it has, as last drawn

@@ -1376,7 +1376,32 @@ int64_t cby_gui_add_canvas(int64_t box, int width, int height)
 void cby_gui_set_description(int64_t id, const char *text) { set_str(&item(id, 0)->described, text); }
 
 void cby_gui_set_enabled(int64_t id, int on) { item(id, 0)->disabled = !on; dirty(id); }
-void cby_gui_set_visible(int64_t id, int on) { item(id, 0)->hidden = !on; dirty(id); }
+static void set_focus(int64_t win, int64_t id);
+void cby_gui_focus_item(int64_t id);
+
+void cby_gui_set_visible(int64_t id, int on)
+{
+	Item *it = item(id, 0);
+	it->hidden = !on;
+	dirty(id);
+	/* (hidden with the keys, or holding what has them: they're nobody's,
+	 * not a hidden thing's, which would take them and do nothing) */
+	if (!on && it->win > 0 && it->win <= nitems) {
+		int64_t f = items[it->win - 1].focus;
+		for (int64_t k = f; k > 0 && k <= nitems; k = items[k - 1].parent)
+			if (k == id) {
+				set_focus(it->win, 0);
+				break;
+			}
+	}
+}
+
+/* a canvas given the window's keys (what's typed goes to its on_key) */
+void cby_gui_canvas_focus(int64_t id)
+{
+	item(id, K_CANVAS);
+	cby_gui_focus_item(id);
+}
 
 /* colors of the program's own ("": the usual again); rows, columns and
  * windows pass them on to what's in them */

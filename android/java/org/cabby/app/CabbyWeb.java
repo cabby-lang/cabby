@@ -196,6 +196,7 @@ class CabbyWeb {
 			break;
 		case "unfocus":
 			if (w.hasFocus()) {
+				keyboard_away(w);
 				w.clearFocus();
 				CabbyActivity.focusWindow();
 			}
@@ -491,10 +492,22 @@ class CabbyWeb {
 		p.w.setY(p.y);
 		int vis = p.shown ? View.VISIBLE : View.INVISIBLE;
 		if (p.w.getVisibility() != vis) {
-			p.w.setVisibility(vis);
-			if (!p.shown && p.w.hasFocus())
+			if (!p.shown && p.w.hasFocus()) {
+				keyboard_away(p.w);
 				p.w.clearFocus();
+				CabbyActivity.focusWindow();
+			}
+			p.w.setVisibility(vis);
 		}
+	}
+
+	// the phone's keyboard put away (a page's, which stays up on its own
+	// when the page it was typing into is hidden)
+	private void keyboard_away(View v) {
+		android.view.inputmethod.InputMethodManager im =
+			(android.view.inputmethod.InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+		if (im != null)
+			im.hideSoftInputFromWindow(v.getWindowToken(), 0);
 	}
 
 	// what the program asks about a view, as it is now (sent, not asked:
