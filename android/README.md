@@ -140,7 +140,11 @@ Either of these:
 - **Permissions.** An app that uses web pages or the camera asks for the
   camera (and for pages, the microphone and location) only when it's
   used, as Android asks.
-- **What it prints** goes to Android's log. To read it while the app runs:
+- **What it prints** goes to Android's log. A program's test hooks (an
+  environment variable ending in `_TELL` or `_PRINT`, such as CabRead's
+  `CABREAD_TELL`) can be given as it's started: `adb shell am start -e
+  CABREAD_TELL 1 -n org.cabby.cabread/org.cabby.app.CabbyActivity`. Other
+  names can't, so nothing else is changed from outside. To read it while the app runs:
 
       adb logcat -s cabby
 

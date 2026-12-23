@@ -119,6 +119,14 @@ public class CabbyActivity extends SDLActivity {
 			// (what a desktop keeps in /run/user/<id>: Android has no /tmp either)
 			Os.setenv("XDG_RUNTIME_DIR", cache, true);
 			Os.setenv("CABBY_APP_NAME", getApplicationInfo().loadLabel(getPackageManager()).toString(), true);
+			// (a program's test hooks, from what started it: am start -e
+			// CABREAD_TELL 1; only names ending in _TELL or _PRINT, which say
+			// what it does, so nothing else can be changed from outside)
+			Bundle extras = getIntent() == null ? null : getIntent().getExtras();
+			if (extras != null)
+				for (String k : extras.keySet())
+					if (k.matches("[A-Z][A-Z0-9_]*_(TELL|PRINT)") && extras.get(k) instanceof String)
+						Os.setenv(k, extras.getString(k), true);
 		} catch (Exception e) {
 			// (none of these is needed to start)
 		}
