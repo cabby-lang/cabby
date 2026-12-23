@@ -1768,6 +1768,14 @@ makes a zip (or a .tar, .tar.gz or .tar.xz, by its name); `unpack`,
 and 7-Zip do, and `unpack_with_password` reads it (and the old ZipCrypto
 of `zip -e`). The reference page is `lib/archives.md`.
 
+**Network drives: `use shares`.** `shares.connect "smb://nas/Music",
+User, Password` reaches a folder a NAS, Windows or Samba shares, with
+nothing mounted (so on a phone too): `entries` lists a folder,
+`download` and `upload` copy (or `download_part`, a piece at a time, to
+show how far it's got), and `make_folder`, `rename` and `remove` change
+it. `shares.on_server` says what a server shares. It's libsmb2's, loaded
+as it's needed. The reference page is `lib/shares.md`.
+
 **Users: `use users`.** Who's running the program (`users.name`,
 `users.full_name`, `users.groups`), anyone else by name, and, run with
 `sudo`, making them: `users.make "ada", "Ada Lovelace", Password`,

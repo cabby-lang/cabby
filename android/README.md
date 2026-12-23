@@ -156,6 +156,8 @@ Either of these:
 - **One window.** A phone shows one at a time, the whole screen:
   `gui.one_window` is true, so a program that would open another window
   (a private one, a second document) does it in the one it has.
+- **Network drives.** The shares library reaches SMB shares (a NAS,
+  Windows, Samba) directly, with libsmb2 built into the app.
 - **Fingers.** A tap is a click. A canvas with `on_pan` scrolls with a
   swipe (and flings), and one with `on_pinch` zooms with two fingers
   (gui.md, "Fingers").

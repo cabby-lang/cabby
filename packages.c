@@ -98,6 +98,9 @@ static const Need needs[] = {
 	{ "PostgreSQL's libpq", "databases", LOADED, 1, "PostgreSQL databases", "libpq.so.5",
 	  "/opt/homebrew/opt/libpq/lib/libpq.5.dylib /usr/local/opt/libpq/lib/libpq.5.dylib",
 	  "libpq5", "postgresql-libs", "libpq", "libpq5", "libpq" },
+	{ "libsmb2", "shares", LOADED, 0, NULL, "libsmb2.so.6 libsmb2.so.4 libsmb2.so.1", "libsmb2.dylib "
+	  "/opt/homebrew/lib/libsmb2.dylib /usr/local/lib/libsmb2.dylib",
+	  "libsmb2-6|libsmb2-4|libsmb2-1", "libsmb2", "libsmb2", "libsmb2", "libsmb2" },
 	{ "xz", "archives", LOADED, 1, ".xz archives", "liblzma.so.5", "liblzma.5.dylib /usr/lib/liblzma.5.dylib "
 	  "/opt/homebrew/lib/liblzma.5.dylib",
 	  "liblzma5", "xz", "xz-libs", "liblzma5", "xz" },

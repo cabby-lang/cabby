@@ -431,9 +431,9 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		return 1;
 	}
 	int rc = 1;
-	const char *zip_names[24];
-	const char *zip_paths[24];
-	char *owned[24];
+	const char *zip_names[40];
+	const char *zip_paths[40];
+	char *owned[40];
 	int nzip = 0, nowned = 0, built = 0;
 	char ll[4200];
 	snprintf(ll, sizeof ll, "%s/prog.ll", work);
@@ -527,9 +527,16 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			if (nm && strcmp(nm, "databases") == 0)
 				keeps = true;
 		}
-		static const char *const net_libs[] = { "libssl.so", "libcrypto.so", "libcurl.so", "libsqlite3.so" };
-		for (size_t k = 0; k < 4 && nzip < 16; k++) {
-			if (k < 3 ? !connects : !keeps)
+		/* libsmb2, for one that reaches network drives (the shares library) */
+		bool shares = false;
+		for (int i = 0; i < prog->natives.len; i++) {
+			const char *nm = prog->natives.items[i].name;
+			if (nm && strcmp(nm, "shares") == 0)
+				shares = true;
+		}
+		static const char *const net_libs[] = { "libssl.so", "libcrypto.so", "libcurl.so", "libsqlite3.so", "libsmb2.so" };
+		for (size_t k = 0; k < 5 && nzip < 32; k++) {
+			if (k < 3 ? !connects : k == 3 ? !keeps : !shares)
 				continue;
 			char *from = malloc(4600), *in = malloc(64);
 			snprintf(from, 4600, "%s/%s", abi_dir, net_libs[k]);

@@ -3803,7 +3803,9 @@ to a phone's home screen, or a `.desktop` file on Linux) and
 `on_pan` (a swipe, with a fling after) and `on_pinch`, on a phone and a
 touch screen. Recording on a phone (its microphone),
 and a recording's `pitch` and `clarity` (McLeod's method), with
-`keep_only`, for a tuner.
+`keep_only`, for a tuner. The shares library: network drives (SMB)
+reached directly, with nothing mounted (libsmb2's, a phone's built in),
+for CabRider on a phone.
 
 ## Along the way (dates not recorded)
 
