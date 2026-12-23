@@ -3799,9 +3799,7 @@ over the window (`add_floating_canvas`, `float_at`), in gui and gtk, for
 menus and cards under a button. A page's own HTML on a phone has the address
 `about:blank`, as on a computer. `desktop.add_to_home` (a page pinned
 to a phone's home screen, or a `.desktop` file on Linux) and
-`desktop.next_opened`, for one tapped while the program runs. Alarms
-(`desktop.set_alarm`): Android's alarm clock on a phone, and on a computer
-kept for the desktop's ringer (Cabpatch's cabbar), for CabLife. And fingers on a canvas:
+`desktop.next_opened`, for one tapped while the program runs. And fingers on a canvas:
 `on_pan` (a swipe, with a fling after) and `on_pinch`, on a phone and a
 touch screen. Recording on a phone (its microphone),
 and a recording's `pitch` and `clarity` (McLeod's method), with
@@ -3810,7 +3808,8 @@ reached directly, with nothing mounted (libsmb2's, a phone's built in),
 for CabRider on a phone. Then (#179) the look library (`use look`): the look
 every Cabpatch program drew with, from a copy of its own in each
 (thirteen, drifting apart), made one: the colors by name, the sizes,
-cards, buttons, switches and all their icons, following the desktop's look.
+cards, buttons, switches and all their icons, following the desktop's look. Alarms (`desktop.set_alarm`): Android's alarm clock on a phone, and on
+a computer kept for the desktop's ringer (Cabpatch's cabbar), for CabLife.
 
 ## Along the way (dates not recorded)
 
