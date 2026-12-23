@@ -2,12 +2,15 @@
 // `use gui`: Android's own WebView, laid over the window), run by
 // tests/android/run_emulator_tests.sh: a page of the program's own, whose
 // script sends it a message, then a site, with its title and the way back;
-// then the phone's camera (the emulator's pretend one), a picture from it.
+// then the phone's camera (the emulator's pretend one), a picture from it,
+// and a PDF (Android's own renderer) drawn.
 use gui
 use web
 use time
 use camera
 use images
+use pdfs
+use files
 
 object pages : gui.window {
 	gui.label Said
@@ -45,6 +48,7 @@ object pages : gui.window {
 	}
 
 	void pictures {
+		a_pdf
 		list camera.device All = camera.cameras
 		println "android: cameras", All.length
 		if All.length == 0 {
@@ -65,6 +69,27 @@ object pages : gui.window {
 		}
 		println "android: camera picture", P.width, "x", P.height
 		S.close
+	}
+
+	// a PDF of one page, 200 by 100 points, written here (its table of
+	// where things are left out: a reader finds them itself), then read
+	void a_pdf {
+		str Page = "BT /F1 24 Tf 20 40 Td (Hello) Tj ET"
+		str Pdf = "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+		Pdf += "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+		Pdf += "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n"
+		Pdf += "4 0 obj << /Length " + Page.length.text + " >> stream\n" + Page + "\nendstream endobj\n"
+		Pdf += "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n"
+		Pdf += "trailer << /Root 1 0 R >>\n%%EOF\n"
+		files.write "hello.pdf", Pdf
+		if !pdfs.can_open("hello.pdf") {
+			println "android: pdf can't be opened:", pdfs.problem
+			return
+		}
+		pdfs.document D = pdfs.open "hello.pdf"
+		println "android: pdf pages", D.pages, "size", D.page_width(0), "x", D.page_height(0)
+		images.picture Drawn = D.page_picture 0, 2.0
+		println "android: pdf drawn", Drawn.width, "x", Drawn.height
 	}
 
 	void to_the_site {

@@ -46,6 +46,7 @@ typedef struct CompileOptions {
 	const char *app_id;            /* --app-id: its id (org.cabby.hello) */
 	const char *app_version;       /* --app-version: 1.2.0 (versionName; versionCode 10200) */
 	bool release;                  /* --release: signed with a key of one's own, not the debug key */
+	const char *app_opens;         /* --app-opens: the kinds of file it opens ("application/pdf"), for "Open with" */
 } CompileOptions;
 
 /* Writes the LLVM IR module for the program. */

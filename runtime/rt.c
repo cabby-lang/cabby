@@ -324,6 +324,10 @@ static _Noreturn void panic_caught(const char *fmt, va_list ap)
 	_longjmp(t->jb, 1);
 }
 
+#ifdef __ANDROID__
+static void log_finish(void);
+#endif
+
 _Noreturn void rt_panic(const char *file, int line, int col, const char *fmt, ...)
 {
 	if (try_top) {
@@ -357,6 +361,9 @@ _Noreturn void rt_panic(const char *file, int line, int col, const char *fmt, ..
 	fflush(stderr);
 	if (rt_panic_jmp)
 		longjmp(*(jmp_buf *)rt_panic_jmp, 1);
+#ifdef __ANDROID__
+	log_finish();   /* (_exit skips atexit: what it said would be lost, not in Android's log) */
+#endif
 	_exit(RT_PANIC_EXIT);
 }
 

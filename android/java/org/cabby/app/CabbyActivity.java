@@ -11,6 +11,13 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.provider.OpenableColumns;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,6 +36,76 @@ public class CabbyActivity extends SDLActivity {
 		return "main";
 	}
 
+	// ---- a file opened with the app ("Open with", cabby -c --app-opens):
+	// copied into the cache (another app's file is lent, not a path), and
+	// the program's first argument, as a file named on a command line is
+
+	@Override
+	protected String[] getArguments() {
+		String path = opened(getIntent());
+		return path == null ? new String[0] : new String[] { path };
+	}
+
+	private String opened(Intent intent) {
+		if (intent == null)
+			return null;
+		// (copied already, before it started again)
+		String copied = intent.getStringExtra("org.cabby.opened");
+		if (copied != null)
+			return copied;
+		Uri uri = null;
+		if (Intent.ACTION_VIEW.equals(intent.getAction()))
+			uri = intent.getData();
+		else if (Intent.ACTION_SEND.equals(intent.getAction()))
+			uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+		if (uri == null)
+			return null;
+		if ("file".equals(uri.getScheme()))
+			return uri.getPath();
+		String name = null;
+		try (Cursor c = getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+			if (c != null && c.moveToFirst())
+				name = c.getString(0);
+		} catch (Exception e) {
+			// (no name given)
+		}
+		if (name == null || name.isEmpty())
+			name = uri.getLastPathSegment() == null ? "opened" : uri.getLastPathSegment();
+		name = name.replace('/', '_');
+		File dir = new File(getCacheDir(), "opened");
+		dir.mkdirs();
+		File out = new File(dir, name);
+		try (InputStream in = getContentResolver().openInputStream(uri); OutputStream o = new FileOutputStream(out)) {
+			byte[] buf = new byte[65536];
+			int n;
+			while ((n = in.read(buf)) > 0)
+				o.write(buf, 0, n);
+		} catch (Exception e) {
+			return null;
+		}
+		return out.getAbsolutePath();
+	}
+
+	// a file opened while the program runs: it starts again with it (its
+	// arguments are given once, as it starts)
+	@Override
+	protected void onNewIntent(Intent intent) {
+		super.onNewIntent(intent);
+		String path = opened(intent);
+		if (path == null)
+			return;
+		Intent again = new Intent(this, getClass());
+		again.putExtra("org.cabby.opened", path);
+		again.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+		PendingIntent p = PendingIntent.getActivity(this, 7100, again,
+							    PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+		android.app.AlarmManager alarms = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+		if (alarms != null)
+			alarms.set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, p);
+		finishAndRemoveTask();
+		Runtime.getRuntime().exit(0);
+	}
+
 	@Override
 	protected void onCreate(Bundle state) {
 		try {
@@ -42,6 +119,14 @@ public class CabbyActivity extends SDLActivity {
 			// (what a desktop keeps in /run/user/<id>: Android has no /tmp either)
 			Os.setenv("XDG_RUNTIME_DIR", cache, true);
 			Os.setenv("CABBY_APP_NAME", getApplicationInfo().loadLabel(getPackageManager()).toString(), true);
+			// (a program's test hooks, from what started it: am start -e
+			// CABREAD_TELL 1; only names ending in _TELL or _PRINT, which say
+			// what it does, so nothing else can be changed from outside)
+			Bundle extras = getIntent() == null ? null : getIntent().getExtras();
+			if (extras != null)
+				for (String k : extras.keySet())
+					if (k.matches("[A-Z][A-Z0-9_]*_(TELL|PRINT)") && extras.get(k) instanceof String)
+						Os.setenv(k, extras.getString(k), true);
 		} catch (Exception e) {
 			// (none of these is needed to start)
 		}
@@ -146,4 +231,17 @@ public class CabbyActivity extends SDLActivity {
 			return;
 		super.onRequestPermissionsResult(code, permissions, results);
 	}
+
+	// ---- use pdfs (CabbyPdf.java, through runtime/pdfs_android.h): found
+	// from the activity's class, which any thread's JNI can reach
+
+	public static int cabbyPdfOpen(String path) { return CabbyPdf.open(path); }
+	public static String cabbyPdfProblem() { return CabbyPdf.problem; }
+	public static void cabbyPdfClose(int id) { CabbyPdf.close(id); }
+	public static int cabbyPdfPages(int id) { return CabbyPdf.pages(id); }
+	public static float[] cabbyPdfSizes(int id) { return CabbyPdf.sizes(id); }
+	public static int[] cabbyPdfDraw(int id, int page, int w, int h) { return CabbyPdf.draw(id, page, w, h); }
+	public static String cabbyPdfText(int id, int page) { return CabbyPdf.text(id, page); }
+	public static String cabbyPdfFind(int id, int page, String words) { return CabbyPdf.find(id, page, words); }
+	public static String cabbyPdfLinks(int id, int page) { return CabbyPdf.links(id, page); }
 }

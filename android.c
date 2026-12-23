@@ -637,8 +637,40 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		"      <intent-filter>\n"
 		"        <action android:name=\"android.intent.action.MAIN\" />\n"
 		"        <category android:name=\"android.intent.category.LAUNCHER\" />\n"
-		"      </intent-filter>\n"
-		"    </activity>\n"
+		"      </intent-filter>\n");
+	/* --app-opens: offered in "Open with" for those kinds of file (the file
+	 * comes to the program as its first argument: CabbyActivity) */
+	if (opt->app_opens && *opt->app_opens) {
+		fprintf(f, "      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.VIEW\" />\n"
+			"        <action android:name=\"android.intent.action.SEND\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
+			"        <category android:name=\"android.intent.category.BROWSABLE\" />\n"
+			"        <data android:scheme=\"content\" />\n"
+			"        <data android:scheme=\"file\" />\n");
+		char type[128];
+		for (const char *p = opt->app_opens; *p;) {
+			while (*p == ' ' || *p == ',')
+				p++;
+			size_t n = strcspn(p, " ,");
+			if (!n)
+				break;
+			snprintf(type, sizeof type, "%.*s", (int)(n < sizeof type ? n : sizeof type - 1), p);
+			p += n;
+			bool fine = strchr(type, '/') != NULL;
+			for (char *c = type; *c; c++)
+				if (!(isalnum((unsigned char)*c) || strchr("/*.+-_", *c)))
+					fine = false;
+			if (!fine) {
+				fprintf(stderr, "cabby: --app-opens takes kinds of file such as application/pdf or image/*: not '%s'\n", type);
+				fclose(f);
+				goto out;
+			}
+			fprintf(f, "        <data android:mimeType=\"%s\" />\n", type);
+		}
+		fprintf(f, "      </intent-filter>\n");
+	}
+	fprintf(f, "    </activity>\n"
 		"  </application>\n"
 		"</manifest>\n");
 	fclose(f);

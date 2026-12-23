@@ -13,6 +13,18 @@ emulator (x86_64). The app's name on the phone is the file's name
 If there's a picture beside the program with its name (`hello.png`, square,
 192×192 is plenty), that's the app's icon. Otherwise it's Cabby's cabbage.
 
+A phone has no command line, so a file comes to an app as "Open with"
+does it (from Files, Downloads, a mail). `--app-opens` names the kinds of
+file it's offered for, and the file comes to the program as its first
+argument (`Argv[1]`), as a file named on a computer's command line does:
+
+    cabby -c cabread.cby --android --app-opens "application/pdf"
+    cabby -c cabview.cby --android --app-opens "image/*"
+
+(The file is copied into the app's cache first: another app's file is
+lent, not a path. Opened while the app is running, the app starts again
+with it.)
+
 Its version is 1.0.0 unless it's given: `--app-version 1.2.3`. Android
 compares versions by a number made from it (10203), so each must be higher
 than the last for one to install over it.
@@ -95,6 +107,11 @@ Either of these:
   also `$HOME`. `files.write "notes.txt", ...` keeps a file there, and it's
   still there the next time the app opens. Android empties the cache
   (`$TMPDIR`) when it wants.
+- **PDFs.** `use pdfs` is Android's own PDF renderer (phones don't have
+  Poppler): pages drawn, and their sizes. A page's text, finding words and
+  its links come from Android 15 on (before that, "" and empty lists). A
+  document's title, author and contents aren't given: "" and an empty
+  list.
 - **Databases.** The databases library's SQLite is built for Android
   with the rest (`make android`) and put in the app of a program that
   uses it (Android's own SQLite isn't one apps can load). PostgreSQL
@@ -123,7 +140,11 @@ Either of these:
 - **Permissions.** An app that uses web pages or the camera asks for the
   camera (and for pages, the microphone and location) only when it's
   used, as Android asks.
-- **What it prints** goes to Android's log. To read it while the app runs:
+- **What it prints** goes to Android's log. A program's test hooks (an
+  environment variable ending in `_TELL` or `_PRINT`, such as CabRead's
+  `CABREAD_TELL`) can be given as it's started: `adb shell am start -e
+  CABREAD_TELL 1 -n org.cabby.cabread/org.cabby.app.CabbyActivity`. Other
+  names can't, so nothing else is changed from outside. To read it while the app runs:
 
       adb logcat -s cabby
 

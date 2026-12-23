@@ -47,6 +47,8 @@ static void usage(FILE *f)
 		"                            --app-id <id>      its id (default: org.cabby.<file's name>)\n"
 		"                            --app-version <v>  its version (default: 1.0.0)\n"
 		"                            --release          signed with your own key ($CABBY_ANDROID_KEYSTORE)\n"
+		"                            --app-opens <types> offered in \"Open with\" for those files (\"application/pdf\",\n"
+		"                                               \"image/*\"; a space between): the file is its first argument\n"
 		"  --check <file>        type- and ownership-check only\n"
 		"  --missing [file]      what Cabby's libraries need that isn't installed (a program's, or all),\n"
 		"                        and the package for each\n"
@@ -156,7 +158,7 @@ int main(int argc, char **argv)
 	bool checked = false;
 	bool wasm = false;
 	bool android = false;
-	const char *app_name = NULL, *app_id = NULL, *app_version = NULL;
+	const char *app_name = NULL, *app_id = NULL, *app_version = NULL, *app_opens = NULL;
 	bool release = false;
 	int prog_argc = 0;
 	char **prog_argv = NULL;
@@ -226,6 +228,10 @@ int main(int argc, char **argv)
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--app-version") == 0 && i + 1 < argc) {
 			app_version = argv[++i];
+			continue;
+		}
+		if (mode == MODE_COMPILE && strcmp(a, "--app-opens") == 0 && i + 1 < argc) {
+			app_opens = argv[++i];
 			continue;
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--release") == 0) {
@@ -345,7 +351,7 @@ int main(int argc, char **argv)
 		break;
 	}
 	case MODE_COMPILE: {
-		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id, app_version, release };
+		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id, app_version, release, app_opens };
 		rc = compile_program(&sema, path, &co);
 		break;
 	}

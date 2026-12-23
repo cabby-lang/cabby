@@ -75,6 +75,23 @@ for want in "${WANT[@]}"; do
 	fi
 done
 
+# ---- hello opened with a file (as "Open with" does: --app-opens): the
+# file's path its first argument
+adb shell am force-stop org.cabby.hello
+sleep 2
+adb logcat -c
+adb shell am start -W -a android.intent.action.VIEW -t application/pdf -d file:///sdcard/Download/given.pdf \
+	-n org.cabby.hello/org.cabby.app.CabbyActivity
+for i in $(seq 20); do
+	adb logcat -d -s cabby | grep -q "android: given" && break
+	sleep 1
+done
+if adb logcat -d -s cabby | grep -q "android: given /sdcard/Download/given.pdf"; then
+	echo "ok: opened with a file, its path the first argument"
+else
+	echo "MISSING: android: given /sdcard/Download/given.pdf"; fail=1
+fi
+
 # ---- pages.apk: a page of its own, a site, then the camera
 if [ -f pages.apk ]; then
 	adb install -r pages.apk || exit 1
@@ -98,7 +115,8 @@ if [ -f pages.apk ]; then
 	grep -E "cabby|chromium|AndroidRuntime|DEBUG|Camera" out/pages-logcat.txt | grep -v glBind | tail -60
 	for want in "android: page said hello from the page" "android: page loaded 2 https://example.com/" \
 		    "android: page title Example Domain" "android: page can go back true" "android: page secure true" \
-		    "android: page said script ran: Example Domain" "android: camera picture [1-9][0-9]* x [1-9]"; do
+		    "android: page said script ran: Example Domain" "android: camera picture [1-9][0-9]* x [1-9]" \
+		    "android: pdf pages 1 size 200.0 x 100.0" "android: pdf drawn 400 x 200"; do
 		if grep -qE "$want" out/pages-logcat.txt; then
 			echo "ok: $want"
 		else
