@@ -954,9 +954,17 @@ void cby_gui_window_set_title(int64_t win, const char *title)
 
 static int auto_room(int edges, int w, int h);
 
+static int pretend_phone(void);
+static int phone_w, phone_h;
+
 void cby_gui_window_set_size(int64_t win, int width, int height)
 {
 	Item *w = item(win, K_WINDOW);
+	/* (a pretend phone: its screen's size, whatever's asked) */
+	if (pretend_phone()) {
+		width = phone_w;
+		height = phone_h;
+	}
 	w->width = width;
 	w->height = height;
 	w->sized = 1;
@@ -1045,13 +1053,25 @@ void cby_gui_keep_screen_on(bool on)
 
 bool cby_gui_screen_kept_on(void) { return keep_screen_on; }
 
-/* whether the screen shows one window at a time (a phone's) */
+/* whether the screen shows one window at a time (a phone's); on a
+ * computer, CABBY_GUI_PHONE=412x860 makes it one, for a program's tests
+ * and pictures of how it looks there */
+static int pretend_phone(void)
+{
+	static int known = -1;
+	if (known < 0) {
+		const char *p = getenv("CABBY_GUI_PHONE");
+		known = p && sscanf(p, "%dx%d", &phone_w, &phone_h) == 2 && phone_w > 0 && phone_h > 0;
+	}
+	return known;
+}
+
 bool cby_gui_one_window(void)
 {
 #ifdef __ANDROID__
 	return true;
 #else
-	return false;
+	return pretend_phone();
 #endif
 }
 

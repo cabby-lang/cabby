@@ -1228,6 +1228,9 @@ Under a script, gui draws its windows off screen, so no display is needed,
 and always in the light look. Cabby's own tests run its window tutorials
 this way (and with gtk, on a virtual display, `xvfb-run`).
 
+
+**As a phone.** `CABBY_GUI_PHONE=412x860` runs a program as if on a phone: `gui.one_window` is true, and its window is the phone's screen's size, whatever `set_size` asks. A program's phone layout can be tested, and pictured, on a computer.
+
 ## The look
 
 Every window's drawn with one look: its colors, how round its corners are,
