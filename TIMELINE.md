@@ -3808,7 +3808,8 @@ reached directly, with nothing mounted (libsmb2's, a phone's built in),
 for CabRider on a phone. Then (#179) the look library (`use look`): the look
 every Cabpatch program drew with, from a copy of its own in each
 (thirteen, drifting apart), made one: the colors by name, the sizes,
-cards, buttons, switches and all their icons, following the desktop's look.
+cards, buttons, switches and all their icons, following the desktop's look. Alarms (`desktop.set_alarm`): Android's alarm clock on a phone, and on
+a computer kept for the desktop's ringer (Cabpatch's cabbar), for CabLife.
 
 ## Along the way (dates not recorded)
 

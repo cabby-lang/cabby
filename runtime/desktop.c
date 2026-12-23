@@ -48,6 +48,7 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/wait.h>
+#include <signal.h>
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
@@ -2223,6 +2224,375 @@ int cby_desktop_add_to_home(const char *name, const char *address, const char *i
 	return ok;
 #endif
 }
+
+/* ---- alarms: rung at a time, with a title, though the program's closed.
+ * On a phone, Android's alarm clock (AlarmManager.setAlarmClock: the alarm
+ * shown in the status bar, rung over the lock screen) opens the app with
+ * it, its alarm tone playing (desktop.alarm_ringing, desktop.stop_alarm).
+ * On a computer, a file each in $XDG_DATA_HOME/alarms, rung by whatever
+ * rings them there (Cabpatch's cabbar), which keeps its pid in .ringer. */
+
+#ifndef __ANDROID__
+static void alarm_folder(char *out, size_t n)
+{
+	const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+	if (xdg && *xdg)
+		snprintf(out, n, "%s/alarms", xdg);
+	else
+		snprintf(out, n, "%s/.local/share/alarms", home ? home : "/tmp");
+}
+
+/* the program's name, as its alarms are kept under (the interpreter's:
+ * "cabby") */
+static void alarm_program(char *out, size_t n)
+{
+	char exe[4096];
+	ssize_t got = readlink("/proc/self/exe", exe, sizeof exe - 1);
+	if (got <= 0) {
+		snprintf(out, n, "cabby");
+		return;
+	}
+	exe[got] = 0;
+	const char *prog = strrchr(exe, '/') ? strrchr(exe, '/') + 1 : exe;
+	snprintf(out, n, "%s", prog);
+}
+
+/* an alarm's file: program-id, the id's letters plain */
+static void alarm_file(char *out, size_t n, const char *id)
+{
+	char dir[4096], prog[256], slug[200];
+	alarm_folder(dir, sizeof dir);
+	alarm_program(prog, sizeof prog);
+	size_t k = 0;
+	for (const char *c = id; *c && k < sizeof slug - 1; c++)
+		slug[k++] = isalnum((unsigned char)*c) || *c == '-' || *c == '_' || *c == '.' ? *c : '_';
+	slug[k] = 0;
+	snprintf(out, n, "%s/%s-%s.alarm", dir, prog, slug);
+}
+
+static void one_line(FILE *f, const char *s)
+{
+	for (; s && *s; s++)
+		fputc(*s == '\n' || *s == '\r' ? ' ' : *s, f);
+}
+#endif
+
+#ifdef __ANDROID__
+/* a call to the activity: (Ljava/lang/String;JLjava/lang/String;)Z and the like */
+static jobject alarm_call(const char *method, const char *sig, int *ok_out, const char *id, int64_t at, const char *title, int kind)
+{
+	*ok_out = 0;
+	jobject act;
+	JNIEnv *env = android_env(&act);
+	if (!env)
+		return NULL;
+	jclass cls = (*env)->GetObjectClass(env, act);
+	jmethodID m = (*env)->GetMethodID(env, cls, method, sig);
+	jobject got = NULL;
+	if (m) {
+		jstring i = (*env)->NewStringUTF(env, id ? id : "");
+		jstring t = (*env)->NewStringUTF(env, title ? title : "");
+		if (kind == 0)
+			*ok_out = (*env)->CallBooleanMethod(env, act, m, i, (jlong)at, t);
+		else if (kind == 1)
+			*ok_out = (*env)->CallBooleanMethod(env, act, m, i);
+		else
+			got = (*env)->CallObjectMethod(env, act, m);
+		(*env)->DeleteLocalRef(env, i);
+		(*env)->DeleteLocalRef(env, t);
+	}
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		*ok_out = 0;
+		got = NULL;
+	}
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, act);
+	return got;
+}
+
+static char *alarm_text(const char *method)
+{
+	int ok;
+	jobject act;
+	JNIEnv *env = android_env(&act);
+	if (!env)
+		return NULL;
+	(*env)->DeleteLocalRef(env, act);
+	jstring s = (jstring)alarm_call(method, "()Ljava/lang/String;", &ok, NULL, 0, NULL, 2);
+	if (!s)
+		return NULL;
+	const char *c = (*env)->GetStringUTFChars(env, s, NULL);
+	char *out = strdup(c ? c : "");
+	if (c)
+		(*env)->ReleaseStringUTFChars(env, s, c);
+	(*env)->DeleteLocalRef(env, s);
+	return out;
+}
+#endif
+
+int cby_desktop_set_alarm(const char *id, int64_t at, const char *title)
+{
+	if (!id || !*id)
+		return 0;
+#ifdef __ANDROID__
+	int ok;
+	alarm_call("cabbySetAlarm", "(Ljava/lang/String;JLjava/lang/String;)Z", &ok, id, at * 1000, title, 0);
+	return ok;
+#else
+	char dir[4096], path[4400];
+	alarm_folder(dir, sizeof dir);
+	char parent[4096];
+	snprintf(parent, sizeof parent, "%s", dir);
+	char *slash = strrchr(parent, '/');
+	if (slash) {
+		*slash = 0;
+		mkdir(parent, 0755);
+	}
+	mkdir(dir, 0700);
+	alarm_file(path, sizeof path, id);
+	char tmp[4500];
+	snprintf(tmp, sizeof tmp, "%s.new", path);
+	FILE *f = fopen(tmp, "w");
+	if (!f)
+		return 0;
+	char prog[256];
+	alarm_program(prog, sizeof prog);
+	fprintf(f, "id ");
+	one_line(f, id);
+	fprintf(f, "\nat %lld\ntitle ", (long long)at);
+	one_line(f, title);
+	fprintf(f, "\nprogram %s\n", prog);
+	if (fclose(f) != 0)
+		return 0;
+	return rename(tmp, path) == 0;
+#endif
+}
+
+int cby_desktop_cancel_alarm(const char *id)
+{
+	if (!id || !*id)
+		return 0;
+#ifdef __ANDROID__
+	int ok;
+	alarm_call("cabbyCancelAlarm", "(Ljava/lang/String;)Z", &ok, id, 0, NULL, 1);
+	return ok;
+#else
+	char path[4400];
+	alarm_file(path, sizeof path, id);
+	return unlink(path) == 0;
+#endif
+}
+
+/* this program's alarms: "id<TAB>at" a line each */
+int64_t cby_desktop_alarms(void)
+{
+#ifdef __ANDROID__
+	return give_text(alarm_text("cabbyAlarms"));
+#else
+	char dir[4096], prog[256];
+	alarm_folder(dir, sizeof dir);
+	alarm_program(prog, sizeof prog);
+	DIR *d = opendir(dir);
+	size_t cap = 256, len = 0;
+	char *out = malloc(cap);
+	out[0] = 0;
+	if (d) {
+		struct dirent *e;
+		size_t pl = strlen(prog);
+		while ((e = readdir(d))) {
+			size_t nl = strlen(e->d_name);
+			if (strncmp(e->d_name, prog, pl) != 0 || e->d_name[pl] != '-' || nl < 6 || strcmp(e->d_name + nl - 6, ".alarm") != 0)
+				continue;
+			char path[8300];
+			snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+			FILE *f = fopen(path, "r");
+			if (!f)
+				continue;
+			char line[2048], id[1024] = "";
+			long long at = 0;
+			while (fgets(line, sizeof line, f)) {
+				line[strcspn(line, "\n")] = 0;
+				if (!strncmp(line, "id ", 3))
+					snprintf(id, sizeof id, "%s", line + 3);
+				else if (!strncmp(line, "at ", 3))
+					at = atoll(line + 3);
+			}
+			fclose(f);
+			if (!*id)
+				continue;
+			char row[1100];
+			for (char *c = id; *c; c++)
+				if (*c == '\t')
+					*c = ' ';
+			int k = snprintf(row, sizeof row, "%s\t%lld\n", id, at);
+			while (len + (size_t)k + 1 > cap)
+				out = realloc(out, cap *= 2);
+			memcpy(out + len, row, (size_t)k + 1);
+			len += (size_t)k;
+		}
+		closedir(d);
+	}
+	return give_text(out);
+#endif
+}
+
+/* the alarm ringing for the program ("" for none): on a phone, the app
+ * opened by one (taken: asked once); on a computer, the ringer rings them */
+int64_t cby_desktop_alarm_ringing(void)
+{
+#ifdef __ANDROID__
+	return give_text(alarm_text("cabbyAlarmRinging"));
+#else
+	return give_text(NULL);
+#endif
+}
+
+void cby_desktop_stop_alarm(void)
+{
+#ifdef __ANDROID__
+	char *t = alarm_text("cabbyStopAlarm");
+	free(t);
+#endif
+}
+
+/* whether alarms ring here: on a phone, always; on a computer, while a
+ * ringer runs (its pid in the folder's .ringer) */
+int cby_desktop_alarms_ring(void)
+{
+#ifdef __ANDROID__
+	return 1;
+#else
+	char dir[4096], path[4200];
+	alarm_folder(dir, sizeof dir);
+	snprintf(path, sizeof path, "%s/.ringer", dir);
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return 0;
+	long pid = 0;
+	if (fscanf(f, "%ld", &pid) != 1)
+		pid = 0;
+	fclose(f);
+	return pid > 0 && kill((pid_t)pid, 0) == 0;
+#endif
+}
+
+#ifndef __ANDROID__
+/* ---- the ringer's side (Cabpatch's cabbar): every program's alarms, and
+ * itself said to be the ringer */
+
+/* every alarm: "file<TAB>at<TAB>program<TAB>title" a line each */
+int64_t cby_desktop_every_alarm(void)
+{
+	char dir[4096];
+	alarm_folder(dir, sizeof dir);
+	DIR *d = opendir(dir);
+	size_t cap = 256, len = 0;
+	char *out = malloc(cap);
+	out[0] = 0;
+	if (d) {
+		struct dirent *e;
+		while ((e = readdir(d))) {
+			size_t nl = strlen(e->d_name);
+			if (nl < 7 || strcmp(e->d_name + nl - 6, ".alarm") != 0)
+				continue;
+			char path[8300];
+			snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+			FILE *f = fopen(path, "r");
+			if (!f)
+				continue;
+			char line[2048], title[1024] = "", prog[256] = "";
+			long long at = 0;
+			while (fgets(line, sizeof line, f)) {
+				line[strcspn(line, "\n")] = 0;
+				for (char *c = line; *c; c++)
+					if (*c == '\t')
+						*c = ' ';
+				if (!strncmp(line, "at ", 3))
+					at = atoll(line + 3);
+				else if (!strncmp(line, "title ", 6))
+					snprintf(title, sizeof title, "%s", line + 6);
+				else if (!strncmp(line, "program ", 8))
+					snprintf(prog, sizeof prog, "%s", line + 8);
+			}
+			fclose(f);
+			size_t need = strlen(path) + strlen(title) + strlen(prog) + 40;
+			while (len + need + 1 > cap)
+				out = realloc(out, cap *= 2);
+			len += (size_t)snprintf(out + len, cap - len, "%s\t%lld\t%s\t%s\n", path, at, prog, title);
+		}
+		closedir(d);
+	}
+	return give_text(out);
+}
+
+/* an alarm's file, its time moved (snoozed) */
+int cby_desktop_move_alarm(const char *path, int64_t at)
+{
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return 0;
+	char *text = NULL;
+	size_t cap = 0, len = 0;
+	char line[2048];
+	while (fgets(line, sizeof line, f)) {
+		char row[2100];
+		if (!strncmp(line, "at ", 3))
+			snprintf(row, sizeof row, "at %lld\n", (long long)at);
+		else
+			snprintf(row, sizeof row, "%s", line);
+		size_t k = strlen(row);
+		if (len + k + 1 > cap)
+			text = realloc(text, cap = (len + k + 1) * 2);
+		memcpy(text + len, row, k + 1);
+		len += k;
+	}
+	fclose(f);
+	if (!text)
+		return 0;
+	f = fopen(path, "w");
+	int ok = f && fputs(text, f) >= 0;
+	if (f)
+		ok = fclose(f) == 0 && ok;
+	free(text);
+	return ok;
+}
+
+/* an alarm's file taken away (only an alarm's) */
+int cby_desktop_forget_alarm_file(const char *path)
+{
+	size_t n = path ? strlen(path) : 0;
+	if (n < 7 || strcmp(path + n - 6, ".alarm") != 0)
+		return 0;
+	return unlink(path) == 0;
+}
+
+/* this program rings them: its pid kept where programs look */
+int cby_desktop_ring_alarms(void)
+{
+	char dir[4096], path[4200];
+	alarm_folder(dir, sizeof dir);
+	char parent[4096];
+	snprintf(parent, sizeof parent, "%s", dir);
+	char *slash = strrchr(parent, '/');
+	if (slash) {
+		*slash = 0;
+		mkdir(parent, 0755);
+	}
+	mkdir(dir, 0700);
+	snprintf(path, sizeof path, "%s/.ringer", dir);
+	FILE *f = fopen(path, "w");
+	if (!f)
+		return 0;
+	fprintf(f, "%ld\n", (long)getpid());
+	return fclose(f) == 0;
+}
+#else
+int64_t cby_desktop_every_alarm(void) { return give_text(NULL); }
+int cby_desktop_move_alarm(const char *path, int64_t at) { (void)path, (void)at; return 0; }
+int cby_desktop_ring_alarms(void) { return 0; }
+int cby_desktop_forget_alarm_file(const char *path) { (void)path; return 0; }
+#endif
 
 /* ---- what's opened with the running program: an address (a page pinned
  * to a phone's home screen, tapped while it's open), one at a time. Asked

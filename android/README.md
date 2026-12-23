@@ -120,6 +120,10 @@ Either of these:
   notifications, in a channel of the app's own. The first time, Android
   13 and later ask whether the app may; until it's allowed, `notify`
   says no. Touching one opens the app.
+- **Alarms.** `desktop.set_alarm` is Android's alarm clock: at its time
+  the phone's woken, the app opened over the lock screen with the alarm
+  tone playing, and `desktop.alarm_ringing` says which (desktop.md,
+  "Alarms").
 - **Sound.** The sound library plays through the phone's own sound
   (AAudio, or OpenSL ES before Android 8.1): sound files, music, notes and MIDI; and records from its
   microphone (Android asks first, as the first recording starts), its

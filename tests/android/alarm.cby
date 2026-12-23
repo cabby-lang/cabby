@@ -1,0 +1,37 @@
+// Cabby's Android check of alarms (tests/android/run_emulator_tests.sh):
+// one set for 25 seconds on (desktop.set_alarm: Android's alarm clock),
+// listed; then, the app put away, it rings, and the app hears which
+// (desktop.alarm_ringing), and stops its tone.
+use gui
+use desktop
+use time
+
+object alarming : gui.window {
+	gui.label Said
+
+	void build {
+		set_title "Alarms"
+		Said = add_label "An alarm in 25 seconds"
+		long Now = (long)time.now / 1000000000
+		println "android: alarm set", desktop.set_alarm("check-1", Now + 25, "Cabby's alarm check")
+		println "android: alarms", desktop.alarms.join(" ")
+		println "android: alarms ring", desktop.alarms_ring
+		every time.milliseconds(500), listen
+	}
+
+	void listen {
+		str Id = desktop.alarm_ringing
+		if Id.length > 0 {
+			println "android: alarm rang", Id
+			Said.set_text "Rang: " + Id
+			desktop.stop_alarm
+			println "android: alarms after", desktop.alarms.length
+		}
+	}
+}
+
+int main {
+	alarming A
+	A.run
+	return 0
+}

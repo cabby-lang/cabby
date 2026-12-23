@@ -22,6 +22,16 @@ extern void cby_desktop_set_app_name str name
 extern int cby_desktop_on_a_mac void
 extern int cby_desktop_add_to_home str name, str address, str icon
 extern long cby_desktop_next_opened void
+extern int cby_desktop_set_alarm str id, long at, str title
+extern int cby_desktop_cancel_alarm str id
+extern long cby_desktop_alarms void
+extern long cby_desktop_alarm_ringing void
+extern void cby_desktop_stop_alarm void
+extern int cby_desktop_alarms_ring void
+extern long cby_desktop_every_alarm void
+extern int cby_desktop_move_alarm str path, long at
+extern int cby_desktop_ring_alarms void
+extern int cby_desktop_forget_alarm_file str path
 extern void cby_desktop_take_text address char dst
 
 // A notification, as the desktop shows them: true if it was shown
@@ -79,6 +89,101 @@ bool desktop.add_to_home const str &Name, const str &Address, const str &Icon {
 // open. Asked for now and then (a timer), it's listened for: before it's
 // asked, a phone's app starts again with it as its argument. On a
 // computer it's always "": each one opened is a program of its own.
+// ---- alarms: rung at their time, though the program's closed
+
+// An alarm, Id the program's own name for it (set again, it's moved): At
+// is when, in seconds since 1970 (UTC: (long)time.now / 1000000000), Title
+// what's said. On a phone it's Android's alarm clock: shown in the status
+// bar, rung over the lock screen with the phone's alarm tone, the app
+// opened with it (desktop.alarm_ringing says which). On a computer it's
+// kept for the desktop's ringer (Cabpatch's cabbar) to ring, with a card
+// and a sound, Stop and Snooze. False if it couldn't be kept.
+bool desktop.set_alarm const str &Id, long At, const str &Title {
+	return cby_desktop_set_alarm(Id, At, Title) != 0
+}
+
+// The alarm Id, taken away (false: there wasn't one).
+bool desktop.cancel_alarm const str &Id {
+	return cby_desktop_cancel_alarm(Id) != 0
+}
+
+// The program's alarms still to ring: their Ids.
+list str desktop.alarms {
+	list str Out
+	for Line in desktop_text(cby_desktop_alarms()).split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 2 && F[0].length > 0 {
+			Out.add F[0].copy
+		}
+	}
+	return Out
+}
+
+// The alarm ringing for the program, its Id ("" for none): on a phone,
+// the app's opened by its alarm (over the lock screen), the alarm tone
+// playing till desktop.stop_alarm. Asked once: it's taken. On a computer,
+// always "": the desktop's ringer rings them.
+str desktop.alarm_ringing {
+	return desktop_text cby_desktop_alarm_ringing()
+}
+
+// The alarm tone stopped (a phone's: Stop, or Snooze with the alarm set again).
+void desktop.stop_alarm {
+	cby_desktop_stop_alarm
+}
+
+// Whether alarms ring here: on a phone, always; on a computer, while the
+// desktop's ringer runs (cabbar).
+bool desktop.alarms_ring {
+	return cby_desktop_alarms_ring() != 0
+}
+
+// ---- for the desktop's ringer (Cabpatch's cabbar): every program's
+
+// an alarm as the ringer sees it
+struct desktop.alarm {
+	str File       // where it's kept (desktop.alarm_done takes it away)
+	long At
+	str Program
+	str Title
+}
+
+// every program's alarms, rung or not
+list desktop.alarm desktop.every_alarm {
+	list desktop.alarm Out
+	for Line in desktop_text(cby_desktop_every_alarm()).split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 4 {
+			Out.add desktop.alarm{.File = F[0].copy, .At = F[1].to_long, .Program = F[2].copy, .Title = F[3].copy}
+		}
+	}
+	return Out
+}
+
+// an alarm rung: Snoozed (its time moved), or done (taken away)
+bool desktop.snooze_alarm const desktop.alarm &A, long At {
+	return cby_desktop_move_alarm(A.File, At) != 0
+}
+
+bool desktop.alarm_done const desktop.alarm &A {
+	return cby_desktop_forget_alarm_file(A.File) != 0
+}
+
+// this program the ringer: programs can tell alarms ring (alarms_ring)
+bool desktop.ring_alarms {
+	return cby_desktop_ring_alarms() != 0
+}
+
+// text the runtime gave back
+str desktop_text long Length {
+	str Text = " ".repeat(Length)
+	if Length > 0 {
+		address char Room = addresses.of_text Text
+		cby_desktop_take_text Room
+	}
+	return Text
+}
+
 str desktop.next_opened {
 	long Length = cby_desktop_next_opened
 	str Text = " ".repeat(Length)

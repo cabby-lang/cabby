@@ -39,6 +39,57 @@ int main {
 | `desktop.add_to_home Name, Address, Icon` | Puts a page (anything the program opens, given as its argument) on the home screen as an icon of its own, `Name` under it, `Icon` a PNG (`""`: the program's own); running it runs the program with `Address`. On a phone it's a shortcut pinned to the home screen (Android asks first); on Linux, a `.desktop` file in `~/.local/share/applications` (`$XDG_DATA_HOME`), so launchers list it, its icon copied beside it. `true` if it was put there; `false` on a Mac and for a program the interpreter runs. |
 | `desktop.next_opened` | What's been opened with the program while it runs, one at a time (`""`: nothing): on a phone, a page on the home screen tapped while it's open. Asked for now and then (a timer); until it is, a phone's app starts again with it instead. On a computer it's always `""`: each one opened is a program of its own.|
 
+## Alarms
+
+An alarm rings at its time though the program's closed: more than a
+notification, for what mustn't be missed.
+
+```cabby
+long At = (long)time.now / 1000000000 + 3600         // in an hour
+desktop.set_alarm "lesson-ada", At, "Lesson with Ada"
+...
+str Ringing = desktop.alarm_ringing                  // a phone's: the app opened by it
+if Ringing != "" {
+	show_alarm Ringing                               // Stop, Snooze...
+}
+```
+
+| Call | What it does |
+|---|---|
+| `desktop.set_alarm Id, At, Title` | An alarm at `At` (seconds since 1970, UTC), `Id` the program's own name for it (set again, it's moved), `Title` what it says. `true` if it was kept. |
+| `desktop.cancel_alarm Id` | Takes it away: `true` if there was one. |
+| `desktop.alarms` | The program's alarms still to ring, their Ids. |
+| `desktop.alarm_ringing` | On a phone, the alarm the app was opened by (or that rang while it ran), its Id, taken as it's asked (`""`: none). The alarm tone plays till `desktop.stop_alarm` (ten minutes at most). On a computer, always `""`. |
+| `desktop.stop_alarm` | The phone's alarm tone stopped (Stop; or Snooze, with the alarm set again). |
+| `desktop.alarms_ring` | Whether alarms ring here: on a phone, always; on a computer, while the desktop's ringer runs. |
+
+**On a phone** an alarm is Android's alarm clock (`setAlarmClock`): its
+icon in the status bar, the next one on the lock screen. At its time it
+rings as the phone's own alarm clock does: a notification ringing the
+phone's alarm tone on the alarm volume, again and again, with **Stop**;
+on a locked or sleeping phone it opens the app over the lock screen at
+once (in use, it's a card at the top, which opens it). The app hears which
+with `desktop.alarm_ringing`; `desktop.stop_alarm` puts the ringing away.
+It needs notifications allowed (Android 13 and later ask, as the first
+alarm's set). `cabby -c --android`
+gives the app its permission (`USE_EXACT_ALARM`, asked of no one) when the
+program sets alarms. Android forgets alarms when the phone starts again,
+so set them again as the program starts (setting one again moves it).
+
+**On a computer** each is a file in `$XDG_DATA_HOME/alarms` (or
+`~/.local/share/alarms`), for the desktop's ringer to ring: Cabpatch's
+`cabbar`, which shows a card with Stop and Snooze, and plays a sound, at
+its time. The ringer's side:
+
+| Call | What it does |
+|---|---|
+| `desktop.ring_alarms` | This program rings them (its pid kept beside them, for `alarms_ring`). |
+| `desktop.every_alarm` | Every program's, a `desktop.alarm` each: `File`, `At`, `Program`, `Title`. |
+| `desktop.snooze_alarm Alarm, At` | Its time moved. |
+| `desktop.alarm_done Alarm` | Taken away: rung, and stopped. |
+
+On a Mac they're kept, but nothing rings them yet.
+
 On a Mac the notifications are shown as from Script Editor (it's
 `osascript` that asks for them); the first one may ask whether Script
 Editor may show notifications.

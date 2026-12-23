@@ -592,6 +592,7 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			version_code = 1;
 	}
 	char manifest[4400];
+	bool alarms_used = false;
 	snprintf(manifest, sizeof manifest, "%s/AndroidManifest.xml", work);
 	f = fopen(manifest, "w");
 	if (!f)
@@ -633,6 +634,25 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 				"  <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n"
 				"  <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" "
 				"android:maxSdkVersion=\"28\" />\n");
+	}
+	/* alarms (desktop.set_alarm, in the program's own files, not a
+	 * library's): Android's alarm clock, which an alarm or calendar app may
+	 * use with nothing asked (USE_EXACT_ALARM; before Android 13,
+	 * SCHEDULE_EXACT_ALARM) */
+	{
+		bool alarms = false;
+		for (int i = 0; i < S->prog->files.len && !alarms; i++) {
+			const char *src = S->prog->files.items[i].src;
+			const char *path = S->prog->files.items[i].path;
+			if (src && path && !strstr(path, ".hby") && strstr(src, "desktop.set_alarm"))
+				alarms = true;
+		}
+		if (alarms)
+			fprintf(f, "  <uses-permission android:name=\"android.permission.USE_EXACT_ALARM\" />\n"
+				"  <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" "
+				"android:maxSdkVersion=\"32\" />\n"
+				"  <uses-permission android:name=\"android.permission.USE_FULL_SCREEN_INTENT\" />\n");
+		alarms_used = alarms;
 	}
 	/* --app-all-files: every file on the phone (a file browser), Android
 	 * asking the person in its settings (CabbyActivity opens them) */
@@ -691,8 +711,11 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		}
 		fprintf(f, "      </intent-filter>\n");
 	}
-	fprintf(f, "    </activity>\n"
-		"  </application>\n"
+	fprintf(f, "    </activity>\n");
+	/* (an alarm going off: rung by CabbyAlarm, as a notification that opens the app) */
+	if (alarms_used)
+		fprintf(f, "    <receiver android:name=\"org.cabby.app.CabbyAlarm\" android:exported=\"false\" />\n");
+	fprintf(f, "  </application>\n"
 		"</manifest>\n");
 	fclose(f);
 

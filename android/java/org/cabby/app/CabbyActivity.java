@@ -94,6 +94,9 @@ public class CabbyActivity extends SDLActivity {
 	@Override
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
+		// (an alarm, while it runs: rung, and the program told)
+		if (alarmGoesOff(intent))
+			return;
 		String path = opened(intent);
 		if (path == null)
 			return;
@@ -141,6 +144,7 @@ public class CabbyActivity extends SDLActivity {
 			// (none of these is needed to start)
 		}
 		super.onCreate(state);
+		alarmGoesOff(getIntent());
 		// (a file given to another app as file://, as desktop.open gives
 		// one: allowed, as it was before Android 7)
 		try {
@@ -312,6 +316,133 @@ public class CabbyActivity extends SDLActivity {
 		} catch (Exception e) {
 			return false;
 		}
+	}
+
+	// ---- alarms (desktop.set_alarm): Android's alarm clock, its alarm
+	// shown in the status bar; at its time CabbyAlarm rings it (a
+	// notification with the alarm tone, opening the app over the lock
+	// screen), till the program stops it, or ten minutes go by. Those set
+	// are kept in the app's preferences, as Android forgets them when the
+	// phone starts again... and the app sets them again as it starts.
+
+	static final String ALARM = "org.cabby.ALARM";
+	private static volatile String ringing = "";
+
+	private android.content.SharedPreferences alarmsKept() {
+		return getSharedPreferences("cabby-alarms", MODE_PRIVATE);
+	}
+
+	// (at its time it goes to CabbyAlarm, which rings it: an app can't
+	// open itself from the background, but an alarm's notification can)
+	private PendingIntent alarmIntent(String id, String title, int flags) {
+		Intent at = new Intent(this, CabbyAlarm.class);
+		at.setAction(ALARM);
+		at.setData(Uri.parse("cabby-alarm:" + Uri.encode(id)));
+		at.putExtra("id", id);
+		at.putExtra("title", title);
+		return PendingIntent.getBroadcast(this, id.hashCode(), at, flags | PendingIntent.FLAG_IMMUTABLE);
+	}
+
+	// (CabbyAlarm: one going off, while the program runs)
+	static void alarmRang(String id) {
+		ringing = id;
+	}
+
+	public boolean cabbySetAlarm(String id, long at, String title) {
+		try {
+			android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+			if (am == null)
+				return false;
+			if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
+				return false;
+			// (it rings as a notification: Android 13 and later ask first)
+			if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED && !asked) {
+				asked = true;
+				runOnUiThread(() -> requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 7001));
+			}
+			Intent show = new Intent(this, getClass());
+			PendingIntent shown = PendingIntent.getActivity(this, 7200, show, PendingIntent.FLAG_IMMUTABLE);
+			am.setAlarmClock(new android.app.AlarmManager.AlarmClockInfo(at, shown),
+					 alarmIntent(id, title, PendingIntent.FLAG_UPDATE_CURRENT));
+			alarmsKept().edit().putString(id, at + "\t" + title).apply();
+			return true;
+		} catch (Exception e) {
+			android.util.Log.w("cabby", "alarm not set: " + e);
+			return false;
+		}
+	}
+
+	public boolean cabbyCancelAlarm(String id) {
+		try {
+			android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+			PendingIntent p = alarmIntent(id, "", PendingIntent.FLAG_NO_CREATE);
+			if (am != null && p != null)
+				am.cancel(p);
+			boolean had = alarmsKept().contains(id);
+			alarmsKept().edit().remove(id).apply();
+			return had || p != null;
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	// "id<TAB>at" a line each (at in seconds), those still to ring
+	public String cabbyAlarms() {
+		StringBuilder out = new StringBuilder();
+		long now = System.currentTimeMillis();
+		for (java.util.Map.Entry<String, ?> e : alarmsKept().getAll().entrySet()) {
+			String v = String.valueOf(e.getValue());
+			int tab = v.indexOf('\t');
+			long at = 0;
+			try {
+				at = Long.parseLong(tab > 0 ? v.substring(0, tab) : v);
+			} catch (NumberFormatException x) {
+				continue;
+			}
+			if (at < now - 60000)
+				continue;
+			out.append(e.getKey().replace('\t', ' ')).append('\t').append(at / 1000).append('\n');
+		}
+		return out.toString();
+	}
+
+	public String cabbyAlarmRinging() {
+		String r = ringing;
+		ringing = "";
+		return r;
+	}
+
+	public String cabbyStopAlarm() {
+		NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+		if (nm != null && CabbyAlarm.shown != 0)
+			nm.cancel(CabbyAlarm.shown);
+		CabbyAlarm.shown = 0;
+		return "";
+	}
+
+	// an intent that's an alarm going off: the tone, over the lock screen,
+	// and the program told (desktop.alarm_ringing)
+	private boolean alarmGoesOff(Intent intent) {
+		if (intent == null || !ALARM.equals(intent.getAction()))
+			return false;
+		String id = intent.getStringExtra("id");
+		if (id == null)
+			return false;
+		android.util.Log.i("cabby", "alarm: " + id);
+		ringing = id;
+		if (Build.VERSION.SDK_INT >= 27) {
+			setShowWhenLocked(true);
+			setTurnScreenOn(true);
+		} else {
+			getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+					     | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+		}
+		getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+		// (its tone is the notification's, ringing till desktop.stop_alarm)
+		int notice = intent.getIntExtra("notice", 0);
+		if (notice != 0)
+			CabbyAlarm.shown = notice;
+		return true;
 	}
 
 	// ---- what's opened while the program runs (desktop.next_opened):
