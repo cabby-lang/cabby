@@ -130,10 +130,12 @@ if [ -f pages.apk ]; then
 	done
 fi
 # ---- alarm.apk: an alarm set (Android's alarm clock), the app put away;
-# it rings, opening the app with it, which hears which
+# it rings (a notification, the alarm tone), and the app hears which
 if [ -f alarm.apk ]; then
 	adb install -r alarm.apk || exit 1
 	sleep 10
+	# (it rings as a notification: allowed, as a person would when Android asks)
+	adb shell pm grant org.cabby.alarm android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 	adb logcat -c
 	adb shell am start -W -n org.cabby.alarm/org.cabby.app.CabbyActivity
 	for i in $(seq 30); do
@@ -143,7 +145,21 @@ if [ -f alarm.apk ]; then
 	adb shell input keyevent KEYCODE_HOME
 	echo "--- the next alarm, as Android has it"
 	adb shell dumpsys alarm 2>/dev/null | grep -iE "org.cabby.alarm|next alarm clock" | head -6
+	# (at its time: rung as a notification, the alarm tone again and again;
+	# its full-screen intent opens the app at once only on a locked phone,
+	# so here the card's tapped, as a person would)
 	for i in $(seq 60); do
+		adb logcat -d -s cabby | grep -q "alarm going off: check-1" && break
+		sleep 1
+	done
+	sleep 2
+	adb shell dumpsys notification --noredact 2>/dev/null | grep -E "Cabby's alarm check|cabby-alarms" | head -4 > out/alarm-notification.txt
+	cat out/alarm-notification.txt
+	adb exec-out screencap -p > out/alarm-ringing.png
+	echo "--- ringing"
+	python3 look.py out/alarm-ringing.png || true
+	adb shell am start -W -n org.cabby.alarm/org.cabby.app.CabbyActivity
+	for i in $(seq 20); do
 		adb logcat -d -s cabby | grep -q "android: alarm rang" && break
 		sleep 1
 	done
@@ -153,7 +169,8 @@ if [ -f alarm.apk ]; then
 	python3 look.py out/alarm.png || true
 	adb logcat -d > out/alarm-logcat.txt
 	grep -E " cabby |org\.cabby\.alarm|AndroidRuntime" out/alarm-logcat.txt | grep -v glBind | tail -30
-	for want in "android: alarm set true" "android: alarms check-1" "android: alarms ring true" "android: alarm rang check-1" "android: alarms after 0"; do
+	grep -q "Cabby's alarm check" out/alarm-notification.txt && echo "ok: the alarm rung, as a notification" || { echo "MISSING: the alarm's notification"; fail=1; }
+	for want in "android: alarm set true" "android: alarms check-1" "android: alarms ring true" "alarm going off: check-1" "android: alarm rang check-1" "android: alarms after 0"; do
 		if grep -q "$want" out/alarm-logcat.txt; then
 			echo "ok: $want"
 		else

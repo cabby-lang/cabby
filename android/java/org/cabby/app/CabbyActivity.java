@@ -319,29 +319,33 @@ public class CabbyActivity extends SDLActivity {
 	}
 
 	// ---- alarms (desktop.set_alarm): Android's alarm clock, its alarm
-	// shown in the status bar; at its time the app's opened with it, over
-	// the lock screen, the phone's alarm tone playing (on the alarm's
-	// volume) till the program stops it, or ten minutes go by. Those set
+	// shown in the status bar; at its time CabbyAlarm rings it (a
+	// notification with the alarm tone, opening the app over the lock
+	// screen), till the program stops it, or ten minutes go by. Those set
 	// are kept in the app's preferences, as Android forgets them when the
 	// phone starts again... and the app sets them again as it starts.
 
 	static final String ALARM = "org.cabby.ALARM";
 	private static volatile String ringing = "";
-	private static android.media.Ringtone tone;
-	private android.os.Handler toneEnds;
 
 	private android.content.SharedPreferences alarmsKept() {
 		return getSharedPreferences("cabby-alarms", MODE_PRIVATE);
 	}
 
+	// (at its time it goes to CabbyAlarm, which rings it: an app can't
+	// open itself from the background, but an alarm's notification can)
 	private PendingIntent alarmIntent(String id, String title, int flags) {
-		Intent at = new Intent(this, getClass());
+		Intent at = new Intent(this, CabbyAlarm.class);
 		at.setAction(ALARM);
 		at.setData(Uri.parse("cabby-alarm:" + Uri.encode(id)));
 		at.putExtra("id", id);
 		at.putExtra("title", title);
-		at.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-		return PendingIntent.getActivity(this, id.hashCode(), at, flags | PendingIntent.FLAG_IMMUTABLE);
+		return PendingIntent.getBroadcast(this, id.hashCode(), at, flags | PendingIntent.FLAG_IMMUTABLE);
+	}
+
+	// (CabbyAlarm: one going off, while the program runs)
+	static void alarmRang(String id) {
+		ringing = id;
 	}
 
 	public boolean cabbySetAlarm(String id, long at, String title) {
@@ -351,6 +355,11 @@ public class CabbyActivity extends SDLActivity {
 				return false;
 			if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
 				return false;
+			// (it rings as a notification: Android 13 and later ask first)
+			if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED && !asked) {
+				asked = true;
+				runOnUiThread(() -> requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 7001));
+			}
 			Intent show = new Intent(this, getClass());
 			PendingIntent shown = PendingIntent.getActivity(this, 7200, show, PendingIntent.FLAG_IMMUTABLE);
 			am.setAlarmClock(new android.app.AlarmManager.AlarmClockInfo(at, shown),
@@ -404,11 +413,10 @@ public class CabbyActivity extends SDLActivity {
 	}
 
 	public String cabbyStopAlarm() {
-		runOnUiThread(() -> {
-			if (tone != null && tone.isPlaying())
-				tone.stop();
-			tone = null;
-		});
+		NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+		if (nm != null && CabbyAlarm.shown != 0)
+			nm.cancel(CabbyAlarm.shown);
+		CabbyAlarm.shown = 0;
 		return "";
 	}
 
@@ -421,7 +429,6 @@ public class CabbyActivity extends SDLActivity {
 		if (id == null)
 			return false;
 		android.util.Log.i("cabby", "alarm: " + id);
-		alarmsKept().edit().remove(id).apply();
 		ringing = id;
 		if (Build.VERSION.SDK_INT >= 27) {
 			setShowWhenLocked(true);
@@ -431,32 +438,10 @@ public class CabbyActivity extends SDLActivity {
 					     | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
 		}
 		getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-		try {
-			Uri u = android.media.RingtoneManager.getActualDefaultRingtoneUri(this, android.media.RingtoneManager.TYPE_ALARM);
-			if (u == null)
-				u = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION);
-			if (tone != null && tone.isPlaying())
-				tone.stop();
-			tone = android.media.RingtoneManager.getRingtone(this, u);
-			if (tone != null) {
-				tone.setAudioAttributes(new android.media.AudioAttributes.Builder()
-							.setUsage(android.media.AudioAttributes.USAGE_ALARM)
-							.setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-				if (Build.VERSION.SDK_INT >= 28)
-					tone.setLooping(true);
-				tone.play();
-				// (ten minutes, at most, if nobody stops it)
-				if (toneEnds == null)
-					toneEnds = new android.os.Handler(android.os.Looper.getMainLooper());
-				final android.media.Ringtone playing = tone;
-				toneEnds.postDelayed(() -> {
-					if (playing.isPlaying())
-						playing.stop();
-				}, 10 * 60 * 1000);
-			}
-		} catch (Exception e) {
-			android.util.Log.w("cabby", "no alarm tone: " + e);
-		}
+		// (its tone is the notification's, ringing till desktop.stop_alarm)
+		int notice = intent.getIntExtra("notice", 0);
+		if (notice != 0)
+			CabbyAlarm.shown = notice;
 		return true;
 	}
 

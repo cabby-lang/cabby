@@ -592,6 +592,7 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			version_code = 1;
 	}
 	char manifest[4400];
+	bool alarms_used = false;
 	snprintf(manifest, sizeof manifest, "%s/AndroidManifest.xml", work);
 	f = fopen(manifest, "w");
 	if (!f)
@@ -649,7 +650,9 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		if (alarms)
 			fprintf(f, "  <uses-permission android:name=\"android.permission.USE_EXACT_ALARM\" />\n"
 				"  <uses-permission android:name=\"android.permission.SCHEDULE_EXACT_ALARM\" "
-				"android:maxSdkVersion=\"32\" />\n");
+				"android:maxSdkVersion=\"32\" />\n"
+				"  <uses-permission android:name=\"android.permission.USE_FULL_SCREEN_INTENT\" />\n");
+		alarms_used = alarms;
 	}
 	/* --app-all-files: every file on the phone (a file browser), Android
 	 * asking the person in its settings (CabbyActivity opens them) */
@@ -708,8 +711,11 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		}
 		fprintf(f, "      </intent-filter>\n");
 	}
-	fprintf(f, "    </activity>\n"
-		"  </application>\n"
+	fprintf(f, "    </activity>\n");
+	/* (an alarm going off: rung by CabbyAlarm, as a notification that opens the app) */
+	if (alarms_used)
+		fprintf(f, "    <receiver android:name=\"org.cabby.app.CabbyAlarm\" android:exported=\"false\" />\n");
+	fprintf(f, "  </application>\n"
 		"</manifest>\n");
 	fclose(f);
 

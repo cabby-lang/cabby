@@ -64,9 +64,14 @@ if Ringing != "" {
 | `desktop.alarms_ring` | Whether alarms ring here: on a phone, always; on a computer, while the desktop's ringer runs. |
 
 **On a phone** an alarm is Android's alarm clock (`setAlarmClock`): its
-icon in the status bar, the next one on the lock screen, and at its time
-the phone woken and the app opened with it over the lock screen, the
-phone's alarm tone playing on the alarm volume. `cabby -c --android`
+icon in the status bar, the next one on the lock screen. At its time it
+rings as the phone's own alarm clock does: a notification ringing the
+phone's alarm tone on the alarm volume, again and again, with **Stop**;
+on a locked or sleeping phone it opens the app over the lock screen at
+once (in use, it's a card at the top, which opens it). The app hears which
+with `desktop.alarm_ringing`; `desktop.stop_alarm` puts the ringing away.
+It needs notifications allowed (Android 13 and later ask, as the first
+alarm's set). `cabby -c --android`
 gives the app its permission (`USE_EXACT_ALARM`, asked of no one) when the
 program sets alarms. Android forgets alarms when the phone starts again,
 so set them again as the program starts (setting one again moves it).
