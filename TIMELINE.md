@@ -3785,6 +3785,11 @@ system's package manager (apt, pacman, dnf, zypper, Homebrew); `cabby
 package) when a library built into Cabby needed it. The interactive
 session has them as `cabby.missing` and `cabby.get`.
 
+Then (#175, #176) the packages: Debian's `build-deb.sh` and Arch's
+`build.sh` build Cabby's runtime for Android themselves where Android's
+SDK is, and the package has it. And `use pdfs` on Android, with the
+phone's own PDF renderer, for CabRead on a phone.
+
 ## Along the way (dates not recorded)
 
 - **Names**: plain whole words for libraries (`strings`, `directories`,

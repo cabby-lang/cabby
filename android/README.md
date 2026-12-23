@@ -95,6 +95,11 @@ Either of these:
   also `$HOME`. `files.write "notes.txt", ...` keeps a file there, and it's
   still there the next time the app opens. Android empties the cache
   (`$TMPDIR`) when it wants.
+- **PDFs.** `use pdfs` is Android's own PDF renderer (phones don't have
+  Poppler): pages drawn, and their sizes. A page's text, finding words and
+  its links come from Android 15 on (before that, "" and empty lists). A
+  document's title, author and contents aren't given: "" and an empty
+  list.
 - **Databases.** The databases library's SQLite is built for Android
   with the rest (`make android`) and put in the app of a program that
   uses it (Android's own SQLite isn't one apps can load). PostgreSQL

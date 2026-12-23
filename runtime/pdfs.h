@@ -1,6 +1,7 @@
 /* pdfs.h — use pdfs: PDF files read, with Poppler (its GLib face, found
  * when it's first needed: libpoppler-glib on Linux, Homebrew's poppler on
- * a Mac), and drawn with cairo, which Poppler draws with. Included by
+ * a Mac), and drawn with cairo, which Poppler draws with. On Android, with
+ * Android's own PDF renderer (pdfs_android.h). Included by
  * images.c, as a page drawn is an images.picture.
  *
  * Pages are counted from 0. Places on a page are in points (1/72 of an
@@ -40,6 +41,11 @@ void cby_pdf_take(char *dst)
 	if (pdf_given)
 		memcpy(dst, pdf_given, strlen(pdf_given));
 }
+
+#ifdef __ANDROID__
+/* (a phone has no Poppler: Android's own PDF renderer, through JNI) */
+#include "pdfs_android.h"
+#else
 
 typedef struct { double x1, y1, x2, y2; } PdfRect;
 typedef struct { PdfRect area; void *action; } PdfLinkMapping;
@@ -602,3 +608,5 @@ int64_t cby_pdf_outline(int64_t id)
 	free(o.s);
 	return j;
 }
+
+#endif /* not __ANDROID__ */

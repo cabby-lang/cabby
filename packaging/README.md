@@ -64,7 +64,7 @@ too (`/usr/lib/cabby/wasm`).
 
 For `cabby -c --android` (apps for a phone, `android/README.md`), install
 Android's SDK and NDK once, as its "What it needs" says. Then
-`build-deb.sh` runs `make android` itself and the package has the runtime
+`build-deb.sh` (and Arch's `build.sh`) runs `make android` itself and the package has the runtime
 for Android (`/usr/lib/cabby/android`). SDL 3, OpenSSL, curl and SQLite
 for Android are kept in `build/android`, so only the first time is slow.
 Without the SDK, it says at the end that Android isn't in the package.

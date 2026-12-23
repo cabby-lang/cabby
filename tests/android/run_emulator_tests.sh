@@ -98,7 +98,8 @@ if [ -f pages.apk ]; then
 	grep -E "cabby|chromium|AndroidRuntime|DEBUG|Camera" out/pages-logcat.txt | grep -v glBind | tail -60
 	for want in "android: page said hello from the page" "android: page loaded 2 https://example.com/" \
 		    "android: page title Example Domain" "android: page can go back true" "android: page secure true" \
-		    "android: page said script ran: Example Domain" "android: camera picture [1-9][0-9]* x [1-9]"; do
+		    "android: page said script ran: Example Domain" "android: camera picture [1-9][0-9]* x [1-9]" \
+		    "android: pdf pages 1 size 200.0 x 100.0" "android: pdf drawn 400 x 200"; do
 		if grep -qE "$want" out/pages-logcat.txt; then
 			echo "ok: $want"
 		else

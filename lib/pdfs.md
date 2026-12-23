@@ -21,6 +21,9 @@ int main {
 }
 ```
 
+On Android it's the phone's own PDF renderer: android/README.md says what
+it has there.
+
 Pages are counted from 0. Sizes and places on a page are in **points**,
 1/72 of an inch, from the page's top left corner (y counting down, as a
 canvas's do): an A4 page is 595 by 842, a US Letter page 612 by 792.

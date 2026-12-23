@@ -146,4 +146,17 @@ public class CabbyActivity extends SDLActivity {
 			return;
 		super.onRequestPermissionsResult(code, permissions, results);
 	}
+
+	// ---- use pdfs (CabbyPdf.java, through runtime/pdfs_android.h): found
+	// from the activity's class, which any thread's JNI can reach
+
+	public static int cabbyPdfOpen(String path) { return CabbyPdf.open(path); }
+	public static String cabbyPdfProblem() { return CabbyPdf.problem; }
+	public static void cabbyPdfClose(int id) { CabbyPdf.close(id); }
+	public static int cabbyPdfPages(int id) { return CabbyPdf.pages(id); }
+	public static float[] cabbyPdfSizes(int id) { return CabbyPdf.sizes(id); }
+	public static int[] cabbyPdfDraw(int id, int page, int w, int h) { return CabbyPdf.draw(id, page, w, h); }
+	public static String cabbyPdfText(int id, int page) { return CabbyPdf.text(id, page); }
+	public static String cabbyPdfFind(int id, int page, String words) { return CabbyPdf.find(id, page, words); }
+	public static String cabbyPdfLinks(int id, int page) { return CabbyPdf.links(id, page); }
 }
