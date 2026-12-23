@@ -2,6 +2,7 @@
  * give pictures at, their settings (brightness, contrast, exposure,
  * focus...), and pictures taken from them, one after another as a stream.
  *
+ * On Android the phone's cameras are the NDK's Camera2's (camera_android.h).
  * On Linux a camera is a Video4Linux device (/dev/video0): it's asked by
  * ioctl, and its pictures come through buffers it fills, mapped into
  * memory, as YUYV (turned into RGBA here) or MJPEG (each a JPEG, read by
@@ -72,7 +73,11 @@ static int test_index(const char *name)
 	return -1;
 }
 
-#if defined(__linux__)
+#if defined(__ANDROID__)
+
+#include "camera_android.h"
+
+#elif defined(__linux__)
 
 #include <dirent.h>
 #include <errno.h>

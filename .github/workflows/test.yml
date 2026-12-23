@@ -83,6 +83,9 @@ jobs:
       - name: Build an app
         run: |
           ./cabby -c tests/android/hello.cby --android -o tests/android/hello.apk && ls -la tests/android/hello.apk
+          # (web pages in a gui window, and the camera)
+          ./cabby -c tests/android/pages.cby --android -o tests/android/pages.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump permissions tests/android/pages.apk | grep -E "CAMERA|RECORD_AUDIO"
           # (one with sound, built only: the emulator here has none; and its version)
           ./cabby -c tests/android/tones.cby --android --app-version 1.2.3 -o tests/android/tones.apk
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump badging tests/android/tones.apk | grep -E "versionCode='10203'.*versionName='1.2.3'"
@@ -99,7 +102,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
           # (the text box and the button, where they are on a Pixel 6)
           script: TAP_BOX="540 255" TAP_BUTTON="540 375" tests/android/run_emulator_tests.sh
       - uses: actions/upload-artifact@v4

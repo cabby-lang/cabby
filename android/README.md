@@ -94,6 +94,10 @@ Either of these:
   also `$HOME`. `files.write "notes.txt", ...` keeps a file there, and it's
   still there the next time the app opens. Android empties the cache
   (`$TMPDIR`) when it wants.
+- **Databases.** The databases library's SQLite is built for Android
+  with the rest (`make android`) and put in the app of a program that
+  uses it (Android's own SQLite isn't one apps can load). PostgreSQL
+  isn't there.
 - **Notifications.** `desktop.notify` shows one in the phone's
   notifications, in a channel of the app's own. The first time, Android
   13 and later ask whether the app may; until it's allowed, `notify`
@@ -101,12 +105,28 @@ Either of these:
 - **Sound.** The sound library plays through the phone's own sound
   (AAudio): sound files, music, notes and MIDI. Recording isn't there
   yet.
+- **Web pages.** `use web` after `use gui` is the phone's own WebView,
+  laid over the window where the page's place is: the same `web.view` as
+  on a computer, so Cabweb's code is the same. A view can't be drawn
+  over, so it's hidden while the window shows a menu or a dialog of its
+  own. Downloads go to the phone's Downloads, through Android's download
+  manager. Not as on a computer: a private session can't keep its
+  cookies apart (all of an app's pages share one store; a private one's
+  pages keep nothing in their cache), there's no proxy, and
+  `playing_sound` is always false.
+- **The camera.** `camera.cameras` are the phone's, by Android's ids
+  ("0", "1"), named for the way they face ("Back camera"). Their
+  pictures come upright, as the phone is held, and the front camera's as
+  a mirror shows. Settings: `brightness`, `auto_exposure` and `torch`.
+  The first time one's opened, Android asks whether the app may.
+- **Permissions.** An app that uses web pages or the camera asks for the
+  camera (and for pages, the microphone and location) only when it's
+  used, as Android asks.
 - **What it prints** goes to Android's log. To read it while the app runs:
 
       adb logcat -s cabby
 
-- **Not there on a phone yet:** the camera, recording sound, and the web
-  library's pages (Cabweb's, which need Android's own WebView). Not there
+- **Not there on a phone yet:** recording sound. Not there
   at all: other programs (processes, the shell), D-Bus
   and the desktop's parts, and C libraries of the computer's
   (`extern library`). A call to one of these says so when it's made (a

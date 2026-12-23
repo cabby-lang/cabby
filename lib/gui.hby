@@ -195,6 +195,7 @@ extern long cby_gui_canvas_key_length long canvas
 extern void cby_gui_canvas_on_click long canvas, handler h
 extern void cby_gui_canvas_on_mouse_move long canvas, handler h
 extern void cby_gui_canvas_on_key long canvas, handler h
+extern void cby_gui_canvas_set_typing long canvas, bool on
 extern long cby_gui_add_menu long win, str title
 extern long cby_gui_menu_add_item long menu, str text, str keys, handler h
 extern void cby_gui_menu_add_separator long menu
@@ -674,6 +675,12 @@ object gui.canvas : gui.widget {
 	// or Tab has moved to it); key says which
 	void on_key handler h {
 		cby_gui_canvas_on_key Id, h
+	}
+
+	// says it's being typed into (an address bar drawn on it), or not:
+	// while it has the keys, a phone shows its keyboard, as for a text box
+	void set_typing bool On {
+		cby_gui_canvas_set_typing Id, On
 	}
 
 	int mouse_x const {

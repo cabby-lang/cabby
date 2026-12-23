@@ -3,11 +3,14 @@
 # libraries built for Android, into lib/android, for `cabby -c --android`:
 #
 #   lib/android/<abi>/libcabbyrt.a     the runtime
-#   lib/android/<abi>/libcabbygui.a    the gui library (and game's, and sound's)
+#   lib/android/<abi>/libcabbygui.a    the gui library (and game's, sound's, and
+#                                      guiweb's: web pages, in Android's WebView)
 #   lib/android/<abi>/libSDL3.so       SDL 3, built from its source
 #   lib/android/<abi>/libssl.so, libcrypto.so, libcurl.so
 #                                      OpenSSL and libcurl, for the
 #                                      networks and emails libraries
+#   lib/android/<abi>/libsqlite3.so    SQLite, for the databases library
+#                                      (Android's own isn't for apps)
 #   lib/android/classes.dex            SDL's activity, and Cabby's
 #   lib/android/icon.png               an app's icon, when it has none
 #
@@ -21,6 +24,7 @@ ABIS=${ANDROID_ABIS:-"arm64-v8a x86_64"}
 SDL_BRANCH=${SDL_BRANCH:-release-3.2.x}
 OPENSSL_TAG=${OPENSSL_TAG:-openssl-3.4.1}
 CURL_TAG=${CURL_TAG:-curl-8_11_1}
+SQLITE_ZIP=${SQLITE_ZIP:-https://www.sqlite.org/2024/sqlite-amalgamation-3470200.zip}
 
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 [ -d "$SDK" ] || { echo "make android: the Android SDK wasn't found: set ANDROID_HOME (android/README.md)"; exit 1; }
@@ -45,6 +49,15 @@ if [ ! -d $W/openssl ]; then
 fi
 if [ ! -d $W/curl ]; then
 	git -c advice.detachedHead=false clone -q --depth 1 --branch "$CURL_TAG" https://github.com/curl/curl.git $W/curl
+fi
+if [ ! -f $W/sqlite/sqlite3.c ]; then
+	rm -rf $W/sqlite && mkdir -p $W/sqlite
+	curl -fsSL "$SQLITE_ZIP" -o $W/sqlite.zip
+	python3 -c "import zipfile,sys,os
+z=zipfile.ZipFile(sys.argv[1])
+for n in z.namelist():
+	if n.endswith(('sqlite3.c','sqlite3.h')):
+		open(os.path.join(sys.argv[2],os.path.basename(n)),'wb').write(z.read(n))" $W/sqlite.zip $W/sqlite
 fi
 
 RT="rt dates json csv networks markup bytes patterns hashes archives databases threads dbus bluetooth emails
@@ -95,6 +108,13 @@ for ABI in $ABIS; do
 		cmake --install $B/curl-build > /dev/null
 	fi
 	cp $B/ssl/lib/libssl.so $B/ssl/lib/libcrypto.so $B/curl/lib/libcurl.so $OUT/
+	# SQLite (the databases library loads it as it's first used)
+	if [ ! -f $B/libsqlite3.so ]; then
+		"$TC/bin/clang" --target=$TRIPLE$API -O2 -fPIC -shared -DSQLITE_THREADSAFE=1 -DSQLITE_DQS=0 \
+			-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 -DSQLITE_OMIT_LOAD_EXTENSION -Wl,-soname,libsqlite3.so \
+			-Wl,-z,max-page-size=16384 $W/sqlite/sqlite3.c -o $B/libsqlite3.so -lm -ldl
+	fi
+	cp $B/libsqlite3.so $OUT/
 	for so in $OUT/*.so; do "$TC"/bin/llvm-strip --strip-unneeded $so; done
 	"$TC"/bin/llvm-readelf -d $OUT/libcurl.so | grep -E "NEEDED|SONAME"
 	SDL_INC=$W/SDL/include
@@ -115,19 +135,22 @@ for ABI in $ABIS; do
 	# (the sound library: miniaudio plays through Android's AAudio)
 	$CC $CFLAGS -c runtime/sound.c -o $B/sound.o || FAILED="$FAILED sound"
 	$CC $CFLAGS -c runtime/midi.c -o $B/midi.o || FAILED="$FAILED midi"
+	# (web pages in a gui window: Android's own WebView, laid over it)
+	$CC $CFLAGS -c runtime/webview_android.c -o $B/guiweb.o || FAILED="$FAILED webview_android"
 	[ -z "$FAILED" ] || { echo "make android: these didn't build for $ABI:$FAILED"; exit 1; }
 	# (what the libraries call that isn't here: a stand-in, saying so)
 	"$TC"/bin/llvm-nm --defined-only -j $OBJS | sort -u > $B/rt-defined.txt
-	"$TC"/bin/llvm-nm --defined-only -j $B/gui.o $B/game.o $B/sound.o $B/midi.o >> $B/rt-defined.txt
+	"$TC"/bin/llvm-nm --defined-only -j $B/gui.o $B/game.o $B/sound.o $B/midi.o $B/guiweb.o >> $B/rt-defined.txt
 	sort -u -o $B/rt-defined.txt $B/rt-defined.txt
 	python3 tools/make-wasm-calls.py --missing $B/rt-defined.txt $B/rt-missing.c lib/*.hby > /dev/null
 	sed -i 's/(in a browser)/(on Android)/; s/cby_wasm_missing/cby_android_missing/g' $B/rt-missing.c
 	$CC $CFLAGS -c $B/rt-missing.c -o $B/rt-missing.o
-	rm -f $OUT/libcabbyrt.a $OUT/libcabbygui.a $OUT/libcabbygame.a $OUT/libcabbysound.a
+	rm -f $OUT/libcabbyrt.a $OUT/libcabbygui.a $OUT/libcabbygame.a $OUT/libcabbysound.a $OUT/libcabbyguiweb.a
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbyrt.a $OBJS $B/rt-missing.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbygui.a $B/gui.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbygame.a $B/game.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbysound.a $B/sound.o $B/midi.o
+	"$TC"/bin/llvm-ar rcs $OUT/libcabbyguiweb.a $B/guiweb.o
 	echo "make android: lib/android/$ABI"
 done
 
@@ -135,8 +158,8 @@ done
 J=$W/java
 rm -rf $J && mkdir -p $J/classes
 javac -nowarn -encoding UTF-8 -source 11 -target 11 -classpath "$JAR" -d $J/classes \
-	$(find $W/SDL/android-project/app/src/main/java -name '*.java') android/java/org/cabby/app/CabbyActivity.java 2>&1 \
-	| grep -v "^warning\|^Note:\|bootstrap class path" || true
+	$(find $W/SDL/android-project/app/src/main/java -name '*.java') $(find android/java -name '*.java') > $J/javac.log 2>&1 \
+	|| { grep -v "^warning\|^Note:\|bootstrap class path" $J/javac.log; echo "make android: the activity's Java didn't build"; exit 1; }
 "$BT"/d8 --release --min-api $API --lib "$JAR" --output lib/android $(find $J/classes -name '*.class')
 cp android/icon.png lib/android/icon.png
 echo "make android: lib/android/classes.dex"

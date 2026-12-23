@@ -18,9 +18,10 @@
 //     S.open Mine.path, 1280, 720
 //     images.picture Now = S.next 100   (waits up to 100 ms; empty if none came)
 //
-// On Linux a camera is a Video4Linux device ("/dev/video0"). A Mac's
-// aren't here yet. CABBY_CAMERA_TEST=1 adds a pretend one, "test", for
-// trying a program with no camera.
+// On Linux a camera is a Video4Linux device ("/dev/video0"); on Android
+// the phone's (Camera2: "0", "1"). A Mac's aren't here yet.
+// CABBY_CAMERA_TEST=1 adds a pretend one, "test", for trying a program
+// with no camera.
 //
 // The full reference is camera.md, next to this file.
 

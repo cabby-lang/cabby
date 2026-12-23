@@ -492,6 +492,11 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		snprintf(rpath, sizeof rpath, "-L%s", abi_dir);
 		argv[argc++] = rpath;
 		argv[argc++] = "-llog";
+		/* (the cameras, for a program that uses them: needed only then) */
+		argv[argc++] = "-Wl,--as-needed";
+		argv[argc++] = "-lcamera2ndk";
+		argv[argc++] = "-lmediandk";
+		argv[argc++] = "-Wl,--no-as-needed";
 		argv[argc++] = "-landroid";
 		argv[argc++] = "-lm";
 		argv[argc++] = "-ldl";
@@ -515,8 +520,17 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			if (nm && (strcmp(nm, "networks") == 0 || strcmp(nm, "emails") == 0 || strcmp(nm, "secrets") == 0))
 				connects = true;
 		}
-		static const char *const net_libs[] = { "libssl.so", "libcrypto.so", "libcurl.so" };
-		for (size_t k = 0; connects && k < 3 && nzip < 12; k++) {
+		/* SQLite, for one that keeps databases (Android's own isn't for apps) */
+		bool keeps = false;
+		for (int i = 0; i < prog->natives.len; i++) {
+			const char *nm = prog->natives.items[i].name;
+			if (nm && strcmp(nm, "databases") == 0)
+				keeps = true;
+		}
+		static const char *const net_libs[] = { "libssl.so", "libcrypto.so", "libcurl.so", "libsqlite3.so" };
+		for (size_t k = 0; k < 4 && nzip < 16; k++) {
+			if (k < 3 ? !connects : !keeps)
+				continue;
 			char *from = malloc(4600), *in = malloc(64);
 			snprintf(from, 4600, "%s/%s", abi_dir, net_libs[k]);
 			snprintf(in, 64, "lib/%s/%s", ABIS[a], net_libs[k]);
@@ -583,8 +597,32 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		"  <uses-permission android:name=\"android.permission.INTERNET\" />\n"
 		"  <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />\n"
 		"  <uses-permission android:name=\"android.permission.VIBRATE\" />\n"
-		"  <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n"
-		"  <application android:label=\"", id, version_code, version_name);
+		"  <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n", id, version_code,
+		version_name);
+	/* what Android asks the person about, only for programs that use it:
+	 * the camera (the camera library, and pages' video calls), the
+	 * microphone and where the phone is (pages'), and saving downloads */
+	{
+		bool camera = false, pages = false;
+		for (int i = 0; i < S->prog->natives.len; i++) {
+			const char *nm = S->prog->natives.items[i].name;
+			if (nm && strcmp(nm, "camera") == 0)
+				camera = true;
+			if (nm && strcmp(nm, "guiweb") == 0)
+				pages = true;
+		}
+		if (camera || pages)
+			fprintf(f, "  <uses-permission android:name=\"android.permission.CAMERA\" />\n"
+				"  <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n");
+		if (pages)
+			fprintf(f, "  <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n"
+				"  <uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />\n"
+				"  <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n"
+				"  <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n"
+				"  <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" "
+				"android:maxSdkVersion=\"28\" />\n");
+	}
+	fprintf(f, "  <application android:label=\"");
 	xml_text(f, label);
 	fprintf(f, "\" android:icon=\"@mipmap/ic_launcher\" android:hasCode=\"true\"\n"
 		"      android:extractNativeLibs=\"true\" android:hardwareAccelerated=\"true\" android:allowBackup=\"false\"\n"

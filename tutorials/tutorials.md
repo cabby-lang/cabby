@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.112.0 (2026-12-23).*
+*For Cabby 1.113.0 (2026-12-23).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -10699,7 +10699,8 @@ closed
 They run both ways, like every Cabby program: `cabby greeter.cby`, or
 `cabby -c greeter.cby` for a native program. Cabby's gui library is built
 when SDL 3 is installed (`sdl3` on Arch, `libsdl3-dev` on Debian, `brew
-install sdl3` on a Mac); without it, `use gui` says what to install.
+install sdl3` on a Mac); without it, `use gui` says what to install, and
+`cabby --get gui` installs it and builds Cabby again.
 
 A window follows the desktop: dark when the desktop is dark, light when
 it's light (`CABBY_THEME=dark` or `light` chooses). Text boxes do what you'd
@@ -20824,6 +20825,14 @@ the file that says it, and builds a `name.c` beside it with the program
 `sudo make uninstall` removes it again. `make test` runs Cabby's test suites,
 including every tutorial and every example in this book.
 
+**What a library needs.** `cabby --missing` lists what Cabby's libraries
+need from the system (SDL 3 for gui, Poppler for pdfs, curl for
+networks...), whether it's here, and the package that has it for this
+system's package manager. `cabby --missing prog.cby` lists only what that
+program needs. `cabby --get prog.cby` (or `cabby --get pdfs`, by name)
+installs it, after showing the command and asking; when the library is
+one built into Cabby, it then offers to build Cabby again.
+
 **Running a file directly.** With `#!/usr/bin/env cabby` as its first line,
 and `chmod +x prog.cby` once, `./prog.cby` runs it, as a shell script runs.
 (That first line is the only place Cabby takes a `#`.)
@@ -20842,7 +20851,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.112.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.113.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b

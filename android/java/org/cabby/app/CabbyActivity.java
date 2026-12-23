@@ -2,8 +2,8 @@
 // window, and hands on touches, keys and the keyboard on the screen),
 // starting the program's own main in libmain.so. Before that, the
 // program's folders: $HOME is the app's own files folder, where
-// files.write and the rest keep things; $TMPDIR and $XDG_CACHE_HOME its
-// cache, which Android may empty.
+// files.write and the rest keep things; $TMPDIR, $XDG_CACHE_HOME and
+// $XDG_RUNTIME_DIR its cache, which Android may empty.
 package org.cabby.app;
 
 import android.app.Notification;
@@ -14,6 +14,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.system.Os;
 import org.libsdl.app.SDLActivity;
 
@@ -38,6 +39,8 @@ public class CabbyActivity extends SDLActivity {
 			Os.setenv("XDG_DATA_HOME", files + "/.local/share", true);
 			Os.setenv("XDG_CACHE_HOME", cache, true);
 			Os.setenv("TMPDIR", cache, true);
+			// (what a desktop keeps in /run/user/<id>: Android has no /tmp either)
+			Os.setenv("XDG_RUNTIME_DIR", cache, true);
 			Os.setenv("CABBY_APP_NAME", getApplicationInfo().loadLabel(getPackageManager()).toString(), true);
 		} catch (Exception e) {
 			// (none of these is needed to start)
@@ -86,5 +89,61 @@ public class CabbyActivity extends SDLActivity {
 		} catch (Exception e) {
 			return 0;
 		}
+	}
+
+	// ---- web pages (`use web` with `use gui`: CabbyWeb.java, through
+	// runtime/webview_android.c's JNI)
+
+	private CabbyWeb web;
+
+	private synchronized CabbyWeb web() {
+		if (web == null)
+			web = new CabbyWeb(this);
+		return web;
+	}
+
+	public int cabbyWebMake(boolean privateOne) {
+		return web().make(privateOne);
+	}
+
+	public String cabbyWebCall(int id, String what, String a, String b, double n) {
+		return web().call(id, what, a, b, n);
+	}
+
+	// (what a WebView says: the C side registers it, and queues it for the
+	// program's thread)
+	static native void cabbyWebEvent(int id, String what, String a, String b, double n);
+
+	// (the window's own view given the keys back, when a page has them and
+	// the program moves them elsewhere: the address bar, a text box)
+	static void focusWindow() {
+		if (mSurface != null)
+			mSurface.requestFocus();
+	}
+
+	// a page with the keys: what the program's shortcuts are made of (Ctrl,
+	// Alt or Meta held; Escape) goes to the program, as it does on a
+	// computer before the page has them; the modifier keys themselves to
+	// both, so neither thinks one's still held
+	@Override
+	public boolean dispatchKeyEvent(KeyEvent event) {
+		if (web != null && web.pageHasFocus()) {
+			int k = event.getKeyCode();
+			boolean modifier = KeyEvent.isModifierKey(k);
+			if (modifier) {
+				handleKeyEvent(null, k, event, null);
+				return super.dispatchKeyEvent(event);
+			}
+			if (event.isCtrlPressed() || event.isAltPressed() || event.isMetaPressed() || k == KeyEvent.KEYCODE_ESCAPE)
+				return handleKeyEvent(null, k, event, null);
+		}
+		return super.dispatchKeyEvent(event);
+	}
+
+	@Override
+	public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+		if (web != null && web.permissionAnswered(code))
+			return;
+		super.onRequestPermissionsResult(code, permissions, results);
 	}
 }

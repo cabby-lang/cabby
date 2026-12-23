@@ -23,6 +23,11 @@ and gui shows them and hands them the mouse and the keys. It needs WPE
 WebKit 2.52 or later, with its WPE Platform: `wpewebkit` on Arch. Debian
 13's is older, so there it's gtk windows for now.
 
+On Android (an app, `cabby -c --android`), gui's pages are the phone's own
+WebView, laid over the window where the page's place is: the same
+`web.view` again. What's different there is in
+[android/README.md](../android/README.md).
+
 What's different in gui windows:
 
 - A page's drop-down lists, its alerts and questions (`alert`,

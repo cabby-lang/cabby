@@ -240,6 +240,7 @@ a section of their own.
 | 1.110.0 | 22 December | Cabby for Android: `cabby -c prog.cby --android` makes an app (`make android` builds the runtime, gui, game, SDL 3, OpenSSL and libcurl for it), tested in the emulator |
 | 1.111.0 | 23 December | `use pdfs`: PDF files read with Poppler (pages drawn as pictures, their text, words found, links, contents); `gui.forget_picture`; `web.view.snapshot`, a picture of a page; a canvas's `density` |
 | 1.112.0 | 23 December | Android: notifications, sound, an app's version, and signing for release |
+| 1.113.0 | 23 December | Android: web pages in a gui window (Android's WebView), and the camera; `cabby --missing` and `cabby --get` |
 
 ---
 
@@ -3765,6 +3766,24 @@ the sound library is built for Android, playing through AAudio; an app's
 version is given with `--app-version`, and `--release` signs it with a key
 of one's own (`$CABBY_ANDROID_KEYSTORE`) instead of the debug key. CI's
 emulator check sees the notification in Android's list.
+
+*Version 1.113.0.* Web pages on a phone, for Cabweb: `use web` after
+`use gui` is, on Android, the phone's own WebView, laid over the window
+where the page's place is, and the same `web.view` as on a computer (its
+address and title, back and forward, finding, messages from a page's
+script, pop-ups, permissions, downloads to the phone's Downloads). And the
+camera library on Android, through the NDK's Camera2: the phone's cameras,
+front and back, their pictures turned upright, brightness and the torch,
+Android asked the first time. An app asks for the camera, microphone and
+location only when it uses web pages or the camera. CI's emulator check
+loads a page of the program's own and a site, and takes a picture from
+the emulator's camera. A canvas typed into (`set_typing`, an address bar
+drawn on it) brings up a phone's keyboard as a text box does. And `cabby --missing`: what Cabby's libraries need
+from the system, whether it's here, and the package that has it for the
+system's package manager (apt, pacman, dnf, zypper, Homebrew); `cabby
+--get` installs it, asking first, then builds Cabby again (or its
+package) when a library built into Cabby needed it. The interactive
+session has them as `cabby.missing` and `cabby.get`.
 
 ## Along the way (dates not recorded)
 

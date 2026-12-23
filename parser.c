@@ -262,8 +262,13 @@ static const char *missing_library_hint(const char *header, const char *name, in
 				 "folder builds what it can (android/README.md)", n, name);
 			return phone;
 		}
-		if (stat(lib, &st) != 0)
-			return needs[i].message;
+		if (stat(lib, &st) != 0) {
+			/* (and the command that does it all) */
+			static char said[700];
+			snprintf(said, sizeof said, "%s. 'cabby --get %.*s' installs it and builds Cabby again", needs[i].message,
+				 n, name);
+			return said;
+		}
 	}
 	return NULL;
 }

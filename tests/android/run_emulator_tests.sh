@@ -1,7 +1,8 @@
 #!/bin/bash
 # Cabby's Android check, in an emulator (CI's android job): hello.apk
 # installed and started; what it printed (Android's log) checked, and the
-# screen kept (tests/android/out/*.png).
+# screen kept (tests/android/out/*.png). Then pages.apk: web pages in a gui
+# window (Android's WebView), and the camera.
 set -u
 cd "$(dirname "$0")"
 mkdir -p out
@@ -63,7 +64,7 @@ grep -E "cabby|SDL|AndroidRuntime|DEBUG" out/logcat.txt | grep -v glBind | tail 
 adb shell dumpsys notification --noredact 2>/dev/null | grep -E "Hello from Cabby|android.title" | head -5 > out/notification.txt
 cat out/notification.txt
 fail=0
-WANT=("android: files kept in the app's folder" "android: shown" "android: downloaded true" "android: kept sesame" "android: notified true")
+WANT=("android: files kept in the app's folder" "android: database kept in a database" "android: shown" "android: downloaded true" "android: kept sesame" "android: notified true")
 [ -n "${TAP_BOX:-}" ] && WANT+=("android: clicked 1 Ada")
 grep -q "Hello from Cabby" out/notification.txt && echo "ok: Android shows the notification" || { echo "MISSING: the notification, in Android's list"; fail=1; }
 for want in "${WANT[@]}"; do
@@ -73,4 +74,36 @@ for want in "${WANT[@]}"; do
 		echo "MISSING: $want"; fail=1
 	fi
 done
+
+# ---- pages.apk: a page of its own, a site, then the camera
+if [ -f pages.apk ]; then
+	adb install -r pages.apk || exit 1
+	sleep 10
+	adb shell pm grant org.cabby.pages android.permission.CAMERA 2>/dev/null || true
+	adb logcat -c
+	adb shell am start -W -n org.cabby.pages/org.cabby.app.CabbyActivity
+	for i in $(seq 90); do
+		adb logcat -d -s cabby | grep -qE "android: (camera picture|camera opened|cameras 0)" && break
+		[ $i = 20 ] && { adb exec-out screencap -p > out/pages.png; echo "--- the site"; python3 look.py out/pages.png || true; }
+		sleep 1
+	done
+	adb exec-out screencap -p > out/pages-2.png
+	echo "--- at the end"
+	python3 look.py out/pages-2.png || true
+	# (the words on the screen, as Android's accessibility sees them: the
+	# page's, and any dialog's)
+	adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml 2>/dev/null \
+		| grep -oE '(text|content-desc|package)="[^"]+"' | sort | uniq -c | sort -rn | head -30
+	adb logcat -d > out/pages-logcat.txt
+	grep -E "cabby|chromium|AndroidRuntime|DEBUG|Camera" out/pages-logcat.txt | grep -v glBind | tail -60
+	for want in "android: page said hello from the page" "android: page loaded 2 https://example.com/" \
+		    "android: page title Example Domain" "android: page can go back true" "android: page secure true" \
+		    "android: page said script ran: Example Domain" "android: camera picture [1-9][0-9]* x [1-9]"; do
+		if grep -qE "$want" out/pages-logcat.txt; then
+			echo "ok: $want"
+		else
+			echo "MISSING: $want"; fail=1
+		fi
+	done
+fi
 exit $fail
