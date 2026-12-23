@@ -42,7 +42,7 @@ object touched : gui.window {
 
 	// (once the fling's over, as the pinch comes: how far it went altogether)
 	void said {
-		println "panned", Panned < -300.0 ? "past the finger" : "only " + Panned.text, Pans > 10 ? "in many steps" : "in few"
+		println "panned", Panned < -210.0 ? "past the finger" : "only " + Panned.text, Pans > 10 ? "in many steps" : "in few"
 	}
 }
 
