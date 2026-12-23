@@ -40,6 +40,8 @@ $t/run_text_tests.sh ./cabby run
 $t/run_text_tests.sh ./cabby compile
 $t/run_floating_tests.sh ./cabby run
 $t/run_floating_tests.sh ./cabby compile
+$t/run_touch_tests.sh ./cabby run
+$t/run_touch_tests.sh ./cabby compile
 $t/run_accessibility_tests.sh ./cabby run
 $t/run_accessibility_tests.sh ./cabby compile
 $t/run_world_tests.sh ./cabby run

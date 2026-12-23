@@ -1417,6 +1417,14 @@ void cby_gtk_canvas_path(int64_t id, double x, double y, double scale, const cha
 int cby_gtk_canvas_clicks(int64_t id) { item(id, K_CANVAS); return 1; }
 double cby_gtk_canvas_wheel_steps(int64_t id) { item(id, K_CANVAS); return 0; }
 void cby_gtk_canvas_on_wheel(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
+/* (a finger's pans and pinches: GTK's touch gestures, not yet) */
+void cby_gtk_canvas_on_pan(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
+void cby_gtk_canvas_on_pinch(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
+double cby_gtk_canvas_pan_dx(int64_t id) { item(id, K_CANVAS); return 0; }
+double cby_gtk_canvas_pan_dy(int64_t id) { item(id, K_CANVAS); return 0; }
+double cby_gtk_canvas_pinch_scale(int64_t id) { item(id, K_CANVAS); return 1; }
+double cby_gtk_canvas_pinch_x(int64_t id) { item(id, K_CANVAS); return 0; }
+double cby_gtk_canvas_pinch_y(int64_t id) { item(id, K_CANVAS); return 0; }
 /* (not in GTK's yet: a right click, a release, and files dropped) */
 void cby_gtk_canvas_on_right_click(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
 void cby_gtk_canvas_on_release(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }

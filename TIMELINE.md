@@ -3799,7 +3799,9 @@ over the window (`add_floating_canvas`, `float_at`), in gui and gtk, for
 menus and cards under a button. A page's own HTML on a phone has the address
 `about:blank`, as on a computer. `desktop.add_to_home` (a page pinned
 to a phone's home screen, or a `.desktop` file on Linux) and
-`desktop.next_opened`, for one tapped while the program runs.
+`desktop.next_opened`, for one tapped while the program runs. And fingers on a canvas:
+`on_pan` (a swipe, with a fling after) and `on_pinch`, on a phone and a
+touch screen.
 
 ## Along the way (dates not recorded)
 

@@ -184,6 +184,10 @@ typedef struct Item {
 	Handler draw, clicked, moved, keyed;
 	int typing;           /* a canvas typed into (set_typing): on a phone, the keyboard */
 	Handler wheeled;      /* canvases: on_wheel */
+	Handler panned;       /* canvases: on_pan (a finger drawn across it) */
+	Handler pinched;      /* canvases: on_pinch (two fingers apart or together) */
+	double pan_dx, pan_dy;               /* canvases: how far, since the last on_pan */
+	double pinch_scale, pinch_x, pinch_y; /* canvases: how much, since the last on_pinch, and about where */
 	Handler right_clicked;   /* canvases: on_right_click */
 	Handler released;        /* canvases: on_release (the button let go, after a press on it) */
 	Handler dropped_on;      /* canvases: on_drop (files dropped on it) */
@@ -5550,6 +5554,191 @@ static int64_t page_at(int64_t win, double x, double y)
 	return id && items[id - 1].kind == K_PAGE && items[id - 1].page ? id : 0;
 }
 
+/* ------------------------------------------------------------- touch
+ *
+ * A finger on a canvas that has on_pan or on_pinch: drawn across it, it
+ * pans (and goes on a little once it's lifted, slowing: a fling); two
+ * pinch. A tap is still a click, given as the finger lifts. (Elsewhere,
+ * and on a canvas without them, a finger is the mouse, as SDL makes it.) */
+
+static int64_t touch_on;           /* the canvas touched (0: none) */
+static int64_t touch_win;
+static double touch_x0, touch_y0;  /* where it went down */
+static double touch_lx, touch_ly;  /* where it was last */
+static int touch_panning, touch_pinched;
+static double fling_vx, fling_vy;  /* points a second */
+static Uint64 touch_at;            /* when it moved last */
+static int64_t fling_on;
+static struct { SDL_FingerID id; double x, y; } fingers[2];
+static int nfingers;
+static double pinch_last;          /* the fingers' distance, last */
+
+static int touch_takes(int64_t id)
+{
+	return id && items[id - 1].kind == K_CANVAS && (items[id - 1].panned.fn || items[id - 1].pinched.fn);
+}
+
+static void pan_by(int64_t id, double dx, double dy)
+{
+	Item *it = &items[id - 1];
+	if (!it->panned.fn || (dx == 0 && dy == 0))
+		return;
+	it->pan_dx = dx;
+	it->pan_dy = dy;
+	call(it->panned, it->win);
+}
+
+/* a finger as the mouse: 1 if it's touch's (and done with) */
+static int touch_mouse(int64_t win, SDL_Event *e)
+{
+	if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT) {
+		int64_t id = at_top(win, e->button.x, e->button.y);
+		fling_on = 0;
+		if (!touch_takes(id))
+			return 0;
+		touch_on = id;
+		touch_win = win;
+		touch_x0 = touch_lx = e->button.x;
+		touch_y0 = touch_ly = e->button.y;
+		touch_panning = touch_pinched = 0;
+		fling_vx = fling_vy = 0;
+		touch_at = SDL_GetTicks();
+		return 1;
+	}
+	if (e->type == SDL_EVENT_MOUSE_MOTION && e->motion.which == SDL_TOUCH_MOUSEID && touch_on) {
+		double x = e->motion.x, y = e->motion.y;
+		if (touch_pinched || nfingers > 1) {
+			touch_lx = x;
+			touch_ly = y;
+			return 1;
+		}
+		if (!touch_panning && hypot(x - touch_x0, y - touch_y0) > 10.0)
+			touch_panning = 1;
+		if (touch_panning) {
+			Uint64 now = SDL_GetTicks();
+			double dt = (double)(now - touch_at) / 1000.0;
+			double dx = x - touch_lx, dy = y - touch_ly;
+			if (dt > 0.001) {
+				fling_vx = fling_vx * 0.4 + dx / dt * 0.6;
+				fling_vy = fling_vy * 0.4 + dy / dt * 0.6;
+			}
+			touch_at = now;
+			touch_lx = x;
+			touch_ly = y;
+			/* (where the finger is, as the mouse would say) */
+			items[touch_on - 1].mouse_x = (int)floor(x - items[touch_on - 1].x);
+			items[touch_on - 1].mouse_y = (int)floor(y - items[touch_on - 1].y);
+			pan_by(touch_on, dx, dy);
+		}
+		return 1;
+	}
+	if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT && touch_on) {
+		int64_t id = touch_on;
+		touch_on = 0;
+		if (touch_panning) {
+			/* (lifted while moving: it goes on, slowing; held still first: not) */
+			if (SDL_GetTicks() - touch_at < 80 && hypot(fling_vx, fling_vy) > 150.0) {
+				fling_on = id;
+				touch_at = SDL_GetTicks();
+			}
+		} else if (!touch_pinched) {
+			mouse_down(win, touch_x0, touch_y0);
+			mouse_up(win, touch_x0, touch_y0);
+		}
+		return 1;
+	}
+	return 0;
+}
+
+/* two fingers: a pinch, on a canvas with on_pinch */
+static void touch_finger(SDL_Event *e)
+{
+	double x = e->tfinger.x, y = e->tfinger.y;
+#ifndef __ANDROID__
+	/* (made points: a phone's were made them as they came) */
+	SDL_Window *sw = SDL_GetWindowFromEvent(e);
+	int ww = 0, wh = 0;
+	if (sw)
+		SDL_GetWindowSize(sw, &ww, &wh);
+	x *= ww;
+	y *= wh;
+#endif
+	if (e->type == SDL_EVENT_FINGER_DOWN) {
+		if (nfingers < 2) {
+			fingers[nfingers].id = e->tfinger.fingerID;
+			fingers[nfingers].x = x;
+			fingers[nfingers].y = y;
+			nfingers++;
+		}
+		if (nfingers == 2) {
+			pinch_last = hypot(fingers[0].x - fingers[1].x, fingers[0].y - fingers[1].y);
+			fling_on = 0;
+		}
+		return;
+	}
+	int k = -1;
+	for (int i = 0; i < nfingers; i++)
+		if (fingers[i].id == e->tfinger.fingerID)
+			k = i;
+	if (k < 0)
+		return;
+	if (e->type == SDL_EVENT_FINGER_UP || e->type == SDL_EVENT_FINGER_CANCELED) {
+		fingers[k] = fingers[--nfingers];
+		return;
+	}
+	fingers[k].x = x;
+	fingers[k].y = y;
+	if (nfingers < 2 || !touch_on || !items[touch_on - 1].pinched.fn)
+		return;
+	double d = hypot(fingers[0].x - fingers[1].x, fingers[0].y - fingers[1].y);
+	if (pinch_last < 1.0 || d < 1.0) {
+		pinch_last = d;
+		return;
+	}
+	double scale = d / pinch_last;
+	if (fabs(scale - 1.0) < 0.01)
+		return;
+	pinch_last = d;
+	touch_pinched = 1;
+	touch_panning = 0;
+	Item *it = &items[touch_on - 1];
+	it->pinch_scale = scale;
+	it->pinch_x = (fingers[0].x + fingers[1].x) / 2.0 - it->x;
+	it->pinch_y = (fingers[0].y + fingers[1].y) / 2.0 - it->y;
+	call(it->pinched, it->win);
+}
+
+/* a fling going on: 1 while it does */
+static int touch_tick(void)
+{
+	if (!fling_on)
+		return 0;
+	if (fling_on > nitems || items[fling_on - 1].kind != K_CANVAS || items[fling_on - 1].hidden) {
+		fling_on = 0;
+		return 0;
+	}
+	Uint64 now = SDL_GetTicks();
+	double dt = (double)(now - touch_at) / 1000.0;
+	if (dt < 0.008)
+		return 1;
+	touch_at = now;
+	double slow = exp(-dt / 0.33);
+	pan_by(fling_on, fling_vx * dt, fling_vy * dt);
+	fling_vx *= slow;
+	fling_vy *= slow;
+	if (hypot(fling_vx, fling_vy) < 20.0)
+		fling_on = 0;
+	return fling_on != 0;
+}
+
+void cby_gui_canvas_on_pan(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->panned = (Handler){ obj, fn }; }
+void cby_gui_canvas_on_pinch(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->pinched = (Handler){ obj, fn }; }
+double cby_gui_canvas_pan_dx(int64_t id) { return item(id, K_CANVAS)->pan_dx; }
+double cby_gui_canvas_pan_dy(int64_t id) { return item(id, K_CANVAS)->pan_dy; }
+double cby_gui_canvas_pinch_scale(int64_t id) { return item(id, K_CANVAS)->pinch_scale; }
+double cby_gui_canvas_pinch_x(int64_t id) { return item(id, K_CANVAS)->pinch_x; }
+double cby_gui_canvas_pinch_y(int64_t id) { return item(id, K_CANVAS)->pinch_y; }
+
 static void handle(SDL_Event *e)
 {
 #ifdef __ANDROID__
@@ -5596,6 +5785,10 @@ static void handle(SDL_Event *e)
 	int fresh_press = 0;
 	if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP)
 		fresh_press = key_seen(e);
+	if (e->type == SDL_EVENT_FINGER_DOWN || e->type == SDL_EVENT_FINGER_MOTION || e->type == SDL_EVENT_FINGER_UP || e->type == SDL_EVENT_FINGER_CANCELED) {
+		touch_finger(e);
+		return;
+	}
 	int64_t win = 0;
 	switch (e->type) {
 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED: case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
@@ -5645,6 +5838,8 @@ static void handle(SDL_Event *e)
 		KEYS_SAY("window %lld (%s) %s the keys", (long long)win, win && items[win - 1].title ? items[win - 1].title : "?",
 			 e->type == SDL_EVENT_WINDOW_FOCUS_GAINED ? "has" : "lost");
 	if (!win || !items[win - 1].open)
+		return;
+	if (touch_mouse(win, e))
 		return;
 	Item *w = &items[win - 1];
 	switch (e->type) {
@@ -6108,6 +6303,9 @@ void cby_gui_window_run(int64_t win)
 			/* (a page's WebKit runs on GLib's loop: turned often while
 			 * there are pages, so they load and draw) */
 			if (pages_tick() && (wait < 0 || wait > 8))
+				wait = 8;
+			/* (a fling, going on after the finger's lifted) */
+			if (touch_tick() && (wait < 0 || wait > 8))
 				wait = 8;
 			SDL_Event e;
 			if (ev_step) {
@@ -6701,6 +6899,29 @@ static void run_script_steps(int64_t win)
 			} else {
 				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
 			}
+		} else if (strncmp(cmd, "pan ", 4) == 0 || strncmp(cmd, "pinch ", 6) == 0) {
+			/* pan N DX DY: a finger drawn across the Nth canvas; pinch N X
+			 * Y SCALE: two fingers on it, apart (SCALE more than 1) or
+			 * together, about X, Y */
+			int pinch = cmd[1] == 'i';
+			int n = 0;
+			double a = 0, b = 0, c = 1;
+			if (pinch)
+				sscanf(cmd + 6, "%d %lf %lf %lf", &n, &a, &b, &c);
+			else
+				sscanf(cmd + 4, "%d %lf %lf", &n, &a, &b);
+			Item *ci = nth(K_CANVAS, n);
+			int64_t cv = ci ? (int64_t)(ci - items) + 1 : 0;
+			if (cv && pinch && items[cv - 1].pinched.fn) {
+				items[cv - 1].pinch_scale = c;
+				items[cv - 1].pinch_x = a;
+				items[cv - 1].pinch_y = b;
+				call(items[cv - 1].pinched, items[cv - 1].win);
+			} else if (cv && !pinch && items[cv - 1].panned.fn) {
+				pan_by(cv, a, b);
+			} else {
+				fprintf(stderr, "gui script: no canvas with on_%s for '%s'\n", pinch ? "pinch" : "pan", cmd);
+			}
 		} else if (strncmp(cmd, "wheel ", 6) == 0) {
 			/* wheel N X Y STEPS: the wheel turned over the Nth canvas (up: more than 0) */
 			int n = 0;
@@ -6747,6 +6968,7 @@ static void run_script_steps(int64_t win)
 					rt_gil_take(held);
 				}
 				a11y_tick();
+				touch_tick();   /* (a fling going on, as it would) */
 			}
 		} else if (strncmp(cmd, "answer ", 7) == 0 || strncmp(cmd, "pick ", 5) == 0 || strcmp(cmd, "cancel") == 0) {
 			int kind = pending.kind;
@@ -6789,6 +7011,43 @@ static void run_script_steps(int64_t win)
 		} else if (strncmp(cmd, "shot ", 5) == 0) {
 			if (!screenshot(win, cmd + 5))
 				fprintf(stderr, "gui script: could not save %s\n", cmd + 5);
+		} else if (strncmp(cmd, "swipe ", 6) == 0 || strncmp(cmd, "tap ", 4) == 0) {
+			/* swipe X Y DX DY: a finger put down at X, Y in the window and
+			 * drawn DX, DY over a tenth of a second, then lifted (as SDL
+			 * gives a touch: the mouse, its own); tap X Y: one put down and
+			 * lifted */
+			int tap = cmd[0] == 't';
+			double x = 0, y = 0, dx = 0, dy = 0;
+			if (tap)
+				sscanf(cmd + 4, "%lf %lf", &x, &y);
+			else
+				sscanf(cmd + 6, "%lf %lf %lf %lf", &x, &y, &dx, &dy);
+			SDL_Event t;
+			memset(&t, 0, sizeof t);
+			t.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+			t.button.windowID = SDL_GetWindowID(items[win - 1].sw);
+			t.button.which = SDL_TOUCH_MOUSEID;
+			t.button.button = SDL_BUTTON_LEFT;
+			t.button.down = true;
+			t.button.x = (float)x;
+			t.button.y = (float)y;
+			handle(&t);
+			for (int k = 1; k <= 10 && !tap; k++) {
+				SDL_Delay(10);
+				SDL_Event m;
+				memset(&m, 0, sizeof m);
+				m.type = SDL_EVENT_MOUSE_MOTION;
+				m.motion.windowID = t.button.windowID;
+				m.motion.which = SDL_TOUCH_MOUSEID;
+				m.motion.x = (float)(x + dx * k / 10.0);
+				m.motion.y = (float)(y + dy * k / 10.0);
+				handle(&m);
+			}
+			t.type = SDL_EVENT_MOUSE_BUTTON_UP;
+			t.button.down = false;
+			t.button.x = (float)(x + dx);
+			t.button.y = (float)(y + dy);
+			handle(&t);
 		} else if (strncmp(cmd, "mouse ", 6) == 0) {
 			/* mouse <x> <y>: a click at that place in the window, as a person
 			 * would make it (down, then up) */

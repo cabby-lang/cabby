@@ -155,6 +155,9 @@ Either of these:
 - **One window.** A phone shows one at a time, the whole screen:
   `gui.one_window` is true, so a program that would open another window
   (a private one, a second document) does it in the one it has.
+- **Fingers.** A tap is a click. A canvas with `on_pan` scrolls with a
+  swipe (and flings), and one with `on_pinch` zooms with two fingers
+  (gui.md, "Fingers").
 - **The home screen.** `desktop.add_to_home` pins a page there (Android
   asks first): tapped, it opens the app with its address. A program that
   asks `desktop.next_opened` now and then is told of one tapped while it

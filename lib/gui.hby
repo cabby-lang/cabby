@@ -84,6 +84,13 @@ extern int cby_gui_canvas_clicks long canvas
 extern double cby_gui_canvas_wheel_steps long canvas
 extern double cby_gui_canvas_density long canvas
 extern void cby_gui_canvas_on_wheel long canvas, handler h
+extern void cby_gui_canvas_on_pan long canvas, handler h
+extern void cby_gui_canvas_on_pinch long canvas, handler h
+extern double cby_gui_canvas_pan_dx long canvas
+extern double cby_gui_canvas_pan_dy long canvas
+extern double cby_gui_canvas_pinch_scale long canvas
+extern double cby_gui_canvas_pinch_x long canvas
+extern double cby_gui_canvas_pinch_y long canvas
 extern void cby_gui_canvas_on_right_click long canvas, handler h
 extern void cby_gui_canvas_on_release long canvas, handler h
 extern void cby_gui_canvas_on_drop long canvas, handler h
@@ -715,6 +722,22 @@ object gui.canvas : gui.widget {
 		cby_gui_canvas_on_wheel Id, h
 	}
 
+	// calls h as a finger is drawn across the canvas (a phone's swipe, a
+	// touch screen's): pan_dx and pan_dy say how far since the last call,
+	// in points (the way the finger went: up is less than 0). Lifted while
+	// moving, it goes on a little, slowing, as a phone's lists do. A tap
+	// is still a click; the mouse, as it was.
+	void on_pan handler h {
+		cby_gui_canvas_on_pan Id, h
+	}
+
+	// calls h as two fingers on the canvas move apart or together:
+	// pinch_scale says how much since the last call (more than 1: apart,
+	// to zoom in), about pinch_x, pinch_y in the canvas
+	void on_pinch handler h {
+		cby_gui_canvas_on_pinch Id, h
+	}
+
 	// calls h when the canvas is clicked with the right button (mouse_x
 	// and mouse_y: where): a menu of what can be done there
 	void on_right_click handler h {
@@ -778,6 +801,28 @@ object gui.canvas : gui.widget {
 
 	double wheel_steps const {
 		return cby_gui_canvas_wheel_steps Id
+	}
+
+	// how far a finger's moved it since the last on_pan, in points
+	double pan_dx const {
+		return cby_gui_canvas_pan_dx Id
+	}
+
+	double pan_dy const {
+		return cby_gui_canvas_pan_dy Id
+	}
+
+	// how much two fingers pinched it since the last on_pinch, and about where
+	double pinch_scale const {
+		return cby_gui_canvas_pinch_scale Id
+	}
+
+	double pinch_x const {
+		return cby_gui_canvas_pinch_x Id
+	}
+
+	double pinch_y const {
+		return cby_gui_canvas_pinch_y Id
 	}
 
 	// its window's pixels for each of its points: 2 on a high-density
