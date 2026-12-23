@@ -121,7 +121,7 @@ Either of these:
   13 and later ask whether the app may; until it's allowed, `notify`
   says no. Touching one opens the app.
 - **Sound.** The sound library plays through the phone's own sound
-  (AAudio): sound files, music, notes and MIDI; and records from its
+  (AAudio, or OpenSL ES before Android 8.1): sound files, music, notes and MIDI; and records from its
   microphone (Android asks first, as the first recording starts), its
   pitch heard as a tuner hears it.
 - **Web pages.** `use web` after `use gui` is the phone's own WebView,
