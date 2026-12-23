@@ -148,8 +148,15 @@ Either of these:
 
       adb logcat -s cabby
 
+- **Other programs.** The processes library runs them as on a computer,
+  by the phone's own shell (`/system/bin/sh`, with Android's toybox
+  commands: `ls`, `cat`, `grep`, `uname`...). There's no other app's
+  program to start, and no `cabby` there.
+- **One window.** A phone shows one at a time, the whole screen:
+  `gui.one_window` is true, so a program that would open another window
+  (a private one, a second document) does it in the one it has.
 - **Not there on a phone yet:** recording sound. Not there
-  at all: other programs (processes, the shell), D-Bus
+  at all: D-Bus
   and the desktop's parts, and C libraries of the computer's
   (`extern library`). A call to one of these says so when it's made (a
   panic: "… isn't here (on Android)"). The program still builds.

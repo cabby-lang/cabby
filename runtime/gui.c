@@ -1034,6 +1034,16 @@ void cby_gui_keep_screen_on(bool on)
 
 bool cby_gui_screen_kept_on(void) { return keep_screen_on; }
 
+/* whether the screen shows one window at a time (a phone's) */
+bool cby_gui_one_window(void)
+{
+#ifdef __ANDROID__
+	return true;
+#else
+	return false;
+#endif
+}
+
 /* the session locked by a lock panel (ext-session-lock): true while it's held */
 bool cby_gui_locked(void) { return session_locked(); }
 

@@ -137,20 +137,23 @@ for ABI in $ABIS; do
 	$CC $CFLAGS -c runtime/midi.c -o $B/midi.o || FAILED="$FAILED midi"
 	# (web pages in a gui window: Android's own WebView, laid over it)
 	$CC $CFLAGS -c runtime/webview_android.c -o $B/guiweb.o || FAILED="$FAILED webview_android"
+	# (other programs a program starts: the phone's own, by /system/bin/sh)
+	$CC $CFLAGS -c runtime/processes.c -o $B/processes.o || FAILED="$FAILED processes"
 	[ -z "$FAILED" ] || { echo "make android: these didn't build for $ABI:$FAILED"; exit 1; }
 	# (what the libraries call that isn't here: a stand-in, saying so)
 	"$TC"/bin/llvm-nm --defined-only -j $OBJS | sort -u > $B/rt-defined.txt
-	"$TC"/bin/llvm-nm --defined-only -j $B/gui.o $B/game.o $B/sound.o $B/midi.o $B/guiweb.o >> $B/rt-defined.txt
+	"$TC"/bin/llvm-nm --defined-only -j $B/gui.o $B/game.o $B/sound.o $B/midi.o $B/guiweb.o $B/processes.o >> $B/rt-defined.txt
 	sort -u -o $B/rt-defined.txt $B/rt-defined.txt
 	python3 tools/make-wasm-calls.py --missing $B/rt-defined.txt $B/rt-missing.c lib/*.hby > /dev/null
 	sed -i 's/(in a browser)/(on Android)/; s/cby_wasm_missing/cby_android_missing/g' $B/rt-missing.c
 	$CC $CFLAGS -c $B/rt-missing.c -o $B/rt-missing.o
-	rm -f $OUT/libcabbyrt.a $OUT/libcabbygui.a $OUT/libcabbygame.a $OUT/libcabbysound.a $OUT/libcabbyguiweb.a
+	rm -f $OUT/libcabbyrt.a $OUT/libcabbygui.a $OUT/libcabbygame.a $OUT/libcabbysound.a $OUT/libcabbyguiweb.a $OUT/libcabbyprocesses.a
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbyrt.a $OBJS $B/rt-missing.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbygui.a $B/gui.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbygame.a $B/game.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbysound.a $B/sound.o $B/midi.o
 	"$TC"/bin/llvm-ar rcs $OUT/libcabbyguiweb.a $B/guiweb.o
+	"$TC"/bin/llvm-ar rcs $OUT/libcabbyprocesses.a $B/processes.o
 	echo "make android: lib/android/$ABI"
 done
 

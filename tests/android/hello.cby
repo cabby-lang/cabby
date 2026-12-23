@@ -6,6 +6,7 @@ use files
 use networks
 use secrets
 use databases
+use processes
 use desktop
 use time
 
@@ -56,6 +57,12 @@ int main int Argc, str Argv[] {
 	Db.run "CREATE TABLE IF NOT EXISTS notes (words TEXT)"
 	Db.run_with "INSERT INTO notes VALUES (?)", {"kept in a database"}
 	println "android: database", Db.value("SELECT words FROM notes LIMIT 1")
+	// (another program: the phone's own shell's)
+	process P
+	P.start "echo from a process; uname -s"
+	str First = P.read_line
+	str Second = P.read_line
+	println "android: process said", First, "on", Second, "and ended with", P.wait
 	hello H
 	H.run
 	println "android: closed"

@@ -1411,6 +1411,9 @@ int cby_gtk_mouse_held(void) { return 0; }
 int64_t cby_gtk_now_ms(void) { return g_get_monotonic_time() / 1000; }
 int cby_gtk_shift_held(void) { return (modifiers() & GDK_SHIFT_MASK) != 0; }
 
+/* (GTK's windows are a computer's: many at once) */
+bool cby_gtk_one_window(void) { return false; }
+
 /* a picture's file, by its name (gtk reads it with cairo, which takes PNGs) */
 int cby_gtk_is_picture(const char *path)
 {

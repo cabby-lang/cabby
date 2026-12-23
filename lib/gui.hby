@@ -78,6 +78,7 @@ extern void cby_gui_forget_picture str path
 extern bool cby_gui_ctrl_held void
 extern bool cby_gui_mouse_held void
 extern long cby_gui_now_ms void
+extern bool cby_gui_one_window void
 extern bool cby_gui_shift_held void
 extern int cby_gui_canvas_clicks long canvas
 extern double cby_gui_canvas_wheel_steps long canvas
@@ -1585,6 +1586,13 @@ bool gui.is_picture const str &Path {
 // `wait` moves on, so timings can be tested.
 long gui.now_ms {
 	return cby_gui_now_ms
+}
+
+// whether the screen shows one window at a time, the whole screen (a
+// phone's): a program that would open another window (a private one, a
+// second document) does it in the one it has instead
+bool gui.one_window {
+	return cby_gui_one_window()
 }
 
 // whether the mouse's button is held down now: in on_mouse_move, dragging

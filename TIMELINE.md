@@ -3790,7 +3790,9 @@ Then (#175, #176) the packages: Debian's `build-deb.sh` and Arch's
 SDK is, and the package has it. And `use pdfs` on Android, with the
 phone's own PDF renderer, for CabRead on a phone; and `--app-opens`,
 for an app that's offered in a phone's "Open with" (the file is its
-first argument).
+first argument). Then (#178) the processes library on Android (by the
+phone's own shell), and `gui.one_window`, true on a phone, for a program
+that would otherwise open a second window.
 
 ## Along the way (dates not recorded)
 
