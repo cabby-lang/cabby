@@ -63,6 +63,8 @@ extern long cby_world_key_length long win
 extern long cby_world_frame long win
 extern void cby_world_set_paused long win, int on
 extern int cby_world_paused long win
+extern void cby_world_set_resting long win, int on
+extern void cby_world_wake long win
 extern void cby_world_every long win, int ms, int repeat, handler h
 extern void cby_world_stop_timers long win
 extern int cby_world_key_press long win, str name
@@ -1607,6 +1609,22 @@ object world.window {
 
 	bool paused const {
 		return cby_world_paused(Win) != 0
+	}
+
+	// for an editor rather than a game: frames run (on_frame, and drawing)
+	// only for a moment after something's done (a key, the mouse, the
+	// window shown again) or wake is called, so it costs nothing while
+	// it's only looked at. Timers wait while it rests.
+	void rest_when_idle bool On {
+		open
+		cby_world_set_resting Win, On ? 1 : 0
+	}
+
+	// (resting) frames for a while more: called each frame while something
+	// moves on its own (an animation playing), it keeps them coming
+	void wake {
+		open
+		cby_world_wake Win
 	}
 
 	// ---- timers, counted in frames: they wait while the world is paused
