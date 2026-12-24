@@ -598,6 +598,8 @@ that isn't one is a panic that says so.
 | `void on_dragged_out handler h` | Calls `h` when a drag out of the canvas is over; `str dragged_as const` says how it was taken: `"copy"`, `"move"`, or `""` (let go where nothing took it). |
 | `int mouse_x const`, `int mouse_y const` | Where the mouse was then, in the canvas's pixels. |
 | `void on_key handler h` | Calls `h` when a key is pressed while the canvas has the keys (after it's been clicked, or Tab has moved to it). Tab still moves on. |
+| `void set_typing bool On` | Says it's being typed into (an address bar drawn on it), or not: while it has the keys, a phone shows its keyboard, as for a text box. |
+| `void fresh_typing` | What's typed now goes into another box drawn on it, or the program changed the box's text itself: a phone's keyboard starts again on nothing, so its suggestions and corrections don't bring back what was in the box before. (On a computer, nothing to do.) |
 | `str key const` | The key, named as `read_key` names keys: a character as itself (`"a"`, `" "`), the others by name (`"up"`, `"down"`, `"left"`, `"right"`, `"enter"`, `"escape"`, `"backspace"`, `"delete"`, `"home"`, `"end"`, `"page_up"`, `"page_down"`, `"f1"`...). |
 
 The drawing methods work only while `on_draw`'s handler runs: drawing

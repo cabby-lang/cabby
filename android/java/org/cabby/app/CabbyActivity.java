@@ -455,4 +455,26 @@ public class CabbyActivity extends SDLActivity {
 	}
 
 	static native void cabbyOpened(String what);
+
+	// ---- the keyboard's own copy of what's typed, emptied (gui's
+	// canvas.fresh_typing): SDL's keyboard bridge keeps one for the whole
+	// window and sends what changes in it, so a canvas drawing several
+	// boxes, moving from one to the next, had the last box's text replayed
+	// into it by the keyboard's suggestions and corrections. Restarted, the
+	// keyboard starts on an empty one.
+	public static void cabbyFreshTyping() {
+		if (mSingleton == null)
+			return;
+		mSingleton.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				if (mTextEdit == null)
+					return;
+				android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
+					mSingleton.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+				if (imm != null)
+					imm.restartInput(mTextEdit);
+			}
+		});
+	}
 }
