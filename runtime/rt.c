@@ -362,6 +362,25 @@ _Noreturn void rt_panic(const char *file, int line, int col, const char *fmt, ..
 	if (rt_panic_jmp)
 		longjmp(*(jmp_buf *)rt_panic_jmp, 1);
 #ifdef __ANDROID__
+	/* (and kept, for the app to show the next time it's opened: on a phone
+	 * no one sees Android's log) */
+	{
+		const char *home = getenv("HOME");
+		char path[1024], said[1024];
+		va_start(ap, fmt);
+		vsnprintf(said, sizeof said, fmt, ap);
+		va_end(ap);
+		if (home && snprintf(path, sizeof path, "%s/.cabby-last-panic", home) < (int)sizeof path) {
+			FILE *f = fopen(path, "w");
+			if (f) {
+				if (file)
+					fprintf(f, "panic at %s:%d:%d: %s\n", file, mline, mcol, said);
+				else
+					fprintf(f, "panic: %s\n", said);
+				fclose(f);
+			}
+		}
+	}
 	log_finish();   /* (_exit skips atexit: what it said would be lost, not in Android's log) */
 #endif
 	_exit(RT_PANIC_EXIT);
