@@ -1,0 +1,5 @@
+#!/bin/sh
+# cabby-mac-app NAME PROGRAM ICON [...]: a program made into a Mac app
+# (tools/mac-app.cby, installed beside Cabby's libraries, says the rest)
+here=$(dirname "$0")
+exec "$here/cabby" "$here/../lib/cabby/mac-app.cby" "$@"

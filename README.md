@@ -1971,6 +1971,15 @@ secrets, in the app's own folder. What it prints goes to Android's log
 put an app on a phone, and what a phone hasn't (other programs, D-Bus, the
 desktop's parts).
 
+**As a Mac app.** `cabby-mac-app NAME PROGRAM ICON` (installed with
+Cabby) makes a program into `NAME.app`, opened from Launchpad, Spotlight
+and the Dock like any other: its icon (an SVG or a PNG, put in a Mac
+icon's margin unless `--as-is`) at each size a Mac wants, an `Info.plist`
+(`--id`, `--version`, and what macOS says when it first wants the
+`--camera`, `--microphone`, `--location` or `--files`), and signed ad hoc
+so macOS opens it. An app's `make install` on a Mac runs it, and copies
+the app into `/Applications`. `tools/mac-app.cby` says the rest.
+
 `use name` searches `$CABBY_LIB`, then `lib/` next to the `cabby` binary,
 then `../lib/cabby` relative to it, then the `lib/cabby` of the folder it
 was built for (`PREFIX`), then `/usr/local/lib/cabby` and `/usr/lib/cabby`.
