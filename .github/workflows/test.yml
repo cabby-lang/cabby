@@ -65,16 +65,6 @@ jobs:
           test -f lib/libcabbyguiweb.so
           tests/run_web_tests.sh ./cabby run
           tests/run_web_tests.sh ./cabby compile
-      - name: A program made into a Mac app (cabby-mac-app)
-        run: |
-          make install PREFIX=$HOME/inst
-          printf 'void main {\n\tprintln "hi"\n}\n' > hi.cby
-          $HOME/inst/bin/cabby -c hi.cby -o hi
-          $HOME/inst/bin/cabby-mac-app Hi ./hi tutorials/pictures/$(ls tutorials/pictures | grep -m1 '\.png$') --out $HOME --camera "To see you"
-          plutil -lint $HOME/Hi.app/Contents/Info.plist
-          test -s $HOME/Hi.app/Contents/Resources/icon.icns
-          codesign --verify $HOME/Hi.app
-          $HOME/Hi.app/Contents/MacOS/hi | grep -q hi
 
   mac:
     runs-on: macos-15
@@ -92,6 +82,16 @@ jobs:
           test -f lib/libcabbyguiweb.so
           tests/run_web_tests.sh ./cabby run
           tests/run_web_tests.sh ./cabby compile
+      - name: A program made into a Mac app (cabby-mac-app)
+        run: |
+          make install PREFIX=$HOME/inst
+          printf 'void main {\n\tprintln "hi"\n}\n' > hi.cby
+          $HOME/inst/bin/cabby -c hi.cby -o hi
+          $HOME/inst/bin/cabby-mac-app Hi ./hi tutorials/pictures/$(ls tutorials/pictures | grep -m1 '\.png$') --out $HOME --camera "To see you"
+          plutil -lint $HOME/Hi.app/Contents/Info.plist
+          test -s $HOME/Hi.app/Contents/Resources/icon.icns
+          codesign --verify $HOME/Hi.app
+          $HOME/Hi.app/Contents/MacOS/hi | grep -q hi
 
   android:
     # Cabby for Android: the runtime and SDL built with the NDK (make
