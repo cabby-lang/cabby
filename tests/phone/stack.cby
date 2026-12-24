@@ -1,0 +1,46 @@
+// On a phone (CABBY_GUI_PHONE), a second window's shown over the first,
+// filling the screen, and Back (Escape) hides it, showing the first again.
+use gui
+
+object second : gui.window {
+	gui.entry Name
+	void build {
+		set_title "Second"
+		set_size 640, 640
+		add_label "The second window"
+		Name = add_entry
+		gui.button Done = add_button "Done"
+		Done.on_click done
+	}
+	void done {
+		print "done: " + Name.text + "\n"
+		hide
+	}
+}
+
+object first : gui.window {
+	second Other
+	void build {
+		set_title "First"
+		set_size 900, 700
+		add_label "The first window"
+		gui.button Open = add_button "Open"
+		Open.on_click opened
+		gui.button Say = add_button "Say"
+		Say.on_click said
+	}
+	void opened {
+		Other.show
+		print "shown: " + (Other.showing ? "yes" : "no") + "\n"
+	}
+	void said {
+		print "first's button: the second " + (Other.showing ? "showing" : "hidden") + "\n"
+	}
+}
+
+int main {
+	print "one window: " + (gui.one_window ? "yes" : "no") + "\n"
+	first W
+	W.run
+	return 0
+}

@@ -1030,6 +1030,12 @@ On a phone the screen shows one window at a time, the whole screen:
 open another window, such as a private one or a second document, does it
 in the one it has.
 
+If it does show another window anyway (a settings window, a message being
+written), it's shown over the first, filling the screen, with the first's
+timers still running; the phone's Back (Escape) hides it, unless the window
+takes keys itself (`on_key`), and the first is shown again. `hide` does the
+same. One over another over another works too.
+
 ## Panels: bars, launchers and backgrounds
 
 A window can be a *panel*: a bar along an edge of the screen, a dock, a
