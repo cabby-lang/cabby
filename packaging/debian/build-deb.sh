@@ -16,6 +16,15 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 VERSION=$(sed -n 's/.*CABBY_VERSION "\(.*\)".*/\1/p' "$ROOT/version.h")
+# (with how many commits Cabby has, from git, so a package built from
+# newer code is newer to apt even before version.h goes up: 1.114.0+450;
+# and the time, when there are changes not committed yet)
+if COMMITS=$(git -C "$ROOT" rev-list --count HEAD 2> /dev/null); then
+	VERSION="$VERSION+$COMMITS"
+	if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no 2> /dev/null)" ]; then
+		VERSION="$VERSION.$(date +%Y%m%d%H%M)"
+	fi
+fi
 ARCH=$(dpkg --print-architecture)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

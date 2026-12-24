@@ -241,6 +241,7 @@ a section of their own.
 | 1.111.0 | 23 December | `use pdfs`: PDF files read with Poppler (pages drawn as pictures, their text, words found, links, contents); `gui.forget_picture`; `web.view.snapshot`, a picture of a page; a canvas's `density` |
 | 1.112.0 | 23 December | Android: notifications, sound, an app's version, and signing for release |
 | 1.113.0 | 23 December | Android: web pages in a gui window (Android's WebView), and the camera; `cabby --missing` and `cabby --get` |
+| 1.114.0 | 24 December | the web library in gui windows on a Mac (its own WebKit); QR codes read and made; a save dialog's name typed; worlds that rest when idle; a phone's keyboard fresh for each box drawn |
 
 ---
 
@@ -3810,6 +3811,21 @@ every Cabpatch program drew with, from a copy of its own in each
 (thirteen, drifting apart), made one: the colors by name, the sizes,
 cards, buttons, switches and all their icons, following the desktop's look. Alarms (`desktop.set_alarm`): Android's alarm clock on a phone, and on
 a computer kept for the desktop's ringer (Cabpatch's cabbar), for CabLife.
+
+*Version 1.114.0.* `use web` after `use gui` on a Mac (#189): the Mac's
+own WebKit (WKWebView, Safari's engine), each page laid over the window
+where its place is, as a phone's WebView is; nothing to install, and
+Cabweb builds there. QR codes (#186): `P.qr_codes` reads the codes in a
+picture, and `images.qr_code` makes one (quirc and qrcodegen built in),
+for Cabweb's sync code scanned on a phone. The save dialog (#187): the
+suggested name's stem chosen, so typing replaces it, and a caret moved
+with the arrows. Worlds that rest (#188): `rest_when_idle`, waiting for
+the next event instead of drawing sixty times a second while nothing
+moves, and `wake`. And (#190) `canvas.fresh_typing`: a phone's keyboard
+starts again on nothing when typing moves to another box drawn on a
+canvas, or the program changes its text, so its suggestions don't bring
+back the last box's. Debian's package is numbered with the commits since
+too (1.114.0+N), so apt takes each build from newer code as newer.
 
 ## Along the way (dates not recorded)
 

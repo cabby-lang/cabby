@@ -21,7 +21,7 @@ cabby --dump-tokens prog.cby            print the token stream
 cabby bind header.h... [-o lib.hby]     a C library's headers, as Cabby declarations
 cabby --missing [prog.cby]              what Cabby's libraries need that isn't installed, and its package
 cabby --get [prog.cby | name...]        install that (asked first), and build Cabby again if it needs to
-cabby --version                         which Cabby this is: "Cabby 1.113.0 (2026-12-22)"
+cabby --version                         which Cabby this is: "Cabby 1.114.0 (2026-12-24)"
 cabby --license                         Cabby's license (MIT)
 ```
 
@@ -1393,7 +1393,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```
 $ cabby
-Cabby 1.113.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.114.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b
