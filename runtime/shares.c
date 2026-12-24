@@ -452,6 +452,39 @@ static struct smb2_context *new_context(const char *user, const char *password, 
 	return ctx;
 }
 
+/* why a connection to a server failed, said plainly: what libsmb2 said,
+ * the common ones put in words (and its own words after, in parentheses);
+ * what it ends with that isn't a character (a newline) left off */
+static void connect_problem(const char *to, const char *lib_said)
+{
+	char raw[400];
+	snprintf(raw, sizeof raw, "%s", lib_said ? lib_said : "");
+	size_t n = strlen(raw);
+	while (n > 0 && ((unsigned char)raw[n - 1] < ' ' || raw[n - 1] == ' '))
+		raw[--n] = 0;
+	const char *why = NULL;
+	if (strstr(raw, "failed with 111") || strstr(raw, "refused"))
+		why = "nothing answered there: is the server's file sharing (SMB) turned on, and the address right?";
+	else if (strstr(raw, "failed with 110") || strstr(raw, "imed out") || strstr(raw, "imeout"))
+		why = "no answer: is the server on, and on this network?";
+	else if (strstr(raw, "failed with 113") || strstr(raw, "failed with 101") || strstr(raw, "unreachable"))
+		why = "it can't be reached from this network (is this on Wi-Fi at home?)";
+	else if (strstr(raw, "LOGON_FAILURE") || strstr(raw, "WRONG_PASSWORD"))
+		why = "the name or password didn't work";
+	else if (strstr(raw, "ACCESS_DENIED"))
+		why = "that name isn't let in to it";
+	else if (strstr(raw, "BAD_NETWORK_NAME"))
+		why = "the server has no share by that name (the part after its address)";
+	else if (strstr(raw, "ACCOUNT_DISABLED") || strstr(raw, "ACCOUNT_LOCKED"))
+		why = "that account is turned off or locked on the server";
+	else if (strstr(raw, "NOT_SUPPORTED") || strstr(raw, "negotiate") || strstr(raw, "Negotiate"))
+		why = "the server and this disagree on how to talk (its SMB settings)";
+	if (why)
+		snprintf(problem, sizeof problem, "couldn't connect to %s: %s (%s)", to, why, raw);
+	else
+		snprintf(problem, sizeof problem, "couldn't connect to %s: %s", to, raw);
+}
+
 /* "smb://[domain;][user@]server[:port]/share[/folder]": a share connected
  * (its id), or 0 (shares_problem says why) */
 int64_t cby_shares_connect(const char *address, const char *user, const char *password)
@@ -479,7 +512,7 @@ int64_t cby_shares_connect(const char *address, const char *user, const char *pa
 	char found[300];
 	const char *server = reachable(url->server, found, sizeof found);
 	if (lib.connect_share(ctx, server, url->share, who && *who ? who : NULL) < 0) {
-		snprintf(problem, sizeof problem, "couldn't connect to %s: %s", address, lib.get_error(ctx));
+		connect_problem(address, lib.get_error(ctx));
 		lib.destroy_url(url);
 		lib.destroy_context(ctx);
 		return 0;
@@ -819,7 +852,7 @@ int64_t cby_shares_on_server(const char *server, const char *user, const char *p
 	char found[300];
 	const char *reach = reachable(only, found, sizeof found);
 	if (lib.connect_share(ctx, reach, "IPC$", at ? h : (user && *user ? user : NULL)) < 0) {
-		snprintf(problem, sizeof problem, "couldn't connect to %s: %s", only, lib.get_error(ctx));
+		connect_problem(only, lib.get_error(ctx));
 		lib.destroy_context(ctx);
 		return -1;
 	}
