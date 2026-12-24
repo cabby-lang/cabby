@@ -16,6 +16,7 @@
 #include "sdl_common.h"
 
 #ifdef __ANDROID__
+#include <jni.h>
 /* A phone's screen: SDL gives its size in pixels, with a pixel density of
  * 1. Cabby lays a window out in points, as on a computer, each the
  * screen's scale in pixels (2.75 on many phones): so a window's size is
@@ -2594,6 +2595,37 @@ void cby_gui_canvas_on_click(int64_t id, void *obj, void *fn) { item(id, K_CANVA
 void cby_gui_canvas_on_mouse_move(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->moved = (Handler){ obj, fn }; }
 void cby_gui_canvas_on_key(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->keyed = (Handler){ obj, fn }; }
 
+/* the phone's keyboard started again on nothing typed (CabbyActivity's
+ * cabbyFreshTyping): its suggestions and corrections are of what's typed
+ * from here on, not of a box typed into before */
+static void fresh_typing(void)
+{
+#ifdef __ANDROID__
+	JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+	jobject activity = (jobject)SDL_GetAndroidActivity();
+	if (!env || !activity)
+		return;
+	jclass cls = (*env)->GetObjectClass(env, activity);
+	jmethodID m = (*env)->GetStaticMethodID(env, cls, "cabbyFreshTyping", "()V");
+	if (m)
+		(*env)->CallStaticVoidMethod(env, cls, m);
+	if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, activity);
+#endif
+}
+
+/* what's typed into a canvas now goes somewhere else (another box drawn on
+ * it), or its text was changed by the program: on a phone, the keyboard
+ * starts again (its suggestions were of what was there before) */
+void cby_gui_canvas_fresh_typing(int64_t id)
+{
+	Item *it = item(id, K_CANVAS);
+	if (it->typing)
+		fresh_typing();
+}
+
 /* a canvas being typed into (a browser's address bar drawn on it), or not:
  * while it has the keys a phone shows its keyboard, as for a text box */
 void cby_gui_canvas_set_typing(int64_t id, int on)
@@ -2605,9 +2637,10 @@ void cby_gui_canvas_set_typing(int64_t id, int on)
 #ifdef __ANDROID__
 	Item *w = &items[it->win - 1];
 	if (w->sw && w->focus == id) {
-		if (on)
+		if (on) {
+			fresh_typing();
 			SDL_StartTextInput(w->sw);
-		else if (!w->texted.fn)
+		} else if (!w->texted.fn)
 			SDL_StopTextInput(w->sw);
 	}
 #endif
