@@ -107,6 +107,7 @@ extern void cby_gui_window_on_focus long win, handler h
 extern long cby_gui_add_label long box, str text
 extern long cby_gui_add_button long box, str text
 extern long cby_gui_add_entry long box
+extern void cby_gui_entry_set_input long entry, str kind
 extern long cby_gui_add_row long box
 extern long cby_gui_add_column long box
 extern long cby_gui_add_check long box, str text
@@ -319,6 +320,14 @@ object gui.entry : gui.widget {
 	// calls h whenever the text changes
 	void on_change handler h {
 		cby_gui_on_change Id, h
+	}
+	// what it's for: "password" (shown as dots, never copied out, and a
+	// phone's keyboard with no suggestions, corrections or capitals),
+	// "email", "url", "number", "name", "plain" (no corrections or
+	// suggestions: a server's name, a user name, a code), or "text" (as it
+	// begins: a phone's keyboard suggests and corrects words)
+	void set_input const str &Kind {
+		cby_gui_entry_set_input Id, Kind
 	}
 	// calls h when Enter is pressed in the box
 	void on_enter handler h {

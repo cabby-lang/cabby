@@ -269,6 +269,9 @@ GtkWidget *gtk_entry_new(void);
 const char *gtk_editable_get_text(GtkEditable *e);
 void gtk_editable_set_text(GtkEditable *e, const char *text);
 void gtk_editable_insert_text(GtkEditable *e, const char *text, int length, int *position);
+typedef struct _GtkEntry GtkEntry;
+void gtk_entry_set_visibility(GtkEntry *e, gboolean visible);
+void gtk_entry_set_input_purpose(GtkEntry *e, int purpose);   /* (GtkInputPurpose) */
 
 /* check boxes */
 GtkWidget *gtk_check_button_new_with_label(const char *label);

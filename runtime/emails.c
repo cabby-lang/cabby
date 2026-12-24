@@ -24,7 +24,7 @@ typedef void CURL;
 struct curl_slist;
 
 enum {
-	E_URL = 10002, E_ERRORBUFFER = 10010, E_READDATA = 10009, E_READFUNCTION = 20012, E_UPLOAD = 46,
+	E_CAINFO = 10065, E_URL = 10002, E_ERRORBUFFER = 10010, E_READDATA = 10009, E_READFUNCTION = 20012, E_UPLOAD = 46,
 	E_USERNAME = 10173, E_PASSWORD = 10174, E_MAIL_FROM = 10186, E_MAIL_RCPT = 10187, E_USE_SSL = 119,
 	E_CONNECTTIMEOUT = 78, E_TIMEOUT = 13, E_NOSIGNAL = 99
 };
@@ -579,6 +579,17 @@ int cby_email_send(int64_t id, const char *host, int64_t port, const char *user,
 	ec.setopt(c, E_NOSIGNAL, 1L);
 	ec.setopt(c, E_CONNECTTIMEOUT, 30L);
 	ec.setopt(c, E_TIMEOUT, 300L);
+#ifdef __ANDROID__
+	{
+		/* (Android's own certificates, in one file, as the networks
+		 * library's: with none, every server's was "unable to get local
+		 * issuer certificate", and no mail went from a phone) */
+		const char *cby_android_certificates(void);
+		const char *all = cby_android_certificates();
+		if (all)
+			ec.setopt(c, E_CAINFO, all);
+	}
+#endif
 	if (security == 1)
 		ec.setopt(c, E_USE_SSL, 3L);   /* CURLUSESSL_ALL: STARTTLS, or not at all */
 	if (user && *user) {

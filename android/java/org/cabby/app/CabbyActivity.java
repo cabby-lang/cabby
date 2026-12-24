@@ -153,6 +153,40 @@ public class CabbyActivity extends SDLActivity {
 			// (it opens through a content:// address, or not at all)
 		}
 		askForAllFiles();
+		saidWhyItStopped();
+	}
+
+	// ---- why the app stopped last time (a panic: the runtime keeps what
+	// it said in .cabby-last-panic), shown once as it's opened again, for
+	// on a phone no one sees Android's log; and kept, beside, to send
+	private void saidWhyItStopped() {
+		try {
+			File f = new File(getFilesDir(), ".cabby-last-panic");
+			if (!f.exists())
+				return;
+			byte[] b = new byte[(int) Math.min(f.length(), 4000)];
+			java.io.FileInputStream in = new java.io.FileInputStream(f);
+			int n = in.read(b);
+			in.close();
+			f.renameTo(new File(getFilesDir(), ".cabby-panic-before"));
+			final String said = n > 0 ? new String(b, 0, n, "UTF-8").trim() : "";
+			final String name = getApplicationInfo().loadLabel(getPackageManager()).toString();
+			new android.app.AlertDialog.Builder(this)
+				.setTitle(name + " stopped last time")
+				.setMessage(said + "\n\nCopy puts it on the clipboard, to send to whoever's fixing it.")
+				.setPositiveButton("OK", null)
+				.setNeutralButton("Copy", new android.content.DialogInterface.OnClickListener() {
+					@Override
+					public void onClick(android.content.DialogInterface d, int which) {
+						android.content.ClipboardManager clip = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+						if (clip != null)
+							clip.setPrimaryClip(android.content.ClipData.newPlainText(name, said));
+					}
+				})
+				.show();
+		} catch (Exception e) {
+			// (nothing said, then)
+		}
 	}
 
 	// --app-all-files: every file on the phone, for a file browser.
@@ -462,7 +496,9 @@ public class CabbyActivity extends SDLActivity {
 	// boxes, moving from one to the next, had the last box's text replayed
 	// into it by the keyboard's suggestions and corrections. Restarted, the
 	// keyboard starts on an empty one.
-	public static void cabbyFreshTyping() {
+	// (and the kind of keyboard, for what's typed into next: a password's,
+	// with no suggestions or capitals; 0 leaves it as it is)
+	public static void cabbyFreshTyping(final int inputType) {
 		if (mSingleton == null)
 			return;
 		mSingleton.runOnUiThread(new Runnable() {
@@ -470,6 +506,8 @@ public class CabbyActivity extends SDLActivity {
 			public void run() {
 				if (mTextEdit == null)
 					return;
+				if (inputType != 0)
+					mTextEdit.setInputType(inputType);
 				android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
 					mSingleton.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
 				if (imm != null)

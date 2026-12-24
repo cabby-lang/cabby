@@ -301,6 +301,12 @@ A one-line text box. `text` is what is typed in it.
 |---|---|
 | `void on_change handler h` | Calls `h` every time the text changes (each key typed). |
 | `void on_enter handler h` | Calls `h` when Enter is pressed in the box. |
+| `void set_input str Kind` | What it's for, which a phone's keyboard follows: `"password"` (shown as dots, never copied out of the box, and a keyboard with no suggestions, corrections or capitals), `"email"`, `"url"`, `"number"`, `"name"` (each word's first letter a capital), `"plain"` (no corrections or suggestions: a server's name, a user name, a code), or `"text"`, as it begins (a phone's keyboard suggests and corrects words). In gtk, a password's hidden too, and the input method's told the rest. |
+
+On a phone, the keyboard starts again on each text box the keys go to,
+when the cursor's put somewhere else in it with a tap, and when the
+program changes the text of the one being typed into: it never brings
+back words of another box's, or changes a word where the cursor was.
 
 ### gui.check
 
