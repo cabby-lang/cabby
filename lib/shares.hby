@@ -27,6 +27,7 @@ use addresses
 extern int cby_shares_can_use void
 extern long cby_shares_connect str address, str user, str password
 extern long cby_shares_problem void
+extern long cby_shares_address str server
 extern void cby_shares_close long id
 extern long cby_shares_list long id, str folder
 extern int cby_shares_kind long id, str path
@@ -237,6 +238,16 @@ list str shares.on_server const str &Server, const str &User, const str &Passwor
 }
 
 // why the last shares.connect or shares.on_server didn't work
+// The address a server's name reaches: the name itself, if the computer
+// knows it; else its address, asked of the network (NetBIOS, as Windows
+// and Samba answer; then mDNS, as a Mac or a NAS does: nas.local), as a
+// phone needs, where the system can't find a NAS by its name; "" if
+// nothing answers to it. Connecting does this by itself.
+str shares.address const str &Server {
+	cby_shares_address Server
+	return shares.said 0
+}
+
 str shares.problem {
 	cby_shares_problem
 	return shares.said(0)

@@ -1,0 +1,10 @@
+// shares.address: a server's name found on the network, as a phone needs
+// (a pretend NetBIOS server answers for FAKENAS). For run_shares_tests.sh.
+use shares
+
+int main {
+	println "found:", shares.address("FAKENAS")
+	println "known:", shares.address("localhost")
+	println "none: [" + shares.address("nosuchnas") + "]"
+	return 0
+}

@@ -95,5 +95,19 @@ check "remove: true true false" "removed, and the folder"
 check "missing: 0 true" "a folder that isn't there: nothing, and why"
 check "on server: [Music, Photos]" "the server's shares"
 check "bad: false true" "a share that isn't there: not connected, and why"
+# a server's name found on the network (NetBIOS: a pretend name server
+# answering, if port 137 can be had here)
+if python3 -c "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('0.0.0.0', 137))" 2>/dev/null; then
+	python3 "$ROOT/tests/shares/netbios.py" &
+	NB=$!
+	sleep 0.5
+	"$CLI" "$ROOT/tests/shares/names.cby" > "$TMP/names" 2>&1
+	kill $NB 2>/dev/null
+	for want in "found: 127.0.0.9" "known: localhost" "none: []"; do
+		grep -qF "$want" "$TMP/names" && pass=$((pass+1)) || { fail=$((fail+1)); echo "FAIL shares ($MODE): $want"; cat "$TMP/names"; }
+	done
+else
+	echo "(names on the network: skipped, port 137 can't be had here)"
+fi
 echo "shares ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]
