@@ -77,6 +77,11 @@ jobs:
         run: make -j"$(sysctl -n hw.ncpu)"
       - name: Test
         run: make test
+      - name: Test the web library in gui windows (the Mac's own WebKit)
+        run: |
+          test -f lib/libcabbyguiweb.so
+          tests/run_web_tests.sh ./cabby run
+          tests/run_web_tests.sh ./cabby compile
 
   android:
     # Cabby for Android: the runtime and SDL built with the NDK (make

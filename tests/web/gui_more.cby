@@ -1,6 +1,7 @@
 // More of what a page asks of a gui window: its right-click menu (on a
 // link: "Open link in new tab", the program's on_open), a prompt (answered
 // in words), and an input method's word typed into a field.
+//not on a Mac: a page's prompt is the Mac's own dialog, and a script's typing goes to the window, not the WKWebView
 //script: wait 4000; right-click 40 15; wait 800; press-key Down; press-key Return; wait 500; mouse 60 65; wait 800; answer Thomas; wait 800; mouse 60 115; wait 300; text a; commit 你好; wait 1500; close
 use gui
 use web

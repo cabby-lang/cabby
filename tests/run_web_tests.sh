@@ -51,6 +51,13 @@ for flavour in "${flavours[@]}"; do
 		name=$(basename "$f" .cby)
 		[[ "$name" == gui_* && "$flavour" != gui ]] && continue
 		[[ "$name" == gtk_* && "$flavour" != gtk ]] && continue
+		# (on a Mac, gui's pages are the Mac's own WebKit, laid over the
+		# window: what a test of WPE's own ways needs isn't there, as its
+		# //not on a Mac: line says)
+		if [[ "$flavour" == gui && "$(uname)" == Darwin ]] && grep -q '^//not on a Mac:' "$f"; then
+			echo "skip $name on a Mac:$(sed -n 's|^//not on a Mac:||p' "$f")"
+			continue
+		fi
 		if [[ "$flavour" == gui ]]; then
 			sed "s|@SITE@|http://localhost:$PORT|g; s/^use gtk\$/use gui/; s/gtk\\./gui./g" "$f" > "$TMP/$name.cby"
 			run_env=("${gui_env[@]}")
