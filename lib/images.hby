@@ -52,6 +52,9 @@ extern long cby_image_turned long id, double degrees
 extern long cby_image_mirrored long id, long upside_down
 extern long cby_image_gray long id
 extern long cby_image_blurred long id, long radius
+extern long cby_image_qr_codes long id
+extern long cby_image_qr_code str text, long scale
+extern char cby_image_said_char long i
 extern void cby_image_set_font str name, double size
 extern void cby_image_text long id, double x, double y, str text
 extern double cby_image_text_width str text
@@ -215,6 +218,28 @@ object images.picture {
 		return images.picture{.Id = cby_image_blurred(Id, Radius)}
 	}
 
+	// the QR codes in it, each one's text (none if there are none, or
+	// they can't be read): a photo of a screen or of paper, a camera's
+	// picture, upright or turned or in a mirror
+	list str qr_codes const {
+		list str Texts
+		if Id == 0 {
+			return Texts
+		}
+		long Length = cby_image_qr_codes Id
+		str Text = ""
+		for i in Length {
+			char Ch = cby_image_said_char(i)
+			if Ch == (char)1 {
+				Texts.add Text.copy
+				Text = ""
+			} else {
+				Text = Text + Ch
+			}
+		}
+		return Texts
+	}
+
 	// saved as a file: a PNG, or (by the name) a JPEG (.jpg) or a BMP (.bmp)
 	void save const str &Path const {
 		cby_image_save Id, Path
@@ -245,6 +270,13 @@ images.picture images.new int Width, int Height {
 
 // a picture from a file: PNG, JPEG, BMP, GIF (its first frame) or SVG (at
 // the size it says it is)
+// a QR code of the text: black squares on white, each Scale pixels across,
+// with the white edge a reader needs; empty if the text's too long for one
+// (about 2,900 letters)
+images.picture images.qr_code const str &Text, int Scale {
+	return images.picture{.Id = cby_image_qr_code(Text, Scale)}
+}
+
 images.picture images.load const str &Path {
 	return images.picture{.Id = cby_image_load(Path)}
 }

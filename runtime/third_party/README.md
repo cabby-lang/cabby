@@ -15,8 +15,12 @@ Each is kept as it came, with its license beside it.
 | `nanosvg.h` | reads SVG pictures (an icon theme's): their shapes, as paths (commit 239e102) | https://github.com/memononen/nanosvg | zlib (`nanosvg-LICENSE`) |
 | `nanosvgrast.h` | draws them into pixels | the same | the same |
 
+| `quirc/` | reads QR codes in a picture (commit 92ebeb5) | https://github.com/dlbeer/quirc | ISC (`quirc-LICENSE`) |
+| `qrcodegen/` | makes QR codes (commit 9a217d4) | https://github.com/nayuki/QR-Code-generator | MIT (at the top of each file) |
+
 | `cgltf.h` | reads glTF 2.0 models (`.glb` and `.gltf`, as Blender exports them): their meshes, materials, skins and animations (version 1.14) | https://github.com/jkuhlmann/cgltf | MIT (`cgltf-LICENSE`) |
 
 The sound library (`runtime/sound.c`) is built from the first three, and
 the game library (`runtime/game.c`) from the stb files; the world library
-(`runtime/world.c`) from the stb files and cgltf.
+(`runtime/world.c`) from the stb files and cgltf; the images library
+(`runtime/images.c`) reads and makes QR codes with quirc and qrcodegen.
