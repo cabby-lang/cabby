@@ -133,6 +133,45 @@ should be; Hebrew and Arabic, which a window lays out, aren't yet. With
 no font to be found, a small one built in is used (as it is with
 `images.set_font "builtin", 16`, which is the same on every computer).
 
+## QR codes
+
+`images.qr_code Text, Scale` makes a QR code of the text, black squares
+on white, each `Scale` pixels across, with the white edge round it that
+a reader needs. It's empty (`is_empty`) if the text is too long for one
+(about 2,900 letters). `P.qr_codes` reads the QR codes in a picture, each
+one's text: a camera's picture of a screen or of paper, upright, turned,
+or seen in a mirror (as a phone's front camera shows it). It gives none if
+there are none, or they can't be read.
+
+<!-- run -->
+```cabby
+use images
+
+int main {
+	images.picture Code = images.qr_code "https://cabby-lang.github.io", 6
+	println Code.width, "by", Code.height
+	// held up crooked, on a grey desk
+	images.picture Desk = images.new 600, 500
+	Desk.set_color "#777777"
+	Desk.fill_rectangle 0, 0, 600, 500
+	Desk.draw Code.turned(20), 120, 80
+	for Text in Desk.qr_codes {
+		println "read:", Text
+	}
+	println images.new(40, 40).qr_codes.length, "in a blank one"
+	return 0
+}
+```
+
+```
+222 by 222
+read: https://cabby-lang.github.io
+0 in a blank one
+```
+
+QR codes are made by Nayuki's qrcodegen (MIT) and read by quirc (ISC),
+both in `runtime/third_party`.
+
 ## On a window
 
 A gui canvas shows a picture with `picture X, Y, P`, in its `on_draw`

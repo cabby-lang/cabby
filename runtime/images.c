@@ -943,6 +943,105 @@ int64_t cby_image_blurred(int64_t id, int64_t radius)
 	return made(q);
 }
 
+/* ------------------------------------------------------------ QR codes
+ *
+ * Read by quirc (third_party/quirc, ISC): every QR code in the picture,
+ * its text; for a sync code shown on a screen and held to a phone's
+ * camera. The texts are kept for the Cabby side, which reads them a
+ * character at a time (cby_image_said_char), each ended by a \001. */
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wshadow"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#include "third_party/quirc/quirc.c"
+#include "third_party/quirc/identify.c"
+#include "third_party/quirc/decode.c"
+#include "third_party/quirc/version_db.c"
+#include "third_party/qrcodegen/qrcodegen.c"
+#pragma GCC diagnostic pop
+
+static char *img_said;
+static size_t img_said_len;
+
+int64_t cby_image_qr_codes(int64_t id)
+{
+	Picture *p = pic(id);
+	free(img_said);
+	img_said = NULL;
+	img_said_len = 0;
+	if (p->w <= 0 || p->h <= 0)
+		return 0;
+	struct quirc *q = quirc_new();
+	if (!q || quirc_resize(q, p->w, p->h) < 0) {
+		if (q)
+			quirc_destroy(q);
+		return 0;
+	}
+	/* (in grays, as it reads them; what's see-through, as on white paper) */
+	uint8_t *g = quirc_begin(q, NULL, NULL);
+	for (size_t i = 0; i < (size_t)p->w * (size_t)p->h; i++) {
+		const uint8_t *c = p->px + i * 4;
+		double lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+		g[i] = (uint8_t)(lum * c[3] / 255.0 + 255.0 * (255 - c[3]) / 255.0 + 0.5);
+	}
+	quirc_end(q);
+	size_t cap = 0;
+	for (int i = 0; i < quirc_count(q); i++) {
+		struct quirc_code code;
+		struct quirc_data data;
+		quirc_extract(q, i, &code);
+		quirc_decode_error_t err = quirc_decode(&code, &data);
+		if (err == QUIRC_ERROR_DATA_ECC) {
+			/* (seen in a mirror, as a front camera shows it) */
+			quirc_flip(&code);
+			err = quirc_decode(&code, &data);
+		}
+		if (err)
+			continue;
+		size_t n = (size_t)data.payload_len;
+		if (img_said_len + n + 1 > cap) {
+			cap = (img_said_len + n + 1) * 2;
+			img_said = realloc(img_said, cap);
+		}
+		memcpy(img_said + img_said_len, data.payload, n);
+		img_said_len += n;
+		img_said[img_said_len++] = '\001';
+	}
+	quirc_destroy(q);
+	return (int64_t)img_said_len;
+}
+
+/* a QR code of the text, each of its squares Scale pixels across, black
+ * on white with the white edge round it (4 squares) a reader needs;
+ * empty if the text's too long for one (about 2,900 letters) */
+int64_t cby_image_qr_code(const char *text, int64_t scale)
+{
+	if (scale < 1)
+		scale = 1;
+	uint8_t qr[qrcodegen_BUFFER_LEN_MAX], tmp[qrcodegen_BUFFER_LEN_MAX];
+	if (!qrcodegen_encodeText(text ? text : "", tmp, qr, qrcodegen_Ecc_MEDIUM, qrcodegen_VERSION_MIN,
+	                          qrcodegen_VERSION_MAX, qrcodegen_Mask_AUTO, true))
+		return 0;
+	int n = qrcodegen_getSize(qr), border = 4;
+	int side = (n + 2 * border) * (int)scale;
+	Picture *p = make(side, side);
+	for (int y = 0; y < side; y++)
+		for (int x = 0; x < side; x++) {
+			int mx = x / (int)scale - border, my = y / (int)scale - border;
+			uint8_t v = qrcodegen_getModule(qr, mx, my) ? 0 : 255;
+			uint8_t *c = p->px + ((size_t)y * side + x) * 4;
+			c[0] = c[1] = c[2] = v;
+			c[3] = 255;
+		}
+	return made(p);
+}
+
+char cby_image_said_char(int64_t i)
+{
+	return i >= 0 && (size_t)i < img_said_len ? img_said[i] : 0;
+}
+
 /* ------------------------------------------------------------ text
  *
  * In a font of the computer's (fontconfig's choice for a name, as the
