@@ -140,6 +140,8 @@ static void queue(int64_t vid, int what)
 	queue_last = e;
 }
 
+static int view_focused(int64_t vid) { return vid >= 1 && vid <= nviews && views[vid - 1]->focused; }
+
 /* ---- downloads */
 
 typedef struct Download {
@@ -168,6 +170,38 @@ static WKWebsiteDataStore *store_of(int64_t sess)
 		return private_stores[sess];
 	return [WKWebsiteDataStore defaultDataStore];
 }
+
+/* ------------------------------------------------------------- the web view itself
+
+ * A WKWebView takes the keys itself (as the window's first responder),
+ * where gui doesn't see it happen: a page clicked, or a page's script
+ * focusing a field as it loads. Clicked, it tells gui (the window's keys
+ * are the page's: EV_FOCUS), and otherwise it takes them only when gui
+ * gave them, so a page loading doesn't take them from an address bar
+ * being typed into. */
+
+enum { EV_FOCUS_FIRST = 100 };
+static void queue(int64_t vid, int what);
+static int view_focused(int64_t vid);
+
+@interface CabbyWKWebView : WKWebView
+@property int64_t vid;
+@end
+
+@implementation CabbyWKWebView
+- (BOOL)becomeFirstResponder
+{
+	NSEvent *e = NSApp.currentEvent;
+	BOOL clicked = e && (e.type == NSEventTypeLeftMouseDown || e.type == NSEventTypeRightMouseDown ||
+			     e.type == NSEventTypeOtherMouseDown);
+	if (!view_focused(self.vid)) {
+		if (!clicked)
+			return NO;
+		queue(self.vid, EV_FOCUS_FIRST);
+	}
+	return [super becomeFirstResponder];
+}
+@end
 
 /* ------------------------------------------------------------- the view's host: WebKit's delegate */
 
@@ -406,7 +440,7 @@ static Download *download_of(WKDownload *d)
 	View *v = views[vid - 1];
 	if (v->opened_view.fn) {
 		/* a view of its own, still this page's to talk to (a sign-in's pop-up) */
-		WKWebView *made = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300) configuration:config];
+		CabbyWKWebView *made = [[CabbyWKWebView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300) configuration:config];
 		int64_t nid = new_view(made, v->session, 0, v->gid);
 		view(vid)->last_opened = nid;
 		queue(vid, EV_OPENED);
@@ -658,6 +692,10 @@ static void pump(void)
 			case EV_CLOSE:
 				call(e->vid, v->closing);
 				break;
+			case EV_FOCUS_FIRST:
+				v->focused = 1;   /* (WebKit has the keys already) */
+				host_focus(v->gid);
+				break;
 			}
 		}
 		free(e);
@@ -712,8 +750,16 @@ static void src_focus(void *self, int in)
 	if (in)
 		[win makeFirstResponder:w];
 	else if (win.firstResponder == w || ([win.firstResponder isKindOfClass:[NSView class]] &&
-						     [(NSView *)win.firstResponder isDescendantOf:w]))
-		[win makeFirstResponder:win.contentView];
+						     [(NSView *)win.firstResponder isDescendantOf:w])) {
+		/* (the keys back to SDL's: its field editor, where typed text comes
+		 * from, which SDL makes the first responder only as it's first
+		 * added: so it's given back here, or the address bar got no text) */
+		NSView *editor = nil;
+		for (NSView *sub in win.contentView.subviews)
+			if ([NSStringFromClass([sub class]) hasSuffix:@"TranslatorResponder"])
+				editor = sub;
+		[win makeFirstResponder:editor ? editor : win.contentView];
+	}
 }
 
 /* where it goes: the window's own view (or, run by a script, a window of
@@ -788,6 +834,8 @@ static int64_t new_view(WKWebView *web, int64_t sess, int64_t box, int64_t besid
 	views[nviews++] = v;
 	int64_t vid = nviews;
 	CabbyWebHost *h = [[CabbyWebHost alloc] init];
+	if ([web isKindOfClass:[CabbyWKWebView class]])
+		((CabbyWKWebView *)web).vid = vid;
 	h.web = web;
 	h.vid = vid;
 	web.navigationDelegate = h;
@@ -843,7 +891,7 @@ int64_t cby_page_add_view(int64_t box, int64_t sess)
 	c.preferences.javaScriptCanOpenWindowsAutomatically = YES;
 	if (@available(macOS 12.3, *))
 		c.preferences.elementFullscreenEnabled = YES;
-	WKWebView *web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300) configuration:c];
+	CabbyWKWebView *web = [[CabbyWKWebView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300) configuration:c];
 	return new_view(web, sess, box, 0);
 }
 

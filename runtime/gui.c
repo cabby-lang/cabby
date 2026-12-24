@@ -6315,8 +6315,17 @@ static void open_window(int64_t win)
 				w->timers[i].next = now + w->timers[i].every;
 		w->was_hidden = 0;
 	}
-	if (!w->under)
+	if (!w->under) {
 		SDL_ShowWindow(w->sw);
+#ifdef __APPLE__
+		/* (on a Mac, a program started from the Terminal isn't brought to
+		 * the front by SDL since macOS 14: the Terminal kept the keys, and
+		 * what was typed went there. Raised, it's the app in front, its
+		 * window the one typed into) */
+		if (!scripted())
+			SDL_RaiseWindow(w->sw);
+#endif
+	}
 	if (w->texted.fn)
 		SDL_StartTextInput(w->sw);
 	if (!w->focus)
