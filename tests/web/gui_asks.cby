@@ -1,6 +1,7 @@
 // What a page asks of the window, in gui windows (WebKitGTK shows these
 // itself; in WPE gui does): its drop-down list, its question (confirm)
 // and its file picker.
+//not on a Mac: a page's dialogs are the Mac's own (alert, confirm, a file chosen), not gui's, which a script answers
 //script: wait 4000; mouse 60 65; wait 800; answer yes; wait 800; mouse 40 115; wait 800; pick /etc/hostname; wait 800; mouse 60 15; wait 800; press-key Down; press-key Return; wait 800; mouse 60 65; wait 800; answer no; wait 1000; close
 use gui
 use web

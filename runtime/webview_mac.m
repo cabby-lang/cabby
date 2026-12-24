@@ -154,7 +154,6 @@ static int ndownloads;
 static Handler on_download;
 
 static int64_t new_view(WKWebView *web, int64_t sess, int64_t box, int64_t beside);
-static int64_t view_of(WKWebView *web);
 
 /* ------------------------------------------------------------- the sessions */
 
@@ -290,6 +289,20 @@ static void observe(CabbyWebHost *h);
 			decisionHandler:(void (^)(WKNavigationActionPolicy))decide
 {
 	(void)w;
+	/* (a link that wants a tab or window of its own, where the program
+	 * makes its tabs (on_open), and doesn't link it to this page
+	 * (on_new_view): asked here, before WebKit's pop-up blocking) */
+	int64_t vid = self.vid;
+	if (!action.targetFrame && vid >= 1 && vid <= nviews && !views[vid - 1]->opened_view.fn) {
+		View *v = views[vid - 1];
+		if (v->open.fn) {
+			NSString *a = action.request.URL.absoluteString;
+			set_str(&v->wanted, a ? a.UTF8String : "");
+			queue(vid, EV_OPEN);
+		}
+		decide(WKNavigationActionPolicyCancel);
+		return;
+	}
 	decide(action.shouldPerformDownload ? WKNavigationActionPolicyDownload : WKNavigationActionPolicyAllow);
 }
 
@@ -590,13 +603,6 @@ static void unobserve(CabbyWebHost *h)
 static CabbyWebHost *host_of(View *v) { return (__bridge CabbyWebHost *)v->host; }
 static WKWebView *web_of(int64_t vid) { return host_of(view(vid)).web; }
 
-static int64_t view_of(WKWebView *web)
-{
-	for (int i = 0; i < nviews; i++)
-		if (host_of(views[i]).web == web)
-			return i + 1;
-	return 0;
-}
 
 /* ------------------------------------------------------------- pump: WebKit's word handed on */
 

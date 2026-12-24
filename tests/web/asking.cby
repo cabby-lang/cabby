@@ -1,5 +1,6 @@
 // A page asking for something (the location): the program says no, and
 // the page hears it was refused; then a download, saved in Downloads.
+//not on a Mac: a page asking where you are is answered by macOS itself (Location Services), not the program
 use gtk
 use web
 use files
