@@ -1,0 +1,40 @@
+// A bar made shorter (canvas.set_size): the window laid out again round
+// it, what's under it moving up. Run by tests/run_floating_tests.sh.
+use gui
+
+object w : gui.window {
+	gui.canvas Bar
+	gui.canvas Main
+
+	void build {
+		set_title "bar"
+		set_size 400, 300
+		set_margin 0
+		Bar = add_canvas 0, 100
+		Bar.on_draw draw_bar
+		Bar.on_click shorter
+		Main = add_canvas 0, 0
+		Main.on_draw draw_main
+	}
+
+	void draw_bar {
+		Bar.set_color "#cc3333"
+		Bar.fill_rectangle 0.0, 0.0, (double)Bar.width, (double)Bar.height
+	}
+
+	void draw_main {
+		Main.set_color "#3366cc"
+		Main.fill_rectangle 0.0, 0.0, (double)Main.width, (double)Main.height
+	}
+
+	void shorter {
+		Bar.set_size 0, 40
+		println "bar shorter"
+	}
+}
+
+int main {
+	w W
+	W.run
+	return 0
+}

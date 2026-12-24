@@ -590,6 +590,7 @@ that isn't one is a panic that says so.
 | `int clicks const` | The last click's: 1, or 2 for a double click. `gui.ctrl_held` and `gui.shift_held` say whether those keys are held, to choose several things with clicks. |
 | `void on_wheel handler h` | Calls `h` when the mouse wheel turns over it; `double wheel_steps const` says how far (up: more than 0), and `mouse_x` and `mouse_y` where. |
 | `void on_right_click handler h` | Calls `h` when the canvas is clicked with the right button; `mouse_x` and `mouse_y` say where: a menu of what can be done there, drawn on the canvas. |
+| `void set_size int Width, int Height` | The size it asks for, as `add_canvas`'s was (`0`: that way, as it is; a bar's width is still its room's): a bar made taller or shorter as what it shows changes, the window laid out again round it. |
 | `void on_release handler h` | Calls `h` when the button pressed on the canvas is let go, wherever the mouse is then (`mouse_x` and `mouse_y`, which can be outside it): the end of something dragged. |
 | `void on_drop handler h` | Calls `h` when files are dropped on the canvas from another program (a file browser's); `list str dropped const` says which, by their paths, and `mouse_x` and `mouse_y` where. |
 | `void on_drag_over handler h` | Calls `h` as files from another program are dragged over the canvas (`mouse_x` and `mouse_y`: where), and once more when they leave it or are dropped, with both `-1`: to light where they'd go. |
