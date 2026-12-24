@@ -989,7 +989,9 @@ took seconds on a slow computer). Places down the left (home and its
 folders, drives plugged in, the whole computer), the folder's files beside
 them, folders first. The keys: Up and Down; Enter, into a folder or the
 file chosen; typing, opening, finds the files with it in their names, and,
-saving, is the name; a path typed (`~/notes.txt`, `/etc`) goes there;
+saving, is the name (the suggested one's shown picked, all but its
+extension, so what's typed first takes its place: `untitled.txt`, typed
+`notes`, is `notes.txt`; Left and Right move along it); a path typed (`~/notes.txt`, `/etc`) goes there;
 Backspace with nothing typed, up a folder; Ctrl+H, hidden files; Escape,
 nothing. Saving over a file asks first: Save again to replace it. It
 starts where the last one was. On a Mac it's the Mac's own;
