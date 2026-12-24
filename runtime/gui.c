@@ -159,6 +159,7 @@ typedef struct Item {
 	int min_w, min_h;     /* set_min_size (-1: none) */
 	int hidden, disabled;
 	char *text;           /* labels, buttons, text boxes, check boxes, text areas */
+	int input;            /* text boxes: what's typed into it (IN_ below: set_input), for a phone's keyboard */
 	char *cache;          /* the last text handed out */
 	int checked;
 	int value, min, max;  /* sliders */
@@ -301,6 +302,66 @@ static void pages_focus_now(int64_t win);
 
 static Item *items;
 static int nitems;
+
+/* ---- what a text box is for (entry.set_input): on a phone, the keyboard
+ * for it (an email address's, a number's), and no corrections, capitals
+ * or suggestions where they'd change what's meant; a password's shown as
+ * dots, one for each character */
+enum { IN_TEXT, IN_PASSWORD, IN_EMAIL, IN_URL, IN_NUMBER, IN_NAME, IN_PLAIN };
+
+static int is_password(const Item *it) { return it->kind == K_ENTRY && it->input == IN_PASSWORD; }
+
+/* Android's kind of keyboard for what's typed into it (EditorInfo's
+ * inputType). What the phone's keyboard suggests, it sends a word at a
+ * time and takes back again, which only a text box of its own follows:
+ * so a canvas, and anything that isn't words to be corrected, has none */
+static int android_input_type(const Item *it)
+{
+	enum { TEXT = 1, NUMBER = 2, EMAIL = 0x20, URI = 0x10, PASSWORD = 0x80, PERSON = 0x60,
+	       CAP_WORDS = 0x2000, CAP_SENTENCES = 0x4000, AUTO_CORRECT = 0x8000, MULTI_LINE = 0x20000,
+	       NO_SUGGESTIONS = 0x80000 };
+	if (!it)
+		return TEXT | NO_SUGGESTIONS;
+	if (it->kind == K_NUMBER)
+		return NUMBER;
+	if (it->kind == K_CANVAS || it->kind == K_WINDOW)
+		return TEXT | NO_SUGGESTIONS;
+	if (it->kind == K_TEXT_AREA)
+		return TEXT | CAP_SENTENCES | AUTO_CORRECT | MULTI_LINE;
+	switch (it->input) {
+	case IN_PASSWORD: return TEXT | PASSWORD | NO_SUGGESTIONS;
+	case IN_EMAIL: return TEXT | EMAIL | NO_SUGGESTIONS;
+	case IN_URL: return TEXT | URI | NO_SUGGESTIONS;
+	case IN_NUMBER: return NUMBER;
+	case IN_NAME: return TEXT | PERSON | CAP_WORDS;
+	case IN_PLAIN: return TEXT | NO_SUGGESTIONS;
+	default: return TEXT | CAP_SENTENCES | AUTO_CORRECT;
+	}
+}
+
+/* typing begun in a window, for what has its keys: the kind of keyboard a
+ * phone shows for it (and a password's kept out of an input method's
+ * memory elsewhere) */
+static void fresh_typing(int android_type);
+
+static bool start_typing(SDL_Window *sw)
+{
+	const Item *it = NULL;
+	for (int i = 0; i < nitems; i++)
+		if (items[i].kind == K_WINDOW && items[i].sw == sw) {
+			int64_t f = items[i].focus;
+			it = f >= 1 && f <= nitems ? &items[f - 1] : NULL;
+			break;
+		}
+	SDL_PropertiesID p = SDL_CreateProperties();
+	SDL_SetNumberProperty(p, SDL_PROP_TEXTINPUT_ANDROID_INPUTTYPE_NUMBER, android_input_type(it));
+	int pw = it && is_password(it);
+	SDL_SetNumberProperty(p, SDL_PROP_TEXTINPUT_TYPE_NUMBER, pw ? SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN : SDL_TEXTINPUT_TYPE_TEXT);
+	SDL_SetBooleanProperty(p, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, it && it->kind == K_TEXT_AREA);
+	bool ok = SDL_StartTextInputWithProperties(sw, p);
+	SDL_DestroyProperties(p);
+	return ok;
+}
 
 static Item *item(int64_t id, int kind)
 {
@@ -1276,7 +1337,7 @@ static void hide_window(int64_t win)
 		u->dirty = 1;
 		u->has_keys = 1;
 		if (u->texted.fn)
-			SDL_StartTextInput(u->sw);
+			start_typing(u->sw);
 		else
 			SDL_StopTextInput(u->sw);
 		w->sw = NULL;
@@ -1556,6 +1617,29 @@ static void changed(int64_t id)
 	call(it->on_change, it->win);
 }
 
+/* what a text box is for: "password" (shown as dots, and a phone's keyboard
+ * with no suggestions or capitals), "email", "url", "number", "name",
+ * "plain" (no corrections or suggestions: a server's name, a code), or
+ * "text" */
+void cby_gui_entry_set_input(int64_t id, const char *kind)
+{
+	Item *it = item(id, K_ENTRY);
+	static const char *const names[] = { "text", "password", "email", "url", "number", "name", "plain" };
+	int k = -1;
+	for (int i = 0; i < (int)(sizeof names / sizeof *names); i++)
+		if (strcmp(kind, names[i]) == 0)
+			k = i;
+	if (k < 0)
+		fail("a text box is for \"text\", \"password\", \"email\", \"url\", \"number\", \"name\" or \"plain\": not \"%s\"", kind);
+	it->input = k;
+	if (it->win >= 1 && it->win <= nitems && items[it->win - 1].focus == id && items[it->win - 1].sw &&
+	    SDL_TextInputActive(items[it->win - 1].sw)) {
+		start_typing(items[it->win - 1].sw);
+		fresh_typing(android_input_type(it));
+	}
+	dirty(id);
+}
+
 void cby_gui_set_text(int64_t id, const char *text)
 {
 	Item *it = item(id, 0);
@@ -1563,13 +1647,23 @@ void cby_gui_set_text(int64_t id, const char *text)
 	case K_LABEL: case K_BUTTON: case K_CHECK:
 		set_str(&it->text, text);
 		break;
-	case K_ENTRY: case K_TEXT_AREA:
+	case K_ENTRY: case K_TEXT_AREA: {
+		int same = it->text && strcmp(it->text, text) == 0;
 		set_str(&it->text, text);
 		forget_undo(it);
 		it->cursor = it->anchor = (int)strlen(it->text);
 		it->scroll = 0;
+#ifdef __ANDROID__
+		/* (the text box being typed into, changed by the program: the
+		 * keyboard starts again on it, or it took back what it last made) */
+		if (!same && it->win >= 1 && it->win <= nitems && items[it->win - 1].focus == id)
+			fresh_typing(android_input_type(it));
+#else
+		(void)same;
+#endif
 		changed(id);
 		break;
+	}
 	case K_WINDOW:
 		cby_gui_window_set_title(id, text);
 		break;
@@ -2598,7 +2692,7 @@ void cby_gui_canvas_on_key(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)
 /* the phone's keyboard started again on nothing typed (CabbyActivity's
  * cabbyFreshTyping): its suggestions and corrections are of what's typed
  * from here on, not of a box typed into before */
-static void fresh_typing(void)
+static void fresh_typing(int android_type)
 {
 #ifdef __ANDROID__
 	JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
@@ -2606,13 +2700,15 @@ static void fresh_typing(void)
 	if (!env || !activity)
 		return;
 	jclass cls = (*env)->GetObjectClass(env, activity);
-	jmethodID m = (*env)->GetStaticMethodID(env, cls, "cabbyFreshTyping", "()V");
+	jmethodID m = (*env)->GetStaticMethodID(env, cls, "cabbyFreshTyping", "(I)V");
 	if (m)
-		(*env)->CallStaticVoidMethod(env, cls, m);
+		(*env)->CallStaticVoidMethod(env, cls, m, (jint)android_type);
 	if ((*env)->ExceptionCheck(env))
 		(*env)->ExceptionClear(env);
 	(*env)->DeleteLocalRef(env, cls);
 	(*env)->DeleteLocalRef(env, activity);
+#else
+	(void)android_type;
 #endif
 }
 
@@ -2623,7 +2719,7 @@ void cby_gui_canvas_fresh_typing(int64_t id)
 {
 	Item *it = item(id, K_CANVAS);
 	if (it->typing)
-		fresh_typing();
+		fresh_typing(android_input_type(it));
 }
 
 /* a canvas being typed into (a browser's address bar drawn on it), or not:
@@ -2638,8 +2734,8 @@ void cby_gui_canvas_set_typing(int64_t id, int on)
 	Item *w = &items[it->win - 1];
 	if (w->sw && w->focus == id) {
 		if (on) {
-			fresh_typing();
-			SDL_StartTextInput(w->sw);
+			start_typing(w->sw);
+			fresh_typing(android_input_type(it));
 		} else if (!w->texted.fn)
 			SDL_StopTextInput(w->sw);
 	}
@@ -2655,7 +2751,7 @@ void cby_gui_window_on_text(int64_t win, void *obj, void *fn)
 	Item *w = item(win, K_WINDOW);
 	w->texted = (Handler){ obj, fn };
 	if (w->sw)
-		SDL_StartTextInput(w->sw);
+		start_typing(w->sw);
 }
 
 int64_t cby_gui_window_text_length(int64_t win)
@@ -3278,7 +3374,7 @@ static void set_focus(int64_t win, int64_t id)
 		if (it && w->sw && phone_touched_at && SDL_GetTicks() - phone_touched_at <= 600 && !SDL_TextInputActive(w->sw) &&
 		    (it->kind == K_ENTRY || it->kind == K_TEXT_AREA || it->kind == K_NUMBER || it->kind == K_PAGE ||
 		     (it->kind == K_CANVAS && it->typing)))
-			SDL_StartTextInput(w->sw);
+			start_typing(w->sw);
 #endif
 		return;
 	}
@@ -3314,9 +3410,12 @@ static void set_focus(int64_t win, int64_t id)
 		editing = 0;
 #endif
 	if (w->sw) {
-		if (editing)
-			SDL_StartTextInput(w->sw);
-		else
+		if (editing) {
+			start_typing(w->sw);
+			/* (the keyboard's own copy of what's typed, and its kind, for
+			 * this box: not the last one's) */
+			fresh_typing(android_input_type(id ? &items[id - 1] : NULL));
+		} else
 			SDL_StopTextInput(w->sw);
 	}
 	w->dirty = 1;
@@ -3540,10 +3639,60 @@ static int byte_at_x(const char *s, int a, int b, double x)
 	return best;
 }
 
+
+/* (a password's dots: "•" for each character, in a buffer of their own) */
+static const char *dots_for(const char *t)
+{
+	static char *buf;
+	static size_t room;
+	size_t n = 0;
+	for (const char *c = t; *c; c++)
+		if ((*c & 0xC0) != 0x80)
+			n++;
+	if (n * 3 + 1 > room) {
+		room = n * 3 + 64;
+		buf = realloc(buf, room);
+	}
+	for (size_t i = 0; i < n; i++)
+		memcpy(buf + i * 3, "\xE2\x80\xA2", 3);
+	buf[n * 3] = 0;
+	return buf;
+}
+
+/* a place in a password, in its dots (and back) */
+static int dots_at(const char *t, int byte)
+{
+	int n = 0;
+	for (int i = 0; i < byte && t[i]; i++)
+		if ((t[i] & 0xC0) != 0x80)
+			n++;
+	return n * 3;
+}
+
+static int text_at_dot(const char *t, int dot_byte)
+{
+	int want = dot_byte / 3, n = 0, i = 0;
+	for (; t[i]; i++)
+		if ((t[i] & 0xC0) != 0x80) {
+			if (n == want)
+				return i;
+			n++;
+		}
+	return i;
+}
+
+/* how far into a text box a place in its text is drawn */
+static double entry_x(const Item *it, int byte)
+{
+	if (is_password(it))
+		return tcx(dots_for(it->text), -1, dots_at(it->text, byte));
+	return tcx(it->text, -1, byte);
+}
+
 static void keep_cursor_in_view(Item *it)
 {
 	if (it->kind == K_ENTRY) {
-		double inner = it->w - 20, cx = tcx(it->text, -1, it->cursor);
+		double inner = it->w - 20, cx = entry_x(it, it->cursor);
 		if (cx - it->scroll > inner)
 			it->scroll = cx - inner;
 		if (cx < it->scroll)
@@ -3566,6 +3715,10 @@ static void keep_cursor_in_view(Item *it)
 /* where a click at x, y puts the cursor */
 static int hit_text(Item *it, double mx, double my)
 {
+	if (it->kind == K_ENTRY && is_password(it)) {
+		const char *d = dots_for(it->text);
+		return text_at_dot(it->text, byte_at_x(d, 0, (int)strlen(d), mx - (it->x + 10) + it->scroll));
+	}
 	if (it->kind == K_ENTRY)
 		return byte_at_x(it->text, 0, (int)strlen(it->text), mx - (it->x + 10) + it->scroll);
 	double x, y, w, h;
@@ -3672,6 +3825,8 @@ static int edit_key(int64_t id, SDL_Keycode k, SDL_Keymod mods)
 	} else if (ctrl && k == SDLK_A) {
 		it->anchor = 0;
 		it->cursor = len;
+	} else if (ctrl && (k == SDLK_C || k == SDLK_X) && is_password(it)) {
+		/* (a password isn't copied out of its box) */
 	} else if (ctrl && (k == SDLK_C || k == SDLK_X)) {
 		char *t = selected_text(it);
 		if (*t)
@@ -4050,17 +4205,17 @@ static void draw_item_now(int64_t id, int64_t win)
 			int a, b;
 			sel_range(it, &a, &b);
 			if (a != b) {
-				double xa = tcx(it->text, -1, a), xb = tcx(it->text, -1, b);
+				double xa = entry_x(it, a), xb = entry_x(it, b);
 				fill_rect(tx + fmin(xa, xb), ty, fabs(xb - xa), lh(), C_SELECTION);
 			}
 		}
-		draw_text(uifont(), UI_SIZE, tx, ty, it->text, text);
+		draw_text(uifont(), UI_SIZE, tx, ty, is_password(it) ? dots_for(it->text) : it->text, text);
 		if (compose_a >= 0)   /* text being composed: underlined */
-			fill_rect(tx + fmin(tcx(it->text, -1, compose_a), tcx(it->text, -1, compose_b)), ty + lh() - 1,
-				  fabs(tcx(it->text, -1, compose_b) - tcx(it->text, -1, compose_a)), 1, text);
+			fill_rect(tx + fmin(entry_x(it, compose_a), entry_x(it, compose_b)), ty + lh() - 1,
+				  fabs(entry_x(it, compose_b) - entry_x(it, compose_a)), 1, text);
 		if (focused) {
-			fill_rect(floor(tx + tcx(it->text, -1, it->cursor)), ty, 1.5, lh(), C_TEXT);
-			tell_input_area(w, it->x, it->y, it->h, tx + tcx(it->text, -1, it->cursor));
+			fill_rect(floor(tx + entry_x(it, it->cursor)), ty, 1.5, lh(), C_TEXT);
+			tell_input_area(w, it->x, it->y, it->h, tx + entry_x(it, it->cursor));
 		}
 		unclip();
 		break;
@@ -4728,6 +4883,11 @@ static void mouse_down(int64_t win, double mx, double my)
 		else
 			it->cursor = it->anchor = at_;
 		it->typing_end = -1;
+#ifdef __ANDROID__
+		/* (the cursor put somewhere else: the keyboard, which was making a
+		 * word where it was, starts again, or it changed the word there) */
+		fresh_typing(android_input_type(it));
+#endif
 		break;
 	}
 	case K_CANVAS:
@@ -6318,7 +6478,7 @@ static void open_window(int64_t win)
 	if (!w->under)
 		SDL_ShowWindow(w->sw);
 	if (w->texted.fn)
-		SDL_StartTextInput(w->sw);
+		start_typing(w->sw);
 	if (!w->focus)
 		move_focus(win, 1);
 	show(win);
@@ -7561,7 +7721,7 @@ void cby_gui_page_prompt(int64_t id, const char *text, const char *initial)
 	}
 	open_dialog(win, D_PROMPT, text, (Handler){ &page_tag, (void *)(intptr_t)id });
 	if (items[win - 1].sw)
-		SDL_StartTextInput(items[win - 1].sw);
+		start_typing(items[win - 1].sw);
 }
 
 /* the clipboard's text, for a page to paste ("" when there's none) */

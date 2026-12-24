@@ -530,6 +530,25 @@ int64_t cby_gtk_add_entry(int64_t box)
 	return place(box, e, e, K_ENTRY);
 }
 
+static _Noreturn void fail(const char *fmt, const char *a);
+
+/* what a text box is for (gui's entry.set_input): a password's hidden,
+ * and the input method told (GtkInputPurpose) */
+void cby_gtk_entry_set_input(int64_t id, const char *kind)
+{
+	Item *it = item(id, K_ENTRY);
+	static const struct { const char *name; int purpose; } kinds[] = {
+		{ "text", 0 }, { "password", 8 }, { "email", 6 }, { "url", 5 }, { "number", 3 }, { "name", 7 }, { "plain", 0 },
+	};
+	for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++)
+		if (strcmp(kind, kinds[i].name) == 0) {
+			gtk_entry_set_visibility((GtkEntry *)it->w, kinds[i].purpose != 8);
+			gtk_entry_set_input_purpose((GtkEntry *)it->w, kinds[i].purpose);
+			return;
+		}
+	fail("a text box is for \"text\", \"password\", \"email\", \"url\", \"number\", \"name\" or \"plain\": not \"%s\"", kind);
+}
+
 static int64_t add_box(int64_t box, GtkOrientation o)
 {
 	GtkWidget *r = gtk_box_new(o, 8);

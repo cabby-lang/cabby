@@ -462,7 +462,9 @@ public class CabbyActivity extends SDLActivity {
 	// boxes, moving from one to the next, had the last box's text replayed
 	// into it by the keyboard's suggestions and corrections. Restarted, the
 	// keyboard starts on an empty one.
-	public static void cabbyFreshTyping() {
+	// (and the kind of keyboard, for what's typed into next: a password's,
+	// with no suggestions or capitals; 0 leaves it as it is)
+	public static void cabbyFreshTyping(final int inputType) {
 		if (mSingleton == null)
 			return;
 		mSingleton.runOnUiThread(new Runnable() {
@@ -470,6 +472,8 @@ public class CabbyActivity extends SDLActivity {
 			public void run() {
 				if (mTextEdit == null)
 					return;
+				if (inputType != 0)
+					mTextEdit.setInputType(inputType);
 				android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager)
 					mSingleton.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
 				if (imm != null)
