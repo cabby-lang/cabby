@@ -6898,7 +6898,9 @@ static void run_script_steps(int64_t script_win)
 				fprintf(stderr, "gui script: no check box '%s'\n", cmd + 6);
 		} else if (strncmp(cmd, "type ", 5) == 0) {
 			Item *e = nth(K_ENTRY, number_and_text(cmd + 5, &text));
-			if (e)
+			if (window_alive(win) && (items[win - 1].dialog == D_FILES || items[win - 1].dialog == D_PRINT))
+				text_typed(win, text);   /* (into the dialog: a name to save as) */
+			else if (e)
 				type_into(e, text);
 			else
 				fprintf(stderr, "gui script: no text box %s\n", cmd + 5);

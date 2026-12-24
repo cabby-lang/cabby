@@ -45,7 +45,34 @@ static struct {
 	int nplaces;
 	char said[256];       /* a word at the foot: "Can't open that folder" */
 	int text_was_on;
+	int fresh;            /* saving: the name as suggested: what's typed first takes the place of all before its extension */
+	int at;               /* saving: where in the name what's typed goes, in bytes (-1: its end) */
 } fs;
+
+/* (saving) where what's typed goes: a place in the name */
+static size_t files_at(void)
+{
+	size_t n = strlen(fs.typed);
+	return fs.at < 0 || (size_t)fs.at > n ? n : (size_t)fs.at;
+}
+
+/* (saving) how much of the name comes before its extension: "untitled" of
+ * "untitled.txt"; all of one with none, or a hidden one's (".bashrc") */
+static size_t files_stem(const char *name)
+{
+	const char *dot = strrchr(name, '.');
+	return dot && dot > name ? (size_t)(dot - name) : strlen(name);
+}
+
+/* (saving) the suggested name's stem replaced: by what's typed, or nothing */
+static void files_unfresh(const char *with)
+{
+	char rest[512];
+	snprintf(rest, sizeof rest, "%s", fs.typed + files_stem(fs.typed));
+	snprintf(fs.typed, sizeof fs.typed, "%s%s", with, rest);
+	fs.fresh = 0;
+	fs.at = (int)strlen(with);
+}
 
 static char last_folder[4096];   /* (where the last one was: the next starts there) */
 
@@ -212,7 +239,11 @@ static void files_open(int64_t win, int saving, const char *suggested, Handler h
 		} else {
 			snprintf(fs.typed, sizeof fs.typed, "%s", suggested);
 		}
+		fs.fresh = fs.typed[0] != '\0';
+	} else {
+		fs.fresh = 0;
 	}
+	fs.at = -1;
 	if (!files_read(start) && !files_read(home && *home ? home : "/"))
 		files_read("/");
 	w->dialog = D_FILES;
@@ -480,10 +511,22 @@ static void files_draw(int64_t win)
 		if (fs.said[0])
 			ew = ew / 2;
 		boxed(ex, l.btn_y, ew, FIELD_H, look_radius, C_ACCENT, field, 2);
-		draw_text(uifont(), UI_SIZE, ex + 10, l.btn_y + (FIELD_H - lh()) / 2, fs.typed, C_TEXT);
-		double cx = ex + 10 + tw(fs.typed) + 1;
-		if (cx < ex + ew - 6)
-			fill_rect(cx, l.btn_y + 8, 1.5, FIELD_H - 16, C_TEXT);
+		if (fs.fresh) {
+			/* (what typing takes the place of, picked: all before the extension) */
+			char stem[512];
+			snprintf(stem, sizeof stem, "%.*s", (int)files_stem(fs.typed), fs.typed);
+			double sw = tw(stem);
+			fill_round(ex + 8, l.btn_y + 6, sw + 4, FIELD_H - 12, 3, C_ACCENT);
+			draw_text(uifont(), UI_SIZE, ex + 10, l.btn_y + (FIELD_H - lh()) / 2, stem, C_ON_ACCENT);
+			draw_text(uifont(), UI_SIZE, ex + 10 + sw, l.btn_y + (FIELD_H - lh()) / 2, fs.typed + strlen(stem), C_TEXT);
+		} else {
+			draw_text(uifont(), UI_SIZE, ex + 10, l.btn_y + (FIELD_H - lh()) / 2, fs.typed, C_TEXT);
+			char before[512];
+			snprintf(before, sizeof before, "%.*s", (int)files_at(), fs.typed);
+			double cx = ex + 10 + tw(before) + 1;
+			if (cx < ex + ew - 6)
+				fill_rect(cx, l.btn_y + 8, 1.5, FIELD_H - 16, C_TEXT);
+		}
 		nx = ex + ew + 12;
 	}
 	if (fs.said[0])
@@ -571,9 +614,43 @@ static void files_key(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 			fs.picked = 0;
 		if (fs.picked >= fs.nshown)
 			fs.picked = fs.nshown - 1;
-		if (fs.saving && fs.picked >= 0 && !fs.rows[fs.shown[fs.picked]].dir)
+		if (fs.saving && fs.picked >= 0 && !fs.rows[fs.shown[fs.picked]].dir) {
 			snprintf(fs.typed, sizeof fs.typed, "%s", fs.rows[fs.shown[fs.picked]].name);
+			fs.fresh = 0;
+			fs.at = -1;
+		}
 		fs.sure = 0;
+	} else if (k == SDLK_BACKSPACE && fs.saving && fs.fresh) {
+		files_unfresh("");   /* (the picked part gone: only the extension left) */
+		fs.sure = 0;
+		fs.said[0] = '\0';
+	} else if (k == SDLK_BACKSPACE && fs.saving && fs.typed[0]) {
+		/* (the letter before the caret, of however many bytes) */
+		size_t at = files_at(), from = at;
+		if (from > 0) {
+			from--;
+			while (from > 0 && ((unsigned char)fs.typed[from] & 0xC0) == 0x80)
+				from--;
+			memmove(fs.typed + from, fs.typed + at, strlen(fs.typed + at) + 1);
+			fs.at = (int)from;
+		}
+		fs.sure = 0;
+		fs.said[0] = '\0';
+	} else if ((k == SDLK_LEFT || k == SDLK_RIGHT) && fs.saving && !(mods & SDL_KMOD_ALT)) {
+		size_t n = strlen(fs.typed), at = files_at();
+		if (fs.fresh) {
+			at = k == SDLK_LEFT ? 0 : files_stem(fs.typed);
+			fs.fresh = 0;
+		} else if (k == SDLK_LEFT && at > 0) {
+			at--;
+			while (at > 0 && ((unsigned char)fs.typed[at] & 0xC0) == 0x80)
+				at--;
+		} else if (k == SDLK_RIGHT && at < n) {
+			at++;
+			while (at < n && ((unsigned char)fs.typed[at] & 0xC0) == 0x80)
+				at++;
+		}
+		fs.at = (int)at;
 	} else if (k == SDLK_BACKSPACE) {
 		size_t n = strlen(fs.typed);
 		if (n == 0) {
@@ -597,6 +674,26 @@ static void files_key(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 
 static void files_text(const char *text)
 {
+	if (fs.saving && fs.fresh) {
+		files_unfresh(text);
+		fs.sure = 0;
+		fs.said[0] = '\0';
+		files_filter();
+		return;
+	}
+	if (fs.saving) {
+		/* (at the caret) */
+		size_t at = files_at(), n = strlen(fs.typed), add = strlen(text);
+		if (n + add < sizeof fs.typed) {
+			memmove(fs.typed + at + add, fs.typed + at, n - at + 1);
+			memcpy(fs.typed + at, text, add);
+			fs.at = (int)(at + add);
+		}
+		fs.sure = 0;
+		fs.said[0] = '\0';
+		files_filter();
+		return;
+	}
 	size_t n = strlen(fs.typed);
 	snprintf(fs.typed + n, sizeof fs.typed - n, "%s", text);
 	fs.sure = 0;
