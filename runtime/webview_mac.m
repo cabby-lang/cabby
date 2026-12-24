@@ -39,12 +39,12 @@ typedef struct {
 
 /* ------------------------------------------------------------- gui.c's */
 
-static int64_t (*host_window_of)(int64_t id);
+static int64_t (*host_window_of)(int64_t vid);
 static void (*host_call)(void *obj, void *fn, int64_t win);
 static int64_t (*host_add_page)(int64_t box, void *page);
-static int64_t (*host_add_page_beside)(int64_t id, void *page);
-static void (*host_remove_page)(int64_t id);
-static void (*host_focus)(int64_t id);
+static int64_t (*host_add_page_beside)(int64_t vid, void *page);
+static void (*host_remove_page)(int64_t vid);
+static void (*host_focus)(int64_t vid);
 static void *(*host_native)(int64_t win);
 
 static void find_host(void)
@@ -88,13 +88,13 @@ typedef struct View {
 static View **views;
 static int nviews;
 
-static View *view(int64_t id)
+static View *view(int64_t vid)
 {
-	if (id < 1 || id > nviews) {
+	if (vid < 1 || vid > nviews) {
 		fprintf(stderr, "web: a view used before it was added to a window\n");
 		exit(1);
 	}
-	return views[id - 1];
+	return views[vid - 1];
 }
 
 static void set_str(char **p, const char *s)
@@ -105,21 +105,21 @@ static void set_str(char **p, const char *s)
 
 static int64_t calling;
 
-static void call(int64_t id, Handler h)
+static void call(int64_t vid, Handler h)
 {
 	if (!h.fn)
 		return;
 	int64_t was = calling;
-	calling = id;
-	host_call(h.obj, h.fn, host_window_of(view(id)->gid));
+	calling = vid;
+	host_call(h.obj, h.fn, host_window_of(view(vid)->gid));
 	calling = was;
 }
 
-int cby_page_is_calling(int64_t id) { return calling == id; }
+int cby_page_is_calling(int64_t vid) { return calling == vid; }
 
 /* what WebKit said, kept for pump: the handler to call, for which view */
 typedef struct Event {
-	int64_t id;
+	int64_t vid;
 	int what;                     /* EV_ below */
 	struct Event *next;
 } Event;
@@ -128,10 +128,10 @@ enum { EV_LOADED = 1, EV_OPEN, EV_ASK, EV_MESSAGE, EV_OPENED, EV_CLOSE, EV_DOWNL
 
 static Event *queue_first, *queue_last;
 
-static void queue(int64_t id, int what)
+static void queue(int64_t vid, int what)
 {
 	Event *e = calloc(1, sizeof *e);
-	e->id = id;
+	e->vid = vid;
 	e->what = what;
 	if (queue_last)
 		queue_last->next = e;
@@ -176,7 +176,7 @@ static WKWebsiteDataStore *store_of(int64_t sess)
 @property(strong) WKWebView *web;
 @property(strong) NSWindow *ownWindow;          /* (a test script's: never shown) */
 @property(copy) void (^askDone)(WKPermissionDecision);
-@property int64_t id;
+@property int64_t vid;
 @end
 
 static void observe(CabbyWebHost *h);
@@ -186,10 +186,10 @@ static void observe(CabbyWebHost *h);
 - (void)observeValueForKeyPath:(NSString *)key ofObject:(id)object change:(NSDictionary *)change context:(void *)context
 {
 	(void)object, (void)change, (void)context;
-	int64_t id = self.id;
-	if (id < 1 || id > nviews || views[id - 1]->closed)
+	int64_t vid = self.vid;
+	if (vid < 1 || vid > nviews || views[vid - 1]->closed)
 		return;
-	View *v = views[id - 1];
+	View *v = views[vid - 1];
 	WKWebView *w = self.web;
 	if ([key isEqualToString:@"title"]) {
 		set_str(&v->title, w.title.UTF8String);
@@ -219,10 +219,10 @@ static void observe(CabbyWebHost *h);
 - (void)webView:(WKWebView *)w didStartProvisionalNavigation:(WKNavigation *)nav
 {
 	(void)nav;
-	int64_t id = self.id;
-	if (id < 1 || id > nviews)
+	int64_t vid = self.vid;
+	if (vid < 1 || vid > nviews)
 		return;
-	View *v = views[id - 1];
+	View *v = views[vid - 1];
 	v->loading = 1;
 	v->crashed = 0;
 	v->insecure = 0;
@@ -236,29 +236,29 @@ static void observe(CabbyWebHost *h);
 - (void)webView:(WKWebView *)w didFinishNavigation:(WKNavigation *)nav
 {
 	(void)nav;
-	int64_t id = self.id;
-	if (id < 1 || id > nviews)
+	int64_t vid = self.vid;
+	if (vid < 1 || vid > nviews)
 		return;
-	View *v = views[id - 1];
+	View *v = views[vid - 1];
 	v->loading = 0;
 	v->progress = 1;
 	v->can_back = w.canGoBack;
 	v->can_forward = w.canGoForward;
-	queue(id, EV_LOADED);
+	queue(vid, EV_LOADED);
 	[self findIcon];
 }
 
 - (void)failed:(NSError *)error
 {
-	int64_t id = self.id;
-	if (id < 1 || id > nviews)
+	int64_t vid = self.vid;
+	if (vid < 1 || vid > nviews)
 		return;
-	View *v = views[id - 1];
+	View *v = views[vid - 1];
 	v->loading = 0;
 	/* (stopped, or turned into a download: not a page that failed) */
 	if (!([error.domain isEqualToString:NSURLErrorDomain] && error.code == NSURLErrorCancelled) &&
 	    !([error.domain isEqualToString:@"WebKitErrorDomain"] && error.code == 102))
-		queue(id, EV_LOADED);
+		queue(vid, EV_LOADED);
 	v->dirty = 1;
 }
 
@@ -277,12 +277,12 @@ static void observe(CabbyWebHost *h);
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)w
 {
 	(void)w;
-	int64_t id = self.id;
-	if (id < 1 || id > nviews)
+	int64_t vid = self.vid;
+	if (vid < 1 || vid > nviews)
 		return;
-	views[id - 1]->crashed = 1;
-	views[id - 1]->loading = 0;
-	views[id - 1]->dirty = 1;
+	views[vid - 1]->crashed = 1;
+	views[vid - 1]->loading = 0;
+	views[vid - 1]->dirty = 1;
 }
 
 - (void)webView:(WKWebView *)w
@@ -387,22 +387,22 @@ static Download *download_of(WKDownload *d)
 			windowFeatures:(WKWindowFeatures *)features
 {
 	(void)features;
-	int64_t id = self.id;
-	if (id < 1 || id > nviews || views[id - 1]->closed)
+	int64_t vid = self.vid;
+	if (vid < 1 || vid > nviews || views[vid - 1]->closed)
 		return nil;
-	View *v = views[id - 1];
+	View *v = views[vid - 1];
 	if (v->opened_view.fn) {
 		/* a view of its own, still this page's to talk to (a sign-in's pop-up) */
 		WKWebView *made = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300) configuration:config];
 		int64_t nid = new_view(made, v->session, 0, v->gid);
-		view(id)->last_opened = nid;
-		queue(id, EV_OPENED);
+		view(vid)->last_opened = nid;
+		queue(vid, EV_OPENED);
 		return made;
 	}
 	if (v->open.fn) {
 		NSString *a = action.request.URL.absoluteString;
 		set_str(&v->wanted, a ? a.UTF8String : "");
-		queue(id, EV_OPEN);
+		queue(vid, EV_OPEN);
 	}
 	(void)w;
 	return nil;
@@ -411,7 +411,7 @@ static Download *download_of(WKDownload *d)
 - (void)webViewDidClose:(WKWebView *)w
 {
 	(void)w;
-	queue(self.id, EV_CLOSE);
+	queue(self.vid, EV_CLOSE);
 }
 
 - (void)webView:(WKWebView *)w
@@ -421,20 +421,20 @@ static Download *download_of(WKDownload *d)
 				   decisionHandler:(void (^)(WKPermissionDecision))decide
 {
 	(void)w, (void)frame;
-	int64_t id = self.id;
-	if (id < 1 || id > nviews || !views[id - 1]->ask.fn) {
+	int64_t vid = self.vid;
+	if (vid < 1 || vid > nviews || !views[vid - 1]->ask.fn) {
 		decide(WKPermissionDecisionDeny);   /* (no one to ask: no) */
 		return;
 	}
 	if (self.askDone)
 		self.askDone(WKPermissionDecisionDeny);   /* (one asked before, not answered: no) */
 	self.askDone = decide;
-	View *v = views[id - 1];
+	View *v = views[vid - 1];
 	set_str(&v->asked, type == WKMediaCaptureTypeCamera ? "camera"
 			 : type == WKMediaCaptureTypeMicrophone ? "microphone"
 								  : "camera and microphone");
 	set_str(&v->asked_by, origin.host.UTF8String);
-	queue(id, EV_ASK);
+	queue(vid, EV_ASK);
 }
 
 - (void)webView:(WKWebView *)w
@@ -510,16 +510,16 @@ static Download *download_of(WKDownload *d)
 - (void)userContentController:(WKUserContentController *)ucc didReceiveScriptMessage:(WKScriptMessage *)msg
 {
 	(void)ucc;
-	int64_t id = self.id;
-	if (id < 1 || id > nviews || views[id - 1]->closed)
+	int64_t vid = self.vid;
+	if (vid < 1 || vid > nviews || views[vid - 1]->closed)
 		return;
 	NSString *text = [msg.body isKindOfClass:[NSString class]] ? msg.body : [msg.body description];
 	/* (each kept for its own call: a page can send several before the program looks) */
-	View *v = views[id - 1];
+	View *v = views[vid - 1];
 	set_str(&v->message_text, text.UTF8String);
 	if (v->message.fn) {
 		int64_t was = calling;
-		calling = id;
+		calling = vid;
 		host_call(v->message.obj, v->message.fn, host_window_of(v->gid));
 		calling = was;
 	}
@@ -529,7 +529,7 @@ static Download *download_of(WKDownload *d)
 
 - (void)findIcon
 {
-	int64_t id = self.id;
+	int64_t vid = self.vid;
 	NSString *js = @"(function(){var l=document.querySelector(\"link[rel~='icon'],link[rel='apple-touch-icon']\");"
 		       @"return l?l.href:location.origin+'/favicon.ico'})()";
 	[self.web evaluateJavaScript:js
@@ -562,9 +562,9 @@ static Download *download_of(WKDownload *d)
 					 if (![png writeToFile:path atomically:YES])
 						 return;
 					 dispatch_async(dispatch_get_main_queue(), ^{
-						 if (id >= 1 && id <= nviews && !views[id - 1]->closed) {
-							 set_str(&views[id - 1]->icon, path.UTF8String);
-							 views[id - 1]->dirty = 1;
+						 if (vid >= 1 && vid <= nviews && !views[vid - 1]->closed) {
+							 set_str(&views[vid - 1]->icon, path.UTF8String);
+							 views[vid - 1]->dirty = 1;
 						 }
 					 });
 				 }] resume];
@@ -588,12 +588,12 @@ static void unobserve(CabbyWebHost *h)
 }
 
 static CabbyWebHost *host_of(View *v) { return (__bridge CabbyWebHost *)v->host; }
-static WKWebView *web_of(int64_t id) { return host_of(view(id))->web; }
+static WKWebView *web_of(int64_t vid) { return host_of(view(vid)).web; }
 
 static int64_t view_of(WKWebView *web)
 {
 	for (int i = 0; i < nviews; i++)
-		if (host_of(views[i])->web == web)
+		if (host_of(views[i]).web == web)
 			return i + 1;
 	return 0;
 }
@@ -633,34 +633,34 @@ static void pump(void)
 		if (e->what == EV_DOWNLOAD) {
 			if (on_download.fn)
 				host_call(on_download.obj, on_download.fn, 0);
-		} else if (e->id >= 1 && e->id <= nviews && !views[e->id - 1]->closed) {
-			View *v = views[e->id - 1];
+		} else if (e->vid >= 1 && e->vid <= nviews && !views[e->vid - 1]->closed) {
+			View *v = views[e->vid - 1];
 			switch (e->what) {
 			case EV_LOADED:
-				call(e->id, v->loaded);
-				view(e->id)->dirty = 1;
+				call(e->vid, v->loaded);
+				view(e->vid)->dirty = 1;
 				break;
 			case EV_OPEN:
-				call(e->id, v->open);
+				call(e->vid, v->open);
 				break;
 			case EV_ASK:
-				call(e->id, v->ask);
+				call(e->vid, v->ask);
 				break;
 			case EV_OPENED:
-				call(e->id, v->opened_view);
+				call(e->vid, v->opened_view);
 				break;
 			case EV_CLOSE:
-				call(e->id, v->closing);
+				call(e->vid, v->closing);
 				break;
 			}
 		}
 		free(e);
 		e = next;
 	}
-	for (int64_t id = 1; id <= nviews; id++)
-		if (views[id - 1]->dirty && !views[id - 1]->closed) {
-			views[id - 1]->dirty = 0;
-			call(id, views[id - 1]->changed);
+	for (int64_t vid = 1; vid <= nviews; vid++)
+		if (views[vid - 1]->dirty && !views[vid - 1]->closed) {
+			views[vid - 1]->dirty = 0;
+			call(vid, views[vid - 1]->changed);
 		}
 	static int every;
 	if (++every % 30 == 0)
@@ -689,7 +689,7 @@ static void src_shown(void *self, int on)
 	View *v = self;
 	v->shown = on;
 	if (!v->closed)
-		host_of(v)->web.hidden = !on;
+		host_of(v).web.hidden = !on;
 }
 
 /* the window's keys given to the page, or taken back */
@@ -699,14 +699,14 @@ static void src_focus(void *self, int in)
 	if (v->closed || v->focused == in)
 		return;
 	v->focused = in;
-	WKWebView *w = host_of(v)->web;
+	WKWebView *w = host_of(v).web;
 	NSWindow *win = w.window;
 	if (!win)
 		return;
 	if (in)
 		[win makeFirstResponder:w];
-	else if (win.firstResponder == w || [win.firstResponder isKindOfClass:[NSView class]] &&
-						    [(NSView *)win.firstResponder isDescendantOf:w])
+	else if (win.firstResponder == w || ([win.firstResponder isKindOfClass:[NSView class]] &&
+						     [(NSView *)win.firstResponder isDescendantOf:w]))
 		[win makeFirstResponder:win.contentView];
 }
 
@@ -780,10 +780,10 @@ static int64_t new_view(WKWebView *web, int64_t sess, int64_t box, int64_t besid
 				  .place = src_place };
 	views = realloc(views, sizeof *views * (size_t)(nviews + 1));
 	views[nviews++] = v;
-	int64_t id = nviews;
+	int64_t vid = nviews;
 	CabbyWebHost *h = [[CabbyWebHost alloc] init];
 	h.web = web;
-	h.id = id;
+	h.vid = vid;
 	web.navigationDelegate = h;
 	web.UIDelegate = h;
 	web.allowsBackForwardNavigationGestures = YES;
@@ -797,7 +797,7 @@ static int64_t new_view(WKWebView *web, int64_t sess, int64_t box, int64_t besid
 	v->host = (__bridge_retained void *)h;
 	observe(h);
 	v->gid = beside ? host_add_page_beside(beside, &v->src) : host_add_page(box, &v->src);
-	return id;
+	return vid;
 }
 
 /* ------------------------------------------------------------- sessions, for the program */
@@ -812,13 +812,13 @@ int64_t cby_page_private_session(void)
 	return nsessions++;
 }
 
-void cby_page_session_set_proxy(int64_t id, const char *proxy) { (void)id, (void)proxy; }
-int cby_page_session_private(int64_t id) { return id > 0 && id < nsessions && private_stores[id] != nil; }
-void cby_page_session_set_other_sites_cookies(int64_t id, int allow) { (void)id, (void)allow; }
+void cby_page_session_set_proxy(int64_t vid, const char *proxy) { (void)vid, (void)proxy; }
+int cby_page_session_private(int64_t vid) { return vid > 0 && vid < nsessions && private_stores[vid] != nil; }
+void cby_page_session_set_other_sites_cookies(int64_t vid, int allow) { (void)vid, (void)allow; }
 
-void cby_page_session_forget(int64_t id)
+void cby_page_session_forget(int64_t vid)
 {
-	WKWebsiteDataStore *s = store_of(id);
+	WKWebsiteDataStore *s = store_of(vid);
 	[s removeDataOfTypes:[WKWebsiteDataStore allWebsiteDataTypes]
 	       modifiedSince:[NSDate distantPast]
 	   completionHandler:^{
@@ -841,9 +841,9 @@ int64_t cby_page_add_view(int64_t box, int64_t sess)
 	return new_view(web, sess, box, 0);
 }
 
-void cby_page_close(int64_t id)
+void cby_page_close(int64_t vid)
 {
-	View *v = view(id);
+	View *v = view(vid);
 	if (v->closed)
 		return;
 	v->changed = v->loaded = v->open = v->ask = v->message = v->opened_view = v->closing = (Handler){ NULL, NULL };
@@ -863,11 +863,11 @@ void cby_page_close(int64_t id)
 	host_remove_page(v->gid);
 }
 
-int64_t cby_page_widget(int64_t id) { return view(id)->gid; }
+int64_t cby_page_widget(int64_t vid) { return view(vid)->gid; }
 
-void cby_page_go(int64_t id, const char *address)
+void cby_page_go(int64_t vid, const char *address)
 {
-	View *v = view(id);
+	View *v = view(vid);
 	set_str(&v->address, address);
 	v->loading = 1;
 	NSString *a = [NSString stringWithUTF8String:address];
@@ -877,78 +877,78 @@ void cby_page_go(int64_t id, const char *address)
 	if (!u)
 		return;
 	if (u.isFileURL)
-		[web_of(id) loadFileURL:u allowingReadAccessToURL:u.URLByDeletingLastPathComponent];
+		[web_of(vid) loadFileURL:u allowingReadAccessToURL:u.URLByDeletingLastPathComponent];
 	else
-		[web_of(id) loadRequest:[NSURLRequest requestWithURL:u]];
+		[web_of(vid) loadRequest:[NSURLRequest requestWithURL:u]];
 }
 
-void cby_page_show_html(int64_t id, const char *html, const char *base)
+void cby_page_show_html(int64_t vid, const char *html, const char *base)
 {
-	View *v = view(id);
+	View *v = view(vid);
 	set_str(&v->address, base && *base ? base : "about:blank");   /* (at once, as WebKit has it) */
 	NSURL *b = base && *base ? [NSURL URLWithString:[NSString stringWithUTF8String:base]] : nil;
-	[web_of(id) loadHTMLString:[NSString stringWithUTF8String:html] baseURL:b];
+	[web_of(vid) loadHTMLString:[NSString stringWithUTF8String:html] baseURL:b];
 }
 
-void cby_page_back(int64_t id) { [web_of(id) goBack]; }
-void cby_page_forward(int64_t id) { [web_of(id) goForward]; }
-void cby_page_reload(int64_t id) { [web_of(id) reload]; }
-void cby_page_reload_fresh(int64_t id) { [web_of(id) reloadFromOrigin]; }
-void cby_page_stop(int64_t id)
+void cby_page_back(int64_t vid) { [web_of(vid) goBack]; }
+void cby_page_forward(int64_t vid) { [web_of(vid) goForward]; }
+void cby_page_reload(int64_t vid) { [web_of(vid) reload]; }
+void cby_page_reload_fresh(int64_t vid) { [web_of(vid) reloadFromOrigin]; }
+void cby_page_stop(int64_t vid)
 {
-	view(id)->loading = 0;
-	[web_of(id) stopLoading];
+	view(vid)->loading = 0;
+	[web_of(vid) stopLoading];
 }
-int cby_page_can_go_back(int64_t id) { return view(id)->can_back; }
-int cby_page_can_go_forward(int64_t id) { return view(id)->can_forward; }
-int cby_page_loading(int64_t id) { return view(id)->loading; }
-double cby_page_progress(int64_t id) { return view(id)->progress; }
-int cby_page_crashed(int64_t id) { return view(id)->crashed; }
-int64_t cby_page_session_of(int64_t id) { return view(id)->session; }
-void cby_page_set_zoom(int64_t id, double z)
+int cby_page_can_go_back(int64_t vid) { return view(vid)->can_back; }
+int cby_page_can_go_forward(int64_t vid) { return view(vid)->can_forward; }
+int cby_page_loading(int64_t vid) { return view(vid)->loading; }
+double cby_page_progress(int64_t vid) { return view(vid)->progress; }
+int cby_page_crashed(int64_t vid) { return view(vid)->crashed; }
+int64_t cby_page_session_of(int64_t vid) { return view(vid)->session; }
+void cby_page_set_zoom(int64_t vid, double z)
 {
-	view(id)->zoom = z;
-	web_of(id).pageZoom = z;
+	view(vid)->zoom = z;
+	web_of(vid).pageZoom = z;
 }
-double cby_page_zoom(int64_t id) { return view(id)->zoom; }
-void cby_page_focus(int64_t id) { host_focus(view(id)->gid); }
-int cby_page_secure(int64_t id)
+double cby_page_zoom(int64_t vid) { return view(vid)->zoom; }
+void cby_page_focus(int64_t vid) { host_focus(view(vid)->gid); }
+int cby_page_secure(int64_t vid)
 {
-	View *v = view(id);
+	View *v = view(vid);
 	return v->address && !strncmp(v->address, "https://", 8) && !v->insecure;
 }
-int cby_page_playing_sound(int64_t id) { (void)id; return 0; }
+int cby_page_playing_sound(int64_t vid) { (void)vid; return 0; }
 
-void cby_page_set_muted(int64_t id, int on)
+void cby_page_set_muted(int64_t vid, int on)
 {
-	view(id)->muted = on;
+	view(vid)->muted = on;
 	NSString *js = [NSString stringWithFormat:@"document.querySelectorAll('video,audio').forEach(function(e){e.muted=%s})",
 						  on ? "true" : "false"];
-	[web_of(id) evaluateJavaScript:js completionHandler:nil];
+	[web_of(vid) evaluateJavaScript:js completionHandler:nil];
 }
-int cby_page_muted(int64_t id) { return view(id)->muted; }
-int cby_page_sharing_screen(int64_t id) { (void)id; return 0; }
-int cby_page_using_camera(int64_t id) { return view(id)->using_camera; }
-int cby_page_using_microphone(int64_t id) { return view(id)->using_microphone; }
+int cby_page_muted(int64_t vid) { return view(vid)->muted; }
+int cby_page_sharing_screen(int64_t vid) { (void)vid; return 0; }
+int cby_page_using_camera(int64_t vid) { return view(vid)->using_camera; }
+int cby_page_using_microphone(int64_t vid) { return view(vid)->using_microphone; }
 
-void cby_page_stop_sharing(int64_t id)
+void cby_page_stop_sharing(int64_t vid)
 {
-	WKWebView *w = web_of(id);
+	WKWebView *w = web_of(vid);
 	if (@available(macOS 12.0, *)) {
 		[w setCameraCaptureState:WKMediaCaptureStateNone completionHandler:nil];
 		[w setMicrophoneCaptureState:WKMediaCaptureStateNone completionHandler:nil];
 	}
-	view(id)->using_camera = view(id)->using_microphone = 0;
+	view(vid)->using_camera = view(vid)->using_microphone = 0;
 }
 
 /* a picture of what's showing, Width pixels across, saved as a PNG a moment later */
-void cby_page_snapshot(int64_t id, const char *path, int64_t width)
+void cby_page_snapshot(int64_t vid, const char *path, int64_t width)
 {
 	WKSnapshotConfiguration *c = [[WKSnapshotConfiguration alloc] init];
 	if (width > 0)
-		c.snapshotWidth = @((double)width / (web_of(id).window.backingScaleFactor > 0 ? web_of(id).window.backingScaleFactor : 1));
+		c.snapshotWidth = @((double)width / (web_of(vid).window.backingScaleFactor > 0 ? web_of(vid).window.backingScaleFactor : 1));
 	NSString *to = [NSString stringWithUTF8String:path];
-	[web_of(id) takeSnapshotWithConfiguration:c
+	[web_of(vid) takeSnapshotWithConfiguration:c
 				completionHandler:^(NSImage *img, NSError *error) {
 					if (error || !img)
 						return;
@@ -958,14 +958,14 @@ void cby_page_snapshot(int64_t id, const char *path, int64_t width)
 					NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:cg];
 					NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
 					[png writeToFile:to atomically:YES];
-					if (id >= 1 && id <= nviews)
-						views[id - 1]->dirty = 1;
+					if (vid >= 1 && vid <= nviews)
+						views[vid - 1]->dirty = 1;
 				}];
 }
 
-void cby_page_answer(int64_t id, int yes)
+void cby_page_answer(int64_t vid, int yes)
 {
-	CabbyWebHost *h = host_of(view(id));
+	CabbyWebHost *h = host_of(view(vid));
 	if (h.askDone) {
 		h.askDone(yes ? WKPermissionDecisionGrant : WKPermissionDecisionDeny);
 		h.askDone = nil;
@@ -974,16 +974,16 @@ void cby_page_answer(int64_t id, int yes)
 
 /* ---- finding words: marked by WebKit, counted by a script */
 
-void cby_page_find(int64_t id, const char *text)
+void cby_page_find(int64_t vid, const char *text)
 {
-	View *v = view(id);
+	View *v = view(vid);
 	v->finding = text && *text;
 	v->found = 0;
 	v->dirty = 1;
 	if (!v->finding)
 		return;
 	NSString *t = [NSString stringWithUTF8String:text];
-	WKWebView *w = web_of(id);
+	WKWebView *w = web_of(vid);
 	if (@available(macOS 13.0, *)) {
 		WKFindConfiguration *c = [[WKFindConfiguration alloc] init];
 		c.caseSensitive = NO;
@@ -998,9 +998,9 @@ void cby_page_find(int64_t id, const char *text)
 						  arg];
 	[w evaluateJavaScript:js
 	    completionHandler:^(id result, NSError *error) {
-		    if (error || ![result isKindOfClass:[NSNumber class]] || id < 1 || id > nviews)
+		    if (error || ![result isKindOfClass:[NSNumber class]] || vid < 1 || vid > nviews)
 			    return;
-		    View *x = views[id - 1];
+		    View *x = views[vid - 1];
 		    if (x->finding) {
 			    x->found = [result intValue];
 			    x->dirty = 1;
@@ -1009,9 +1009,9 @@ void cby_page_find(int64_t id, const char *text)
 	objc_setAssociatedObject(w, "cabby-finding", t, OBJC_ASSOCIATION_COPY);
 }
 
-static void find_again(int64_t id, BOOL back)
+static void find_again(int64_t vid, BOOL back)
 {
-	WKWebView *w = web_of(id);
+	WKWebView *w = web_of(vid);
 	NSString *t = objc_getAssociatedObject(w, "cabby-finding");
 	if (!t.length)
 		return;
@@ -1024,40 +1024,40 @@ static void find_again(int64_t id, BOOL back)
 	}
 }
 
-void cby_page_find_next(int64_t id) { find_again(id, NO); }
-void cby_page_find_previous(int64_t id) { find_again(id, YES); }
-int cby_page_found(int64_t id) { return view(id)->found; }
+void cby_page_find_next(int64_t vid) { find_again(vid, NO); }
+void cby_page_find_previous(int64_t vid) { find_again(vid, YES); }
+int cby_page_found(int64_t vid) { return view(vid)->found; }
 
-void cby_page_add_script(int64_t id, const char *js)
+void cby_page_add_script(int64_t vid, const char *js)
 {
 	WKUserScript *s = [[WKUserScript alloc] initWithSource:[NSString stringWithUTF8String:js]
 						  injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
 					       forMainFrameOnly:NO];
-	[web_of(id).configuration.userContentController addUserScript:s];
+	[web_of(vid).configuration.userContentController addUserScript:s];
 }
 
-void cby_page_run_script(int64_t id, const char *js)
+void cby_page_run_script(int64_t vid, const char *js)
 {
-	[web_of(id) evaluateJavaScript:[NSString stringWithUTF8String:js] completionHandler:nil];
+	[web_of(vid) evaluateJavaScript:[NSString stringWithUTF8String:js] completionHandler:nil];
 }
 
-int cby_page_save_icon(int64_t id, const char *path)
+int cby_page_save_icon(int64_t vid, const char *path)
 {
-	View *v = view(id);
+	View *v = view(vid);
 	if (!v->icon || !*v->icon)
 		return 0;
 	NSData *d = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:v->icon]];
 	return d && [d writeToFile:[NSString stringWithUTF8String:path] atomically:YES];
 }
 
-void cby_page_on_change(int64_t id, void *obj, void *fn) { view(id)->changed = (Handler){ obj, fn }; }
-void cby_page_on_loaded(int64_t id, void *obj, void *fn) { view(id)->loaded = (Handler){ obj, fn }; }
-void cby_page_on_open(int64_t id, void *obj, void *fn) { view(id)->open = (Handler){ obj, fn }; }
-void cby_page_on_ask(int64_t id, void *obj, void *fn) { view(id)->ask = (Handler){ obj, fn }; }
-void cby_page_on_message(int64_t id, void *obj, void *fn) { view(id)->message = (Handler){ obj, fn }; }
-void cby_page_on_new_view(int64_t id, void *obj, void *fn) { view(id)->opened_view = (Handler){ obj, fn }; }
-void cby_page_on_close(int64_t id, void *obj, void *fn) { view(id)->closing = (Handler){ obj, fn }; }
-int64_t cby_page_last_opened(int64_t id) { return view(id)->last_opened; }
+void cby_page_on_change(int64_t vid, void *obj, void *fn) { view(vid)->changed = (Handler){ obj, fn }; }
+void cby_page_on_loaded(int64_t vid, void *obj, void *fn) { view(vid)->loaded = (Handler){ obj, fn }; }
+void cby_page_on_open(int64_t vid, void *obj, void *fn) { view(vid)->open = (Handler){ obj, fn }; }
+void cby_page_on_ask(int64_t vid, void *obj, void *fn) { view(vid)->ask = (Handler){ obj, fn }; }
+void cby_page_on_message(int64_t vid, void *obj, void *fn) { view(vid)->message = (Handler){ obj, fn }; }
+void cby_page_on_new_view(int64_t vid, void *obj, void *fn) { view(vid)->opened_view = (Handler){ obj, fn }; }
+void cby_page_on_close(int64_t vid, void *obj, void *fn) { view(vid)->closing = (Handler){ obj, fn }; }
+int64_t cby_page_last_opened(int64_t vid) { return view(vid)->last_opened; }
 
 /* ------------------------------------------------------------- text out */
 
@@ -1070,9 +1070,9 @@ static int64_t give(const char *s)
 	return (int64_t)strlen(out);
 }
 
-int64_t cby_page_text(int64_t id, const char *what)
+int64_t cby_page_text(int64_t vid, const char *what)
 {
-	View *v = view(id);
+	View *v = view(vid);
 	if (!strcmp(what, "address"))
 		return give(v->address);
 	if (!strcmp(what, "title"))
