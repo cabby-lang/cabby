@@ -285,6 +285,17 @@ GUIWEB_CFLAGS := $(shell $(PKG_CONFIG) --cflags $(GUIWEB_PKGS) 2>/dev/null)
 ifneq ($(strip $(GUIWEB_LIBS)),)
 GUIWEB_TARGETS := lib/libcabbyguiweb.so lib/libcabbyguiweb.a lib/guiweb.link
 endif
+# (on a Mac, the Mac's own WebKit: WKWebView, laid over the window, needing
+# nothing installed: runtime/webview_mac.m)
+ifeq ($(UNAME),Darwin)
+GUIWEB_TARGETS := lib/libcabbyguiweb.so lib/libcabbyguiweb.a lib/guiweb.link
+GUIWEB_SRC := runtime/webview_mac.m
+GUIWEB_LIBS := -framework WebKit -framework AppKit -framework Foundation -lobjc
+GUIWEB_BUILD := -x objective-c -fobjc-arc -Wno-deprecated-declarations
+else
+GUIWEB_SRC := runtime/webview.c
+GUIWEB_BUILD := -std=c11 -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -DCABBY_WEB_WPE
+endif
 web: lib/guiweb.hby $(GUIWEB_TARGETS)
 
 lib/guiweb.hby: lib/web.hby Makefile
@@ -294,11 +305,11 @@ lib/guiweb.hby: lib/web.hby Makefile
 	    -e 's|The pages are drawn by WebKitGTK, the$$|The pages are drawn by WPE WebKit, the|' \
 	    -e "s|^// engine GNOME Web is built on: the same WebKit as Safari's. The full$$|// same WebKit as GNOME Web's and Safari's, drawn off screen. The full|" lib/web.hby > $@
 
-lib/libcabbyguiweb.so: runtime/webview.c runtime/page_source.h
-	$(CC) -std=c11 -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -DCABBY_WEB_WPE $(PLATFORM_DEFS) $(GUIWEB_CFLAGS) runtime/webview.c -o $@ $(GUIWEB_LIBS) -ldl
+lib/libcabbyguiweb.so: $(GUIWEB_SRC) runtime/page_source.h
+	$(CC) $(GUIWEB_BUILD) -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) $(PLATFORM_DEFS) $(GUIWEB_CFLAGS) $(GUIWEB_SRC) -o $@ $(GUIWEB_LIBS) -ldl
 
-lib/libcabbyguiweb.a: runtime/webview.c runtime/page_source.h | $(BUILD)
-	$(CC) -std=c11 -O2 -fPIC $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -DCABBY_WEB_WPE $(PLATFORM_DEFS) $(GUIWEB_CFLAGS) -c runtime/webview.c -o $(BUILD)/guiweb_lib.o
+lib/libcabbyguiweb.a: $(GUIWEB_SRC) runtime/page_source.h | $(BUILD)
+	$(CC) $(GUIWEB_BUILD) -O2 -fPIC $(GUI_WARN) $(PLATFORM_DEFS) $(GUIWEB_CFLAGS) -c $(GUIWEB_SRC) -o $(BUILD)/guiweb_lib.o
 	ar rcs $@ $(BUILD)/guiweb_lib.o
 
 lib/guiweb.link: Makefile

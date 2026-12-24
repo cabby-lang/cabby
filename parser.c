@@ -220,7 +220,8 @@ static const char *missing_library_hint(const char *header, const char *name, in
 			 "'brew install gtk4' on a Mac), then Cabby built and installed again. Or 'use gui', drawn with SDL 3" },
 		{ "guiweb", "the web library for gui windows isn't installed: it needs WPE WebKit 2.52 or later, with its "
 			    "WPE Platform (wpewebkit on Arch; Debian's is older for now), then Cabby built and installed "
-			    "again. Or 'use gtk' before 'use web', for pages drawn by WebKitGTK" },
+			    "again (on a Mac it needs nothing: Cabby built and installed again). Or 'use gtk' before 'use web', for pages "
+			    "drawn by WebKitGTK" },
 	};
 	for (size_t i = 0; i < sizeof needs / sizeof *needs; i++) {
 		if ((int)strlen(needs[i].name) != n || memcmp(name, needs[i].name, (size_t)n) != 0)

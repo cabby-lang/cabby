@@ -7406,6 +7406,20 @@ void cby_gui_remove_page(int64_t id)
 
 int64_t cby_gui_window_of(int64_t id) { return id >= 1 && id <= nitems ? items[id - 1].win : 0; }
 
+/* a window's own on a Mac (its NSWindow), for a page laid over it there
+ * (runtime/webview_mac.m). NULL elsewhere, or for a window not on the
+ * screen (one run by a test script, drawn off screen) */
+void *cby_gui_window_native(int64_t win)
+{
+	if (win < 1 || win > nitems || !items[win - 1].sw)
+		return NULL;
+#ifdef __APPLE__
+	return SDL_GetPointerProperty(SDL_GetWindowProperties(items[win - 1].sw), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL);
+#else
+	return NULL;
+#endif
+}
+
 /* a Cabby handler called, as the gui library's own are (0 for the window:
  * one not of any window's, as a download's; every window drawn again) */
 void cby_gui_call(void *obj, void *fn, int64_t win)
