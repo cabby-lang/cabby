@@ -512,6 +512,8 @@ typedef struct World {
 	Handler frame, clicked, moved, keyed;
 	long frames;
 	int paused;
+	int resting;          /* rest_when_idle: no frames drawn (nor stepped) while nothing's happening */
+	Uint64 awake_until;   /* (resting) frames run till then: a moment after the last thing done */
 	KeyState *keys;
 	int nkeys;
 	Timer *timers;
@@ -621,6 +623,31 @@ void cby_world_on_key(int64_t id, void *obj, void *fn) { world(id)->keyed = (Han
 void cby_world_on_text(int64_t id, void *obj, void *fn) { world(id)->texted = (Handler){ obj, fn }; }
 int64_t cby_world_frame(int64_t id) { return id < 1 ? 0 : world(id)->frames; }
 void cby_world_set_paused(int64_t id, int on) { world(id)->paused = on != 0; }
+
+/* rest_when_idle: frames run only for a while after something's done (a key,
+ * the mouse, the window shown again) or the program wakes it */
+#define WORLD_AWAKE_NS 1500000000ull
+void cby_world_set_resting(int64_t id, int on)
+{
+	World *w = world(id);
+	w->resting = on != 0;
+	w->awake_until = SDL_GetTicksNS() + WORLD_AWAKE_NS;
+}
+void cby_world_wake(int64_t id) { world(id)->awake_until = SDL_GetTicksNS() + WORLD_AWAKE_NS; }
+
+/* (resting) whether anything's held down: a key, a mouse button (dragging
+ * turns the camera, frame by frame) */
+static int anything_held(void)
+{
+	if (SDL_GetMouseState(NULL, NULL) != 0)
+		return 1;
+	int n = 0;
+	const bool *keys = SDL_GetKeyboardState(&n);
+	for (int i = 0; i < n; i++)
+		if (keys[i])
+			return 1;
+	return 0;
+}
 int cby_world_paused(int64_t id) { return id < 1 ? 0 : world(id)->paused; }
 int cby_world_mouse_x(int64_t id) { return world(id)->mouse_x; }
 int cby_world_mouse_y(int64_t id) { return world(id)->mouse_y; }
@@ -3061,8 +3088,22 @@ void cby_world_run(int64_t id)
 				SDL_StartTextInput(window);   /* (on_text: what's typed, as it's typed) */
 				worlds[id - 1].texting = 1;
 			}
+			if (worlds[id - 1].resting && SDL_GetTicksNS() > worlds[id - 1].awake_until && !anything_held()) {
+				/* (resting: nothing drawn nor stepped till something comes) */
+				if (SDL_WaitEventTimeout(NULL, 250)) {
+					worlds[id - 1].awake_until = SDL_GetTicksNS() + WORLD_AWAKE_NS;
+					last = SDL_GetTicksNS();
+					owed = each;   /* (a frame at once, for what came) */
+				} else {
+					last = SDL_GetTicksNS();
+					owed = 0;
+					continue;
+				}
+			}
 			while (SDL_PollEvent(&e)) {
 				w = &worlds[id - 1];
+				if (w->resting)
+					w->awake_until = SDL_GetTicksNS() + WORLD_AWAKE_NS;
 				if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
 					w->closing = 1;
 				else if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {

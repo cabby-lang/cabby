@@ -934,6 +934,8 @@ dragging, as a 3D editor's camera is turned.
 | `void on_frame handler h` | Calls `h` every frame, 60 times a second. |
 | `long frame` | How many frames have run. |
 | `void pause`, `void resume`, `bool paused` | Stops the frames and timers (the world is still drawn). |
+| `void rest_when_idle bool On` | For an editor rather than a game: frames run (`on_frame`, and drawing) only for a moment (a second and a half) after something's done (a key, the mouse, the window shown again), and while a key or button is held, so it costs nothing while it's only looked at. Timers wait while it rests. |
+| `void wake` | (Resting) frames for a while more: called each frame while something moves on its own (an animation playing), it keeps them coming. |
 | `void every duration Wait, handler h` | Calls `h` every so often: `every time.seconds(2), spawn`. |
 | `void after duration Wait, handler h` | Calls `h` once, after a while. |
 | `void stop_timers` | Stops them all. |
