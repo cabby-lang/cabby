@@ -2403,6 +2403,89 @@ void cby_gui_canvas_round_rectangle(int64_t id, double x, double y, double w, do
 
 /* SVG path data, drawn with its 0, 0 at X, Y and Scale times as big:
  * outlined, as an icon's lines are (round at their ends and corners), or filled */
+/* (an edge of a filled path, for fill_nonzero) */
+typedef struct {
+	double x0, y0, x1, y1;
+	int dir;
+} FillEdge;
+
+static int fill_cross_cmp(const void *a, const void *b)
+{
+	double d = ((const double *)a)[0] - ((const double *)b)[0];
+	return d < 0 ? -1 : d > 0 ? 1 : 0;
+}
+
+/* a path of more than one part, filled as SVG and cairo fill it: all its
+ * parts together, a point inside if they wind round it (nonzero), so a
+ * part inside another, the other way round, is a hole (a letter's, a
+ * music glyph's); a row at a time, half a point tall */
+static void fill_nonzero(const PathData *p, SDL_FColor c)
+{
+	int ne = 0, cap = 0;
+	FillEdge *e = NULL;
+	double top = 1e30, foot = -1e30;
+	for (int i = 0; i < p->n; i++) {
+		const PathPart *part = &p->parts[i];
+		for (int k = 0; k < part->n; k++) {
+			int j = (k + 1) % part->n;
+			double ax = part->xy[2 * k], ay = part->xy[2 * k + 1], bx = part->xy[2 * j], by = part->xy[2 * j + 1];
+			top = fmin(top, ay);
+			foot = fmax(foot, ay);
+			if (ay == by)
+				continue;
+			if (ne == cap) {
+				cap = cap ? cap * 2 : 64;
+				e = realloc(e, sizeof *e * (size_t)cap);
+			}
+			e[ne++] = ay < by ? (FillEdge){ ax, ay, bx, by, 1 } : (FillEdge){ bx, by, ax, ay, -1 };
+		}
+	}
+	if (ne < 2) {
+		free(e);
+		return;
+	}
+	const double step = 0.5;
+	double *cross = malloc(sizeof *cross * (size_t)ne * 2);
+	int nq = 0, qcap = 256;
+	float *xy = malloc(sizeof *xy * (size_t)qcap * 8);
+	for (double y = floor(top / step) * step + step / 2; y < foot; y += step) {
+		int nc = 0;
+		for (int i = 0; i < ne; i++)
+			if (y >= e[i].y0 && y < e[i].y1) {
+				cross[2 * nc] = e[i].x0 + (y - e[i].y0) * (e[i].x1 - e[i].x0) / (e[i].y1 - e[i].y0);
+				cross[2 * nc + 1] = e[i].dir;
+				nc++;
+			}
+		qsort(cross, (size_t)nc, sizeof *cross * 2, fill_cross_cmp);
+		int wind = 0;
+		for (int i = 0; i + 1 < nc; i++) {
+			wind += (int)cross[2 * i + 1];
+			if (wind == 0 || cross[2 * i + 2] <= cross[2 * i])
+				continue;
+			if (nq == qcap) {
+				qcap *= 2;
+				xy = realloc(xy, sizeof *xy * (size_t)qcap * 8);
+			}
+			float l = (float)cross[2 * i], r = (float)cross[2 * i + 2], t = (float)(y - step / 2), b = (float)(y + step / 2);
+			float *q = xy + 8 * nq++;
+			q[0] = l; q[1] = t; q[2] = r; q[3] = t; q[4] = r; q[5] = b; q[6] = l; q[7] = b;
+		}
+	}
+	if (nq) {
+		int *ix = malloc(sizeof *ix * (size_t)nq * 6);
+		for (int i = 0; i < nq; i++) {
+			int k = 4 * i;
+			ix[6 * i] = k; ix[6 * i + 1] = k + 1; ix[6 * i + 2] = k + 2;
+			ix[6 * i + 3] = k; ix[6 * i + 4] = k + 2; ix[6 * i + 5] = k + 3;
+		}
+		triangles(xy, nq * 4, ix, nq * 6, c);
+		free(ix);
+	}
+	free(xy);
+	free(cross);
+	free(e);
+}
+
 void cby_gui_canvas_path(int64_t id, double x, double y, double scale, const char *data, int filled)
 {
 	pen_for(id);
@@ -2412,6 +2495,12 @@ void cby_gui_canvas_path(int64_t id, double x, double y, double scale, const cha
 		const char *why = p.error;
 		path_free(&p);
 		fail("path: %s", why);
+	}
+	/* (more than one part, filled: together, so a part inside is a hole) */
+	if (filled && p.n > 1) {
+		fill_nonzero(&p, pen);
+		path_free(&p);
+		return;
 	}
 	for (int i = 0; i < p.n; i++) {
 		PathPart *part = &p.parts[i];
