@@ -2458,7 +2458,7 @@ static void fill_nonzero(const PathData *p, SDL_FColor c)
 	int *active = malloc(sizeof *active * (size_t)ne);
 	int nactive = 0, next = 0;
 	int nq = 0, qcap = 256;
-	float *xy = malloc(sizeof *xy * (size_t)qcap * 8);
+	SDL_FRect *rows = malloc(sizeof *rows * (size_t)qcap);
 	/* (rows' edges a quarter of the way between pixels' middles, at any
 	 * density: a middle exactly on one is in neither row on some GPUs) */
 	for (double y = floor(top / step) * step + 0.375; y < foot + step; y += step) {
@@ -2484,24 +2484,17 @@ static void fill_nonzero(const PathData *p, SDL_FColor c)
 				continue;
 			if (nq == qcap) {
 				qcap *= 2;
-				xy = realloc(xy, sizeof *xy * (size_t)qcap * 8);
+				rows = realloc(rows, sizeof *rows * (size_t)qcap);
 			}
-			float l = (float)cross[2 * i], r = (float)cross[2 * i + 2], t = (float)(y - step / 2), b = (float)(y + step / 2);
-			float *q = xy + 8 * nq++;
-			q[0] = l; q[1] = t; q[2] = r; q[3] = t; q[4] = r; q[5] = b; q[6] = l; q[7] = b;
+			rows[nq++] = (SDL_FRect){ (float)cross[2 * i], (float)(y - step / 2), (float)(cross[2 * i + 2] - cross[2 * i]), (float)step };
 		}
 	}
+	/* (as rectangles: drawn alike by every renderer) */
 	if (nq) {
-		int *ix = malloc(sizeof *ix * (size_t)nq * 6);
-		for (int i = 0; i < nq; i++) {
-			int k = 4 * i;
-			ix[6 * i] = k; ix[6 * i + 1] = k + 1; ix[6 * i + 2] = k + 2;
-			ix[6 * i + 3] = k; ix[6 * i + 4] = k + 2; ix[6 * i + 5] = k + 3;
-		}
-		triangles(xy, nq * 4, ix, nq * 6, c);
-		free(ix);
+		SDL_SetRenderDrawColorFloat(renderer, c.r, c.g, c.b, c.a);
+		SDL_RenderFillRects(renderer, rows, nq);
 	}
-	free(xy);
+	free(rows);
 	free(active);
 	free(cross);
 	free(e);
