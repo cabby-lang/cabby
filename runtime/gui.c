@@ -2489,9 +2489,6 @@ static void fill_nonzero(const PathData *p, SDL_FColor c)
 			rows[nq++] = (SDL_FRect){ (float)cross[2 * i], (float)(y - step / 2), (float)(cross[2 * i + 2] - cross[2 * i]), (float)step };
 		}
 	}
-	if (getenv("CABBY_DEBUG_FILL"))
-		fprintf(stderr, "fill_nonzero: parts %d edges %d rows %d top %g foot %g first %g,%g %gx%g\n", p->n, ne, nq, top, foot,
-			nq ? rows[0].x : 0, nq ? rows[0].y : 0, nq ? rows[0].w : 0, nq ? rows[0].h : 0);
 	/* (as rectangles: drawn alike by every renderer) */
 	if (nq) {
 		SDL_SetRenderDrawColorFloat(renderer, c.r, c.g, c.b, c.a);
@@ -2514,8 +2511,6 @@ void cby_gui_canvas_path(int64_t id, double x, double y, double scale, const cha
 		fail("path: %s", why);
 	}
 	/* (more than one part, filled: together, so a part inside is a hole) */
-	if (getenv("CABBY_DEBUG_FILL"))
-		fprintf(stderr, "path: parts %d filled %d\n", p.n, filled);
 	if (filled && p.n > 1) {
 		fill_nonzero(&p, pen);
 		path_free(&p);
