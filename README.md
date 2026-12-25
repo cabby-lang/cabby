@@ -1242,7 +1242,7 @@ password (`secrets.lock Text, Password`, `unlock`); signatures (HMAC);
 public keys (`make_private_key`, `sign`, `check_signed`: Ed25519); and
 Argon2id passwords where OpenSSL is 3.2 or later; text locked with a
 key (`make_key`, `lock_with_key`) and the key kept in the desktop's
-keyring (`keep_in_keyring`, `from_keyring`). Built on OpenSSL on Linux and CommonCrypto on a Mac, not on
+keyring (`keep_in_keyring`, `from_keyring`; a Mac's Keychain). Built on OpenSSL on Linux and CommonCrypto on a Mac, not on
 cryptography of Cabby's own. The reference is `lib/secrets.md`.
 
 **Videos: `use videos`.** A video file opened with FFmpeg (MP4, MKV,

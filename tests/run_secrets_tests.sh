@@ -4,7 +4,8 @@
 # HMAC's RFC 4231), then each of its functions; it must print its //>
 # lines, then panic as its // panic: line says. keys.cby is public keys
 # (RFC 8032's examples), argon2.cby Argon2id passwords, keylock.cby
-# locking with a key, and keyring.cby the desktop's keyring.
+# locking with a key, and keyring.cby the desktop's keyring (a Mac's own
+# Keychain: its login keychain, the test's secret removed after).
 #
 # Usage: run_secrets_tests.sh ./cabby [run|compile]
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -24,7 +25,7 @@ for f in "$DIR"/*.cby; do
 		echo "(secrets/argon2 skipped: this OpenSSL is older than 3.2)"
 		continue
 	fi
-	if [[ $name == keyring ]] && ! { command -v gnome-keyring-daemon && command -v dbus-run-session; } > /dev/null; then
+	if [[ $name == keyring && $(uname) != Darwin ]] && ! { command -v gnome-keyring-daemon && command -v dbus-run-session; } > /dev/null; then
 		echo "(secrets/keyring skipped: no gnome-keyring-daemon to test with)"
 		continue
 	fi
@@ -37,7 +38,7 @@ for f in "$DIR"/*.cby; do
 	fi
 	sed -n 's/^\/\/> \{0,1\}//p' "$f" > "$TMP/want"
 	want_panic=$(sed -n 's/^\/\/ panic: //p' "$f" | head -1)
-	if [[ $name == keyring ]]; then
+	if [[ $name == keyring && $(uname) != Darwin ]]; then
 		# (a keyring of its own, unlocked, in a D-Bus session of its own)
 		(cd "$TMP" && HOME="$TMP" timeout 120 dbus-run-session -- sh -c \
 			'echo -n test | gnome-keyring-daemon --unlock --components=secrets > /dev/null; exec "$@"' sh "${prog[@]}") \

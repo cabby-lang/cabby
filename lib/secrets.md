@@ -167,7 +167,10 @@ login's own password, and unlocked as one logs in: a program's key is
 there for it with nothing more to type, and nowhere on the disk
 unlocked. It's the Secret Service (GNOME Keyring, KDE Wallet, KeePassXC),
 reached through libsecret (`libsecret` on Arch, `libsecret-1-0` on
-Debian). Each secret is found by the program's name and its own:
+Debian). On a Mac it's the Keychain: the login keychain, where each
+shows in Keychain Access as "cabweb: vault key" (macOS may ask once, after
+a program's rebuilt, whether it may still read its own: Always Allow).
+Each secret is found by the program's name and its own:
 
 ```cabby
 use secrets
@@ -183,7 +186,7 @@ int main {
 
 | | |
 |---|---|
-| `bool secrets.can_use_keyring` | whether there's a keyring (libsecret, and a desktop session: false at once where there's no session bus, rather than waiting for one to start) |
+| `bool secrets.can_use_keyring` | whether there's a keyring (a Mac's Keychain; libsecret, and a desktop session: false at once where there's no session bus, rather than waiting for one to start) |
 | `bool secrets.keep_in_keyring Program, Name, Secret` | keeps it (in place of one kept by that name before); false if it couldn't be |
 | `str secrets.from_keyring Program, Name` | the secret, or `""` if none's kept by that name |
 | `bool secrets.remove_from_keyring Program, Name` | true if one was there |
