@@ -2424,7 +2424,7 @@ static int fill_edge_cmp(const void *a, const void *b)
 /* a path of more than one part, filled as SVG and cairo fill it: all its
  * parts together, a point inside if they wind round it (nonzero), so a
  * part inside another, the other way round, is a hole (a letter's, a
- * music glyph's); a row at a time, half a point tall, looking only at the
+ * music glyph's); a row of pixels at a time, looking only at the
  * edges that cross the row (sorted by their tops: those begun and not yet
  * ended) */
 static void fill_nonzero(const PathData *p, SDL_FColor c)
@@ -2453,15 +2453,15 @@ static void fill_nonzero(const PathData *p, SDL_FColor c)
 		return;
 	}
 	qsort(e, (size_t)ne, sizeof *e, fill_edge_cmp);
-	const double step = 0.5;
+	/* (a row each of the screen's pixels: a renderer may draw nothing of a
+	 * row thinner than one, and so none falls between two) */
+	const double step = density > 0 ? 1.0 / density : 1.0;
 	double *cross = malloc(sizeof *cross * (size_t)ne * 2);
 	int *active = malloc(sizeof *active * (size_t)ne);
 	int nactive = 0, next = 0;
 	int nq = 0, qcap = 256;
 	SDL_FRect *rows = malloc(sizeof *rows * (size_t)qcap);
-	/* (rows' edges a quarter of the way between pixels' middles, at any
-	 * density: a middle exactly on one is in neither row on some GPUs) */
-	for (double y = floor(top / step) * step + 0.375; y < foot + step; y += step) {
+	for (double y = floor(top / step) * step + step / 2; y < foot; y += step) {
 		/* (edges begun by now joined; those ended let go) */
 		while (next < ne && e[next].y0 <= y)
 			active[nactive++] = next++;
