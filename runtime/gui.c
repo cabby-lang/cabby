@@ -2415,10 +2415,18 @@ static int fill_cross_cmp(const void *a, const void *b)
 	return d < 0 ? -1 : d > 0 ? 1 : 0;
 }
 
+static int fill_edge_cmp(const void *a, const void *b)
+{
+	double d = ((const FillEdge *)a)->y0 - ((const FillEdge *)b)->y0;
+	return d < 0 ? -1 : d > 0 ? 1 : 0;
+}
+
 /* a path of more than one part, filled as SVG and cairo fill it: all its
  * parts together, a point inside if they wind round it (nonzero), so a
  * part inside another, the other way round, is a hole (a letter's, a
- * music glyph's); a row at a time, half a point tall */
+ * music glyph's); a row at a time, half a point tall, looking only at the
+ * edges that cross the row (sorted by their tops: those begun and not yet
+ * ended) */
 static void fill_nonzero(const PathData *p, SDL_FColor c)
 {
 	int ne = 0, cap = 0;
@@ -2444,18 +2452,28 @@ static void fill_nonzero(const PathData *p, SDL_FColor c)
 		free(e);
 		return;
 	}
+	qsort(e, (size_t)ne, sizeof *e, fill_edge_cmp);
 	const double step = 0.5;
 	double *cross = malloc(sizeof *cross * (size_t)ne * 2);
+	int *active = malloc(sizeof *active * (size_t)ne);
+	int nactive = 0, next = 0;
 	int nq = 0, qcap = 256;
 	float *xy = malloc(sizeof *xy * (size_t)qcap * 8);
 	for (double y = floor(top / step) * step + step / 2; y < foot; y += step) {
-		int nc = 0;
-		for (int i = 0; i < ne; i++)
-			if (y >= e[i].y0 && y < e[i].y1) {
-				cross[2 * nc] = e[i].x0 + (y - e[i].y0) * (e[i].x1 - e[i].x0) / (e[i].y1 - e[i].y0);
-				cross[2 * nc + 1] = e[i].dir;
-				nc++;
-			}
+		/* (edges begun by now joined; those ended let go) */
+		while (next < ne && e[next].y0 <= y)
+			active[nactive++] = next++;
+		int nc = 0, keep = 0;
+		for (int a = 0; a < nactive; a++) {
+			FillEdge *g = &e[active[a]];
+			if (y >= g->y1)
+				continue;
+			active[keep++] = active[a];
+			cross[2 * nc] = g->x0 + (y - g->y0) * (g->x1 - g->x0) / (g->y1 - g->y0);
+			cross[2 * nc + 1] = g->dir;
+			nc++;
+		}
+		nactive = keep;
 		qsort(cross, (size_t)nc, sizeof *cross * 2, fill_cross_cmp);
 		int wind = 0;
 		for (int i = 0; i + 1 < nc; i++) {
@@ -2482,6 +2500,7 @@ static void fill_nonzero(const PathData *p, SDL_FColor c)
 		free(ix);
 	}
 	free(xy);
+	free(active);
 	free(cross);
 	free(e);
 }
