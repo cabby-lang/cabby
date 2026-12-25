@@ -22,7 +22,8 @@ object w : gui.window {
 		look.switch C, 230.0, 150.0, true
 		// (a filled path of two parts, the inner the other way round: a hole)
 		C.set_color ACCENT
-		C.fill_path 260.0, 60.0, 1.0, "M0 0h30v30h-30z M8 8v14h14v-14z"
+		C.fill_path 140.0, 140.0, 1.0, "M0 0h30v30h-30z M8 8v14h14v-14z"
+		C.fill_path 180.0, 150.0, 1.0, "M0 0h10v10h-10z"
 	}
 }
 
