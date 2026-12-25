@@ -606,6 +606,7 @@ that isn't one is a panic that says so.
 | `void on_key handler h` | Calls `h` when a key is pressed while the canvas has the keys (after it's been clicked, or Tab has moved to it). Tab still moves on. |
 | `void set_typing bool On` | Says it's being typed into (an address bar drawn on it), or not: while it has the keys, a phone shows its keyboard, as for a text box. |
 | `void fresh_typing` | What's typed now goes into another box drawn on it, or the program changed the box's text itself: a phone's keyboard starts again on nothing, so its suggestions and corrections don't bring back what was in the box before. (On a computer, nothing to do.) |
+| `void set_input str Kind` | What the box drawn on it that's typed into is for, as a text box's `set_input` says (`"password"`, `"url"`, `"email"`, `"plain"`...): a phone's keyboard for it, a password's with no capitals or suggestions. As it begins, `"text"`: a keyboard with no suggestions. On a phone, what's typed into a canvas comes as the characters its keyboard made (each to `on_key`, by itself), not the keys Android guesses for them. |
 | `str key const` | The key, named as `read_key` names keys: a character as itself (`"a"`, `" "`), the others by name (`"up"`, `"down"`, `"left"`, `"right"`, `"enter"`, `"escape"`, `"backspace"`, `"delete"`, `"home"`, `"end"`, `"page_up"`, `"page_down"`, `"f1"`...). |
 
 The drawing methods work only while `on_draw`'s handler runs: drawing
