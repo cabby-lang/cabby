@@ -2459,7 +2459,9 @@ static void fill_nonzero(const PathData *p, SDL_FColor c)
 	int nactive = 0, next = 0;
 	int nq = 0, qcap = 256;
 	float *xy = malloc(sizeof *xy * (size_t)qcap * 8);
-	for (double y = floor(top / step) * step + step / 2; y < foot; y += step) {
+	/* (rows' edges a quarter of the way between pixels' middles, at any
+	 * density: a middle exactly on one is in neither row on some GPUs) */
+	for (double y = floor(top / step) * step + 0.375; y < foot + step; y += step) {
 		/* (edges begun by now joined; those ended let go) */
 		while (next < ne && e[next].y0 <= y)
 			active[nactive++] = next++;
