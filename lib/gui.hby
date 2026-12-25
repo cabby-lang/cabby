@@ -211,6 +211,7 @@ extern void cby_gui_canvas_on_mouse_move long canvas, handler h
 extern void cby_gui_canvas_on_key long canvas, handler h
 extern void cby_gui_canvas_set_typing long canvas, bool on
 extern void cby_gui_canvas_fresh_typing long canvas
+extern void cby_gui_canvas_set_input long canvas, str kind
 extern long cby_gui_add_menu long win, str title
 extern long cby_gui_menu_add_item long menu, str text, str keys, handler h
 extern void cby_gui_menu_add_separator long menu
@@ -731,6 +732,14 @@ object gui.canvas : gui.widget {
 	// its suggestions and corrections don't bring back what was there
 	void fresh_typing {
 		cby_gui_canvas_fresh_typing Id
+	}
+
+	// what the box drawn on it that's typed into is for, as a text box's
+	// set_input says ("password", "url", "email", "plain"...): a phone's
+	// keyboard for it, a password's with no capitals or suggestions. As it
+	// begins, "text": a keyboard with no suggestions
+	void set_input const str &Kind {
+		cby_gui_canvas_set_input Id, Kind
 	}
 
 	int mouse_x const {

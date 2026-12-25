@@ -324,7 +324,7 @@ static int android_input_type(const Item *it)
 		return TEXT | NO_SUGGESTIONS;
 	if (it->kind == K_NUMBER)
 		return NUMBER;
-	if (it->kind == K_CANVAS || it->kind == K_WINDOW)
+	if (it->kind == K_WINDOW || (it->kind == K_CANVAS && it->input == IN_TEXT))
 		return TEXT | NO_SUGGESTIONS;
 	if (it->kind == K_TEXT_AREA)
 		return TEXT | CAP_SENTENCES | AUTO_CORRECT | MULTI_LINE;
@@ -1621,9 +1621,22 @@ static void changed(int64_t id)
  * with no suggestions or capitals), "email", "url", "number", "name",
  * "plain" (no corrections or suggestions: a server's name, a code), or
  * "text" */
+static void set_input_of(Item *it, int64_t id, const char *kind);
+
 void cby_gui_entry_set_input(int64_t id, const char *kind)
 {
-	Item *it = item(id, K_ENTRY);
+	set_input_of(item(id, K_ENTRY), id, kind);
+}
+
+/* a canvas's: what the box drawn on it that's typed into is for (its
+ * address bar's "url", its password's "password"), for a phone's keyboard */
+void cby_gui_canvas_set_input(int64_t id, const char *kind)
+{
+	set_input_of(item(id, K_CANVAS), id, kind);
+}
+
+static void set_input_of(Item *it, int64_t id, const char *kind)
+{
 	static const char *const names[] = { "text", "password", "email", "url", "number", "name", "plain" };
 	int k = -1;
 	for (int i = 0; i < (int)(sizeof names / sizeof *names); i++)
@@ -1631,6 +1644,8 @@ void cby_gui_entry_set_input(int64_t id, const char *kind)
 			k = i;
 	if (k < 0)
 		fail("a text box is for \"text\", \"password\", \"email\", \"url\", \"number\", \"name\" or \"plain\": not \"%s\"", kind);
+	if (it->input == k)
+		return;
 	it->input = k;
 	if (it->win >= 1 && it->win <= nitems && items[it->win - 1].focus == id && items[it->win - 1].sw &&
 	    SDL_TextInputActive(items[it->win - 1].sw)) {
@@ -2798,6 +2813,8 @@ static void canvas_event(int64_t id, int which, double x, double y)
 	else
 		call(which == 0 ? it->clicked : it->keyed, it->win);
 }
+
+static int phone_canvas_typing(int64_t win);
 
 static void canvas_key(int64_t id, const char *name)
 {
@@ -5228,6 +5245,11 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		int types = kn[0] && !kn[1] && kn[0] >= ' ' && kn[0] < 127 && !(mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT));
 		if (w->texted.fn && types)
 			return;
+		/* (a phone's keyboard, typing into a canvas: a character comes as
+		 * the text it made, not as the key Android guesses for it, which was
+		 * often the wrong one: "192.168.1.5" came as "192//;;;//1") */
+		if (types && phone_canvas_typing(win))
+			return;
 		if (kn[0]) {
 			/* (Shift with a key by name, as Shift+Enter or Shift+Page Up: said;
 			 * with a character it's in the character, "Q") */
@@ -5334,6 +5356,20 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 	}
 }
 
+/* a phone's keyboard typing into a canvas that has the keys (set_typing):
+ * its characters are taken from the text it makes, not from keys */
+static int phone_canvas_typing(int64_t win)
+{
+#ifdef __ANDROID__
+	int64_t id = items[win - 1].focus;
+	return id && usable(id) && items[id - 1].kind == K_CANVAS && items[id - 1].typing &&
+	       (items[id - 1].keyed.fn || items[win - 1].keyed.fn);
+#else
+	(void)win;
+	return 0;
+#endif
+}
+
 static void text_typed(int64_t win, const char *text)
 {
 	if (items[win - 1].dialog == D_PRINT) {
@@ -5372,6 +5408,25 @@ static void text_typed(int64_t win, const char *text)
 	}
 	composing_done(win);
 	Item *w = &items[win - 1];
+	if (phone_canvas_typing(win) && !w->texted.fn) {
+		/* (a phone's keyboard, typing into a canvas: each character the
+		 * text made, as a key by its name, as a computer's keys come) */
+		for (const char *c = text; *c;) {
+			int n = 1;
+			while (c[n] && ((unsigned char)c[n] & 0xC0) == 0x80)
+				n++;
+			char one[8];
+			snprintf(one, sizeof one, "%.*s", n, c);
+			c += n;
+			if (items[id - 1].keyed.fn)
+				canvas_key(id, one);
+			else if (w->keyed.fn) {
+				snprintf(w->key, sizeof w->key, "%s", one);
+				call(w->keyed, win);
+			}
+		}
+		return;
+	}
 	if (w->texted.fn && !(id && usable(id) && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA))) {
 		free(w->typed);
 		w->typed = strdup(text);
