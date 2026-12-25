@@ -1,0 +1,186 @@
+// mac-app.cby -- a program made into a Mac app (NAME.app): its icon in
+// Launchpad, the Dock and Spotlight, opened like any other. Installed as
+// `cabby-mac-app`; an app's `make install` on a Mac runs it.
+//
+//   cabby-mac-app NAME PROGRAM ICON [what else]
+//
+//   NAME      what it's called ("CabMail")
+//   PROGRAM   the program, built (./cabmail)
+//   ICON      its icon: an SVG, or a PNG (1024 by 1024 is best)
+//
+//   --id ID           its bundle id (org.cabby.cabmail: from NAME, if not)
+//   --out FOLDER      where NAME.app is made (here, if not)
+//   --version V       its version (1.0)
+//   --camera WHY      what macOS says when it first wants the camera
+//   --microphone WHY  ... the microphone
+//   --location WHY    ... where you are
+//   --files WHY       ... the Documents, Desktop and Downloads folders
+//   --category C      Launchpad's category (public.app-category.productivity)
+//   --as-is           the icon has its own margin (a Mac's icons are drawn
+//                     824 of 1024 across, in the middle; an icon that fills
+//                     its square is put so, unless this says not)
+//
+// The icon's drawn at each size a Mac wants (16 to 1024) and made into an
+// .icns (iconutil); the app's signed ad hoc (codesign -s -), so macOS will
+// open it. Elsewhere than a Mac, the app's made without the .icns or the
+// signing (for a look at it), and says so.
+
+use files
+use directories
+use images
+use shell
+use strings
+
+str xml const str &Text {
+	return Text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}
+
+str entry const str &Key, const str &Value {
+	return "\t<key>" + Key + "</key>\n\t<string>" + xml(Value) + "</string>\n"
+}
+
+// the icon, Size across: in a Mac icon's margin (824 of 1024, in the
+// middle), or as it is
+images.picture sized const str &Icon, int Size, bool AsIs {
+	if AsIs {
+		return images.load_fitted(Icon, Size, Size)
+	}
+	int Inner = (int)((double)Size * 824.0 / 1024.0 + 0.5)
+	images.picture In = images.load_fitted Icon, Inner, Inner
+	images.picture All = images.new Size, Size
+	All.draw In, (Size - In.width) / 2, (Size - In.height) / 2
+	return All
+}
+
+int main int Argc, str Argv[] {
+	if Argc < 4 {
+		stderr println("cabby-mac-app NAME PROGRAM ICON [--id ID] [--out FOLDER] [--version V] [--camera WHY] [--microphone WHY] [--location WHY] [--files WHY] [--category C]")
+		return 2
+	}
+	str Name = Argv[1].copy
+	str Program = Argv[2].copy
+	str Icon = Argv[3].copy
+	str Id = "org.cabby." + Name.lower.replace(" ", "")
+	str Out = "."
+	str Version = "1.0"
+	str Category = "public.app-category.productivity"
+	str Camera
+	str Microphone
+	str Location
+	str Folders
+	bool AsIs
+	int i = 4
+	while i < Argc {
+		str Flag = Argv[i].copy
+		if Flag == "--as-is" {
+			AsIs = true
+			i += 1
+			continue
+		}
+		if i + 1 >= Argc {
+			stderr println("cabby-mac-app: " + Flag + " what?")
+			return 2
+		}
+		str Value = Argv[i + 1].copy
+		if Flag == "--id" {
+			Id = Value.copy
+		} else if Flag == "--out" {
+			Out = Value.copy
+		} else if Flag == "--version" {
+			Version = Value.copy
+		} else if Flag == "--camera" {
+			Camera = Value.copy
+		} else if Flag == "--microphone" {
+			Microphone = Value.copy
+		} else if Flag == "--location" {
+			Location = Value.copy
+		} else if Flag == "--files" {
+			Folders = Value.copy
+		} else if Flag == "--category" {
+			Category = Value.copy
+		} else {
+			stderr println("cabby-mac-app: what's " + Flag + "?")
+			return 2
+		}
+		i += 2
+	}
+	if !files.exists Program {
+		stderr println("cabby-mac-app: there's no program " + Program + " (make it first)")
+		return 1
+	}
+	if !files.exists Icon {
+		stderr println("cabby-mac-app: there's no icon " + Icon)
+		return 1
+	}
+	// the program's own name, as the app runs it
+	str Exe = Program.copy
+	long Slash = Exe.find "/"
+	while Slash >= 0 {
+		Exe = Exe[Slash + 1 to]
+		Slash = Exe.find "/"
+	}
+	str App = Out + "/" + Name + ".app"
+	str Contents = App + "/Contents"
+	if directories.exists App {
+		list str Gone = {"rm", "-rf", App.copy}
+		shell.run_program Gone
+	}
+	directories.make Contents + "/MacOS"
+	directories.make Contents + "/Resources"
+	list str Copy = {"cp", Program.copy, Contents + "/MacOS/" + Exe}
+	shell.run_program Copy
+	list str Runs = {"chmod", "755", Contents + "/MacOS/" + Exe}
+	shell.run_program Runs
+
+	// what macOS reads of it
+	str Plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+		"<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n" +
+		"<plist version=\"1.0\">\n<dict>\n" +
+		entry("CFBundleName", Name) + entry("CFBundleDisplayName", Name) + entry("CFBundleIdentifier", Id) +
+		entry("CFBundleExecutable", Exe) + entry("CFBundleIconFile", "icon") + entry("CFBundlePackageType", "APPL") +
+		entry("CFBundleShortVersionString", Version) + entry("CFBundleVersion", Version) +
+		entry("LSMinimumSystemVersion", "13.0") + entry("LSApplicationCategoryType", Category) +
+		"\t<key>NSHighResolutionCapable</key>\n\t<true/>\n" +
+		"\t<key>NSSupportsAutomaticGraphicsSwitching</key>\n\t<true/>\n"
+	if Camera.length > 0 {
+		Plist += entry("NSCameraUsageDescription", Camera)
+	}
+	if Microphone.length > 0 {
+		Plist += entry("NSMicrophoneUsageDescription", Microphone)
+	}
+	if Location.length > 0 {
+		Plist += entry("NSLocationWhenInUseUsageDescription", Location)
+	}
+	if Folders.length > 0 {
+		Plist += entry("NSDocumentsFolderUsageDescription", Folders) + entry("NSDesktopFolderUsageDescription", Folders) +
+			entry("NSDownloadsFolderUsageDescription", Folders)
+	}
+	Plist += "</dict>\n</plist>\n"
+	files.write Contents + "/Info.plist", Plist
+	files.write Contents + "/PkgInfo", "APPL????"
+
+	// the icon, at each size a Mac wants, then an .icns
+	str Set = Out + "/." + Name + ".iconset"
+	directories.make Set
+	list int Sizes = {16, 32, 128, 256, 512}
+	for S in Sizes {
+		sized(Icon, S, AsIs).save Set + "/icon_" + S.text + "x" + S.text + ".png"
+		sized(Icon, S * 2, AsIs).save Set + "/icon_" + S.text + "x" + S.text + "@2x.png"
+	}
+	bool Mac = shell.run("uname -s").trim == "Darwin"
+	if Mac {
+		list str Make = {"iconutil", "-c", "icns", Set.copy, "-o", Contents + "/Resources/icon.icns"}
+		shell.run_program Make
+		list str Sign = {"codesign", "--force", "--sign", "-", App.copy}
+		shell.run_program Sign
+	} else {
+		// (a look at it, elsewhere: the biggest picture, as it is)
+		list str Big = {"cp", Set + "/icon_512x512@2x.png", Contents + "/Resources/icon.png"}
+		shell.run_program Big
+		println "cabby-mac-app: not a Mac, so no .icns and no signing (" + App + " is only for a look)"
+	}
+	list str Tidy = {"rm", "-rf", Set.copy}
+	shell.run_program Tidy
+	println "made " + App
+	return 0
+}

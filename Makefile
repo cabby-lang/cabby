@@ -408,7 +408,10 @@ test: all
 install: all
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(PREFIX)/lib/cabby
 	install -m 755 cabby $(DESTDIR)$(PREFIX)/bin/cabby
+	@# (cabby-mac-app: a program made into a Mac app, for an app's own make install)
+	install -m 755 tools/cabby-mac-app $(DESTDIR)$(PREFIX)/bin/cabby-mac-app
 	install -m 644 lib/*.hby lib/*.md lib/libcabbyrt.a $(DESTDIR)$(PREFIX)/lib/cabby/
+	install -m 644 tools/mac-app.cby $(DESTDIR)$(PREFIX)/lib/cabby/mac-app.cby
 	@# libraries that were renamed or merged (string, stdio, stdlib)
 	rm -f $(addprefix $(DESTDIR)$(PREFIX)/lib/cabby/,string.hby string.md stdio.hby stdio.md stdlib.hby stdlib.md)
 	@# (and sdlgui, which became gui); then native code from before, so none is left over
@@ -509,7 +512,7 @@ uninstall-vim:
 		$(VIMDIR)/indent/cabby.vim $(VIMDIR)/syntax/cabby.vim
 
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/cabby
+	rm -f $(DESTDIR)$(PREFIX)/bin/cabby $(DESTDIR)$(PREFIX)/bin/cabby-mac-app
 	rm -rf $(DESTDIR)$(PREFIX)/lib/cabby $(DESTDIR)$(PREFIX)/share/doc/cabby
 
 # ---- cabby.wasm: the interpreter built for WebAssembly, to run in a
