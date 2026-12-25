@@ -666,8 +666,8 @@ int64_t cby_secrets_unlock_bytes_key(int64_t h, const char *key)
  * first needed (libsecret-1-0 on Debian, libsecret on Arch). The keyring
  * is unlocked as one logs in (pam_gnome_keyring), so a program's secret is
  * there for it with nothing to type, and nowhere on disk unlocked. Each is
- * found by the program's name and its own: "cabweb", "vault key". Not on a
- * Mac yet. */
+ * found by the program's name and its own: "cabweb", "vault key". On a
+ * Mac, its Keychain (keychain_mac.h). */
 
 #if defined(__ANDROID__)
 #include <fcntl.h>
@@ -869,12 +869,14 @@ int cby_secrets_keyring_remove(const char *program, const char *name)
 }
 
 int64_t cby_secrets_keyring_problem(void) { return hand(ring_problem); }
+#elif defined(__APPLE__)
+#include "keychain_mac.h"
 #else
 int cby_secrets_can_use_keyring(void) { return 0; }
 int cby_secrets_keyring_keep(const char *program, const char *name, const char *secret) { return 0; }
 int64_t cby_secrets_keyring_get(const char *program, const char *name) { return -1; }
 int cby_secrets_keyring_remove(const char *program, const char *name) { return 0; }
-int64_t cby_secrets_keyring_problem(void) { return hand("there's no keyring here yet (it's on Linux)"); }
+int64_t cby_secrets_keyring_problem(void) { return hand("there's no keyring here yet (it's on Linux and a Mac)"); }
 #endif
 
 static unsigned char *read_all(const char *path, size_t *n)
