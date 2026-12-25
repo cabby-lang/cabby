@@ -2403,6 +2403,103 @@ void cby_gui_canvas_round_rectangle(int64_t id, double x, double y, double w, do
 
 /* SVG path data, drawn with its 0, 0 at X, Y and Scale times as big:
  * outlined, as an icon's lines are (round at their ends and corners), or filled */
+/* (an edge of a filled path, for fill_nonzero) */
+typedef struct {
+	double x0, y0, x1, y1;
+	int dir;
+} FillEdge;
+
+static int fill_cross_cmp(const void *a, const void *b)
+{
+	double d = ((const double *)a)[0] - ((const double *)b)[0];
+	return d < 0 ? -1 : d > 0 ? 1 : 0;
+}
+
+static int fill_edge_cmp(const void *a, const void *b)
+{
+	double d = ((const FillEdge *)a)->y0 - ((const FillEdge *)b)->y0;
+	return d < 0 ? -1 : d > 0 ? 1 : 0;
+}
+
+/* a path of more than one part, filled as SVG and cairo fill it: all its
+ * parts together, a point inside if they wind round it (nonzero), so a
+ * part inside another, the other way round, is a hole (a letter's, a
+ * music glyph's); a row of pixels at a time, looking only at the
+ * edges that cross the row (sorted by their tops: those begun and not yet
+ * ended) */
+static void fill_nonzero(const PathData *p, SDL_FColor c)
+{
+	int ne = 0, cap = 0;
+	FillEdge *e = NULL;
+	double top = 1e30, foot = -1e30;
+	for (int i = 0; i < p->n; i++) {
+		const PathPart *part = &p->parts[i];
+		for (int k = 0; k < part->n; k++) {
+			int j = (k + 1) % part->n;
+			double ax = part->xy[2 * k], ay = part->xy[2 * k + 1], bx = part->xy[2 * j], by = part->xy[2 * j + 1];
+			top = fmin(top, ay);
+			foot = fmax(foot, ay);
+			if (ay == by)
+				continue;
+			if (ne == cap) {
+				cap = cap ? cap * 2 : 64;
+				e = realloc(e, sizeof *e * (size_t)cap);
+			}
+			e[ne++] = ay < by ? (FillEdge){ ax, ay, bx, by, 1 } : (FillEdge){ bx, by, ax, ay, -1 };
+		}
+	}
+	if (ne < 2) {
+		free(e);
+		return;
+	}
+	qsort(e, (size_t)ne, sizeof *e, fill_edge_cmp);
+	/* (a row each of the screen's pixels: a renderer may draw nothing of a
+	 * row thinner than one, and so none falls between two) */
+	const double step = density > 0 ? 1.0 / density : 1.0;
+	double *cross = malloc(sizeof *cross * (size_t)ne * 2);
+	int *active = malloc(sizeof *active * (size_t)ne);
+	int nactive = 0, next = 0;
+	int nq = 0, qcap = 256;
+	SDL_FRect *rows = malloc(sizeof *rows * (size_t)qcap);
+	for (double y = floor(top / step) * step + step / 2; y < foot; y += step) {
+		/* (edges begun by now joined; those ended let go) */
+		while (next < ne && e[next].y0 <= y)
+			active[nactive++] = next++;
+		int nc = 0, keep = 0;
+		for (int a = 0; a < nactive; a++) {
+			FillEdge *g = &e[active[a]];
+			if (y >= g->y1)
+				continue;
+			active[keep++] = active[a];
+			cross[2 * nc] = g->x0 + (y - g->y0) * (g->x1 - g->x0) / (g->y1 - g->y0);
+			cross[2 * nc + 1] = g->dir;
+			nc++;
+		}
+		nactive = keep;
+		qsort(cross, (size_t)nc, sizeof *cross * 2, fill_cross_cmp);
+		int wind = 0;
+		for (int i = 0; i + 1 < nc; i++) {
+			wind += (int)cross[2 * i + 1];
+			if (wind == 0 || cross[2 * i + 2] <= cross[2 * i])
+				continue;
+			if (nq == qcap) {
+				qcap *= 2;
+				rows = realloc(rows, sizeof *rows * (size_t)qcap);
+			}
+			rows[nq++] = (SDL_FRect){ (float)cross[2 * i], (float)(y - step / 2), (float)(cross[2 * i + 2] - cross[2 * i]), (float)step };
+		}
+	}
+	/* (as rectangles: drawn alike by every renderer) */
+	if (nq) {
+		SDL_SetRenderDrawColorFloat(renderer, c.r, c.g, c.b, c.a);
+		SDL_RenderFillRects(renderer, rows, nq);
+	}
+	free(rows);
+	free(active);
+	free(cross);
+	free(e);
+}
+
 void cby_gui_canvas_path(int64_t id, double x, double y, double scale, const char *data, int filled)
 {
 	pen_for(id);
@@ -2412,6 +2509,12 @@ void cby_gui_canvas_path(int64_t id, double x, double y, double scale, const cha
 		const char *why = p.error;
 		path_free(&p);
 		fail("path: %s", why);
+	}
+	/* (more than one part, filled: together, so a part inside is a hole) */
+	if (filled && p.n > 1) {
+		fill_nonzero(&p, pen);
+		path_free(&p);
+		return;
 	}
 	for (int i = 0; i < p.n; i++) {
 		PathPart *part = &p.parts[i];

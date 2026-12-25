@@ -1,6 +1,6 @@
 // The look library: a card (its edge, its inside), a button and an icon,
-// in the look's colors (CABBY_LOOK: tests/look/look), and the look's
-// sizes. Run by tests/run_look_tests.sh.
+// in the look's colors (CABBY_LOOK: tests/look/look), the look's sizes,
+// and a filled path with a hole in it. Run by tests/run_look_tests.sh.
 use look
 
 object w : gui.window {
@@ -20,6 +20,10 @@ object w : gui.window {
 		look.button C, 20.0, 140.0, 100.0, "Open", ACCENT, ON_ACCENT
 		look.icon C, "search", 230.0, 20.0, 24.0, ACCENT
 		look.switch C, 230.0, 150.0, true
+		// (a filled path of two parts, the inner the other way round: a hole)
+		C.set_color ACCENT
+		C.fill_path 140.0, 140.0, 1.0, "M0 0h30v30h-30z M8 8v14h14v-14z"
+		C.fill_path 180.0, 150.0, 1.0, "M0 0h10v10h-10z"
 	}
 }
 

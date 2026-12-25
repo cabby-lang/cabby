@@ -25,7 +25,7 @@ if [[ "$MODE" == compile ]]; then
 	fi
 	prog=("$TMP/look")
 fi
-(export CABBY_LOOK="$ROOT/tests/look/library.look" CABBY_GUI_SCRIPT="wait 50; pixel 100 60; pixel 10 60; pixel 25 145; pixel 238 160; close"; timeout 60 "${prog[@]}") > "$TMP/out" 2> "$TMP/err"
+(export CABBY_LOOK="$ROOT/tests/look/library.look" CABBY_GUI_SCRIPT="wait 50; pixel 100 60; pixel 10 60; pixel 25 145; pixel 238 160; pixel 143 155; pixel 155 155; pixel 185 155; close"; timeout 60 "${prog[@]}") > "$TMP/out" 2> "$TMP/err"
 pass=0; fail=0
 check() {
 	if grep -qF -- "$1" "$TMP/out"; then
@@ -40,5 +40,12 @@ check "pixel 100 60: #1e1e2e" "a card: its inside, the look's card color"
 check "pixel 10 60: #313244" "its edge, the look's border"
 check "pixel 25 145: #89b4fa" "a button, in the accent"
 check "pixel 238 160: #89b4fa" "a switch that's on, in the accent"
+check "pixel 185 155: #89b4fa" "a filled path of one part"
+check "pixel 143 155: #89b4fa" "a filled path of two parts: filled"
+if grep -qF "pixel 155 155: #89b4fa" "$TMP/out"; then
+	fail=$((fail+1)); echo "FAIL look ($MODE): a filled path's inner part, the other way round: a hole, not filled"
+else
+	pass=$((pass+1))
+fi
 echo "look ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]
