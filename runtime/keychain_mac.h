@@ -83,6 +83,29 @@ static int keychain(void)
 	kc.return_data = kc_constant(sec, "kSecReturnData");
 	kc.match_limit = kc_constant(sec, "kSecMatchLimit");
 	kc.match_one = kc_constant(sec, "kSecMatchLimitOne");
+	/* (no keychain to keep them in, as with HOME somewhere else, a test's:
+	 * none used, so the Mac never stops to ask where one is, with a dialog
+	 * nobody may see) */
+	KcStatus (*copy_default)(KcRef *) = NULL;
+	*(void **)&copy_default = dlsym(sec, "SecKeychainCopyDefault");
+	if (copy_default) {
+		KcRef found = NULL;
+		KcStatus st = copy_default(&found);
+		/* (named, but not there: its file's gone, or never was) */
+		KcStatus (*get_status)(KcRef, uint32_t *) = NULL;
+		*(void **)&get_status = dlsym(sec, "SecKeychainGetStatus");
+		uint32_t how = 0;
+		if (st == 0 && found && get_status)
+			st = get_status(found, &how);
+		void (*let_go)(KcRef) = NULL;
+		*(void **)&let_go = dlsym(cf, "CFRelease");
+		if (found && let_go)
+			let_go(found);
+		if (st != 0 || !found) {
+			snprintf(kc_problem, sizeof kc_problem, "there's no keychain here (%d)", (int)st);
+			return 0;
+		}
+	}
 	kc.ok = kc.string && kc.data && kc.dict && kc.set && kc.release && kc.data_length && kc.data_bytes &&
 		kc.string_c && kc.key_callbacks && kc.value_callbacks && kc.yes && kc.add && kc.update &&
 		kc.copy_matching && kc.remove && kc.class_ && kc.generic_password && kc.service && kc.account &&
