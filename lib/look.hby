@@ -327,6 +327,19 @@ void look.switch gui.canvas &C, double X, double Y, bool On {
 	C.fill_circle On ? X + 26.0 : X + 10.0, Y + 10.0, 7.0
 }
 
+// the sign that Caps Lock is on (an arrow up in a rounded square, in the
+// look's "needs you" color), Size square, its top left at X, Y: drawn at
+// the end of a password's box while it's typed in and gui.caps_lock (a
+// text box for a password draws it itself)
+void look.caps_lock_sign gui.canvas &C, double X, double Y, double Size {
+	C.set_color NEEDS_YOU
+	C.set_line_width Size * 0.08 < 1.5 ? 1.5 : Size * 0.08
+	C.round_rectangle X, Y, Size, Size, Size * 0.22
+	list double Arrow = {X + 0.5 * Size, Y + 0.18 * Size, X + 0.82 * Size, Y + 0.52 * Size, X + 0.64 * Size, Y + 0.52 * Size, X + 0.64 * Size, Y + 0.8 * Size, X + 0.36 * Size, Y + 0.8 * Size, X + 0.36 * Size, Y + 0.52 * Size, X + 0.18 * Size, Y + 0.52 * Size}
+	C.fill_polygon Arrow
+	C.set_line_width 1.0
+}
+
 // now, in milliseconds (for how long something's been shown)
 long look.now_ms {
 	return (long)time.now / 1000000

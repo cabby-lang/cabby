@@ -2613,6 +2613,34 @@ bool cby_gui_mouse_held(void) { return (SDL_GetMouseState(NULL, NULL) & SDL_BUTT
 bool cby_gui_ctrl_held(void) { return (SDL_GetModState() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; }
 bool cby_gui_shift_held(void) { return (SDL_GetModState() & SDL_KMOD_SHIFT) != 0; }
 
+/* whether Caps Lock is on (a script's "caps on" or "caps off" says, for
+ * tests; a phone's keyboard shows it itself) */
+static int caps_said = -1;
+bool cby_gui_caps_lock(void)
+{
+	if (caps_said >= 0)
+		return caps_said;
+#ifdef __ANDROID__
+	return 0;
+#else
+	return (SDL_GetModState() & SDL_KMOD_CAPS) != 0;
+#endif
+}
+
+/* the sign that Caps Lock is on, S square, its top left at X, Y: an arrow
+ * up in a rounded square, in the look's "needs you" color */
+static void caps_sign(double x, double y, double s)
+{
+	SDL_FColor c = fcolor(color("@needs_you"));
+	outline(x, y, s, s, s * 0.22, c, fmax(1.5, s * 0.08));
+	double a[14] = { 0.5, 0.18, 0.82, 0.52, 0.64, 0.52, 0.64, 0.8, 0.36, 0.8, 0.36, 0.52, 0.18, 0.52 };
+	for (int i = 0; i < 14; i += 2) {
+		a[i] = x + a[i] * s;
+		a[i + 1] = y + a[i + 1] * s;
+	}
+	fill_polygon(a, 7, c);
+}
+
 /* whether the window has the keyboard, and a handler for when that changes */
 bool cby_gui_window_has_focus(int64_t win) { return item(win, K_WINDOW)->has_keys; }
 void cby_gui_window_on_focus(int64_t win, void *obj, void *fn) { item(win, K_WINDOW)->focus_h = (Handler){ obj, fn }; }
@@ -4319,7 +4347,11 @@ static void draw_item_now(int64_t id, int64_t win)
 	}
 	case K_ENTRY: {
 		boxed(it->x, it->y, it->w, it->h, RADIUS, focused ? C_ACCENT : C_BORDER, ok ? C_FIELD : C_WINDOW, focused ? 2 : 1);
-		clip(it->x + 4, it->y, it->w - 8, it->h);
+		/* (a password being typed with Caps Lock on: its sign at the box's end) */
+		double caps = focused && is_password(it) && cby_gui_caps_lock() ? fmin(it->h - 12, 20) : 0;
+		if (caps > 0)
+			caps_sign(it->x + it->w - caps - 8, it->y + (it->h - caps) / 2, caps);
+		clip(it->x + 4, it->y, it->w - 8 - (caps > 0 ? caps + 8 : 0), it->h);
 		double tx = it->x + 10 - it->scroll, ty = it->y + (it->h - lh()) / 2;
 		if (focused) {
 			int a, b;
@@ -6218,6 +6250,11 @@ static void handle(SDL_Event *e)
 				items[i - 1].dirty = 1;
 		return;
 	}
+	/* (Caps Lock pressed: drawn again, for a password's sign) */
+	if ((e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) && e->key.key == SDLK_CAPSLOCK)
+		for (int64_t i = 1; i <= nitems; i++)
+			if (items[i - 1].kind == K_WINDOW)
+				items[i - 1].dirty = 1;
 	/* (gone before key_was_pressed_again: whether it's a key's own repeating) */
 	int fresh_press = 0;
 	if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP)
@@ -7583,6 +7620,12 @@ static void run_script_steps(int64_t script_win)
 			draw_window(win);
 			mouse_move(win, x2, y2);
 			mouse_up(win, x2, y2);
+		} else if (strncmp(cmd, "caps ", 5) == 0) {
+			/* caps on, caps off: Caps Lock taken as on or off (caps auto: as it is) */
+			caps_said = strcmp(cmd + 5, "on") == 0 ? 1 : strcmp(cmd + 5, "off") == 0 ? 0 : -1;
+			for (int64_t i = 1; i <= nitems; i++)
+				if (items[i - 1].kind == K_WINDOW)
+					items[i - 1].dirty = 1;
 		} else if (strncmp(cmd, "press-key ", 10) == 0) {
 			/* press-key <name>: a key pressed in the window, as SDL names it
 			 * ("Return", "Tab", "Left", "Ctrl+A" ...) */
