@@ -17,6 +17,7 @@
 use desktop
 use files
 use shell
+use time
 
 // a conversation: its thread, the other person's number, their name and
 // photo as their contact has them ("" if none), its last words and when,
@@ -256,7 +257,7 @@ bool messages.send const str &Number, const str &Words {
 			}
 		}
 		Thread = Thread == 0 ? Most + 1 : Thread
-		long Now = shell.has("CABBY_MESSAGES_NOW") ? shell.get("CABBY_MESSAGES_NOW").to_int : 1800000000
+		long Now = shell.has("CABBY_MESSAGES_NOW") ? shell.get("CABBY_MESSAGES_NOW").to_int : (long)time.now / 1000000000
 		files.append messages_folder() + "/messages.tsv", (Id + 1).text + "\t" + Thread.text + "\t" + Number + "\t" + Flat.replace("\t", " ") + "\t" + Now.text + "\t1\t1\n"
 		return true
 	}
