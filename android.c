@@ -654,6 +654,16 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 				"  <uses-permission android:name=\"android.permission.USE_FULL_SCREEN_INTENT\" />\n");
 		alarms_used = alarms;
 	}
+	/* the phone's own lock, asked for (secrets.begin_login_check): its
+	 * fingerprint or face, with nothing asked of the person to allow it */
+	for (int i = 0; i < S->prog->files.len; i++) {
+		const char *src = S->prog->files.items[i].src;
+		const char *path = S->prog->files.items[i].path;
+		if (src && path && !strstr(path, ".hby") && (strstr(src, "begin_login_check") || strstr(src, "login_password_right"))) {
+			fprintf(f, "  <uses-permission android:name=\"android.permission.USE_BIOMETRIC\" />\n");
+			break;
+		}
+	}
 	/* --app-all-files: every file on the phone (a file browser), Android
 	 * asking the person in its settings (CabbyActivity opens them) */
 	if (opt->app_all_files)

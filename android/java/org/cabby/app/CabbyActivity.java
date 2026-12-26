@@ -6,7 +6,11 @@
 // $XDG_RUNTIME_DIR its cache, which Android may empty.
 package org.cabby.app;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.CancellationSignal;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -539,6 +543,77 @@ public class CabbyActivity extends SDLActivity {
 	}
 
 	static native void cabbyOpened(String what);
+
+	// ---- the phone's own lock, asked for (secrets.begin_login_check: on a
+	// phone there's no login password to check, so its lock screen asks,
+	// a fingerprint, face, PIN, pattern or password, as it's set up). The
+	// answer: -1 still asking, 1 it's them, 0 not (or put away)
+
+	private static volatile int lockAnswer = 0;
+	private static final int LOCK_ASKED = 7731;
+
+	public static boolean cabbyAskLock(final String title) {
+		final CabbyActivity me = (CabbyActivity) mSingleton;
+		if (me == null)
+			return false;
+		final KeyguardManager km = (KeyguardManager) me.getSystemService(KEYGUARD_SERVICE);
+		if (km == null)
+			return false;
+		// (no lock set: nothing to ask, and nothing kept from whoever has it)
+		if (!km.isDeviceSecure()) {
+			lockAnswer = 1;
+			return true;
+		}
+		lockAnswer = -1;
+		me.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				try {
+					if (Build.VERSION.SDK_INT >= 30) {
+						BiometricPrompt p = new BiometricPrompt.Builder(me).setTitle(title)
+							.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK
+								| BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+							.build();
+						p.authenticate(new CancellationSignal(), me.getMainExecutor(),
+							new BiometricPrompt.AuthenticationCallback() {
+								@Override
+								public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+									lockAnswer = 1;
+								}
+
+								// (a finger not known: it asks again; put away, or too many: no)
+								@Override
+								public void onAuthenticationError(int code, CharSequence said) {
+									lockAnswer = 0;
+								}
+							});
+					} else {
+						Intent i = km.createConfirmDeviceCredentialIntent(title, null);
+						if (i == null)
+							lockAnswer = 1;
+						else
+							me.startActivityForResult(i, LOCK_ASKED);
+					}
+				} catch (Exception e) {
+					lockAnswer = 0;
+				}
+			}
+		});
+		return true;
+	}
+
+	public static int cabbyLockAnswer() {
+		return lockAnswer;
+	}
+
+	@Override
+	protected void onActivityResult(int request, int result, Intent data) {
+		if (request == LOCK_ASKED) {
+			lockAnswer = result == RESULT_OK ? 1 : 0;
+			return;
+		}
+		super.onActivityResult(request, result, data);
+	}
 
 	// ---- the keyboard's own copy of what's typed, emptied (gui's
 	// canvas.fresh_typing): SDL's keyboard bridge keeps one for the whole

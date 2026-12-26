@@ -1295,7 +1295,76 @@ static int check_argon2(const char *pw, const char *kept)
  * after a wrong password: the program asks, and keeps drawing, and is told
  * later. The password is never written anywhere. */
 
-#if !defined(__wasi__) && !defined(__EMSCRIPTEN__)
+#if defined(__ANDROID__)
+/* On a phone there's no password to type for it: the phone's own lock is
+ * asked for instead (its fingerprint, face, PIN, pattern or password, as
+ * the phone's set up: CabbyActivity.cabbyAskLock), and what's typed is
+ * passed over. A phone with no lock set has nothing to ask: right. */
+#include <jni.h>
+
+static JNIEnv *lock_env(jobject *activity, jclass *cls)
+{
+	void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+	void *(*get_env)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
+	void *(*get_activity)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidActivity") : NULL;
+	JNIEnv *env = get_env ? get_env() : NULL;
+	*activity = env && get_activity ? get_activity() : NULL;
+	if (!*activity)
+		return NULL;
+	*cls = (*env)->GetObjectClass(env, *activity);
+	return env;
+}
+
+static int lock_call(const char *method, const char *sig, const char *title)
+{
+	jobject act;
+	jclass cls;
+	JNIEnv *env = lock_env(&act, &cls);
+	if (!env)
+		return 0;
+	int r = 0;
+	jmethodID m = (*env)->GetStaticMethodID(env, cls, method, sig);
+	if (m && title) {
+		jstring t = (*env)->NewStringUTF(env, title);
+		r = (*env)->CallStaticBooleanMethod(env, cls, m, t) ? 1 : 0;
+		(*env)->DeleteLocalRef(env, t);
+	} else if (m)
+		r = (*env)->CallStaticIntMethod(env, cls, m);
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionClear(env);
+		r = 0;
+	}
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, act);
+	return r;
+}
+
+static int lock_asked;
+
+int cby_secrets_login_check_begin(const char *service, const char *password)
+{
+	(void)service;
+	(void)password;
+	if (lock_asked)
+		return 0;
+	lock_asked = lock_call("cabbyAskLock", "(Ljava/lang/String;)Z", "Confirm it's you");
+	return lock_asked;
+}
+
+int cby_secrets_login_check_result(int wait)
+{
+	if (!lock_asked)
+		return 0;
+	int r;
+	while ((r = lock_call("cabbyLockAnswer", "()I", NULL)) < 0 && wait)
+		usleep(100 * 1000);
+	if (r >= 0)
+		lock_asked = 0;
+	return r;
+}
+
+int cby_secrets_login_check_own(void) { return 1; }
+#elif !defined(__wasi__) && !defined(__EMSCRIPTEN__)
 #include <pwd.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -1391,4 +1460,8 @@ int cby_secrets_login_check_result(int wait)
 #else
 int cby_secrets_login_check_begin(const char *service, const char *password) { return 0; }
 int cby_secrets_login_check_result(int wait) { return 0; }
+#endif
+#if !defined(__ANDROID__)
+/* whether the check asks for itself (a phone's lock), with nothing typed */
+int cby_secrets_login_check_own(void) { return 0; }
 #endif
