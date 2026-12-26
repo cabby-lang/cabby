@@ -69,5 +69,17 @@ for f in "$DIR"/*.cby; do
 		head -5 "$TMP/err" | sed 's/^/  ! /'
 	fi
 done
+# (a Mac with HOME somewhere with no keychain, as a program's tests have
+# it: no keyring, said at once, not a dialog waited on)
+if [[ $(uname) == Darwin ]]; then
+	printf 'use secrets\nint main {\n\tprintln secrets.can_use_keyring, secrets.from_keyring("cabby-test", "x") == ""\n\treturn 0\n}\n' > "$TMP/nokeychain.cby"
+	mkdir -p "$TMP/empty-home"
+	got=$(HOME="$TMP/empty-home" timeout 30 "$CLI" "$TMP/nokeychain.cby" 2>&1)
+	if [[ "$got" == "false true" ]]; then
+		pass=$((pass+1))
+	else
+		fail=$((fail+1)); echo "FAIL secrets/no keychain (HOME with none: no keyring, at once): $got"
+	fi
+fi
 echo "secrets ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]
