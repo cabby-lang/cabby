@@ -93,8 +93,8 @@ else
 	echo "MISSING: android: given /sdcard/Download/given.pdf"; fail=1
 fi
 
-# ---- hello shared a file, and two (Android's Share: --app-shared): each
-# an argument
+# ---- hello shared a file (Android's Share: --app-shared): its path an
+# argument
 adb shell am force-stop org.cabby.hello
 sleep 2
 adb logcat -c
@@ -109,21 +109,8 @@ if adb logcat -d -s cabby | grep -q "android: given /sdcard/Download/given.pdf";
 else
 	echo "MISSING: android: given /sdcard/Download/given.pdf (shared)"; fail=1
 fi
-adb shell am force-stop org.cabby.hello
-sleep 2
-adb logcat -c
-adb shell am start -W -a android.intent.action.SEND_MULTIPLE -t application/pdf \
-	--eual android.intent.extra.STREAM file:///sdcard/Download/given.pdf,file:///sdcard/Download/given.pdf \
-	-n org.cabby.hello/org.cabby.app.CabbyActivity
-for i in $(seq 20); do
-	adb logcat -d -s cabby | grep -q "android: given 2 files" && break
-	sleep 1
-done
-if adb logcat -d -s cabby | grep -q "android: given 2 files"; then
-	echo "ok: shared two files, each an argument"
-else
-	echo "MISSING: android: given 2 files (shared together)"; fail=1
-fi
+# (two at once, SEND_MULTIPLE, can't be sent from adb: am has no list of
+# addresses to give it)
 
 # ---- pages.apk: a page of its own, a site, then the camera
 if [ -f pages.apk ]; then
