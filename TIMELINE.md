@@ -242,6 +242,7 @@ a section of their own.
 | 1.112.0 | 23 December | Android: notifications, sound, an app's version, and signing for release |
 | 1.113.0 | 23 December | Android: web pages in a gui window (Android's WebView), and the camera; `cabby --missing` and `cabby --get` |
 | 1.114.0 | 24 December | the web library in gui windows on a Mac (its own WebKit); QR codes read and made; a save dialog's name typed; worlds that rest when idle; a phone's keyboard fresh for each box drawn |
+| 1.115.0 | 26 December | a Mac's Keychain as the keyring; filled paths keep their holes; Caps Lock's sign on passwords; a phone's typing into a canvas as the text it makes; files opened on a phone with their kind (an .apk to the installer); Debian's package numbered by its newest commit's time |
 
 ---
 
@@ -3826,6 +3827,25 @@ starts again on nothing when typing moves to another box drawn on a
 canvas, or the program changes its text, so its suggestions don't bring
 back the last box's. Debian's package is numbered with the commits since
 too (1.114.0+N), so apt takes each build from newer code as newer.
+
+*Version 1.115.0.* The keyring on a Mac (#197, #202): its Keychain,
+the login keychain's generic passwords, so Cabweb's sync and saved
+passwords, and CabMail's, CabLife's and CabRider's, work there; with no
+keychain (a test's HOME), no keyring, said at once. Filled paths keep
+their holes (#198): a path's parts filled together by the nonzero rule,
+a row of pixels at a time, so a music sign's or a letter's inside is
+empty, for CabStave's notes. Caps Lock's sign (#199): a password's text
+box shows it while it's on, and `gui.caps_lock` and
+`look.caps_lock_sign` for passwords typed in a canvas (CabGreet, the lock
+screen, polkit's, Cabsettings', CabRider's). A phone's typing into a
+canvas comes as the text its keyboard makes, not as keys guessed for it
+(#196, #201: "192.168.1.5" had come as "192//;;;//1"), and a canvas's
+`set_input` for its keyboard. Files opened on a phone (#200) go as a
+content:// address with their kind, so Android offers the apps for it,
+and an .apk its package installer. Opening and saving (#203) list the
+network drives connected to among their places. Debian's package is numbered by its
+newest commit's time (1.115.0+202612261430), so a build from newer code
+is newer to apt even from a clone with no history.
 
 ## Along the way (dates not recorded)
 

@@ -9,6 +9,11 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 VERSION=$(sed -n 's/.*CABBY_VERSION "\(.*\)".*/\1/p' "$ROOT/version.h")
+# (with when its newest commit was made, in UTC, as Debian's is, so a
+# package built from newer code is always newer to pacman, even before
+# version.h goes up: 1.115.0.202612261430; with no git, when it's built)
+WHEN=$(TZ=UTC git -C "$ROOT" log -1 --date=format-local:%Y%m%d%H%M --format=%cd 2> /dev/null || true)
+VERSION="$VERSION.${WHEN:-$(date -u +%Y%m%d%H%M)}"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
