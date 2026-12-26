@@ -68,6 +68,7 @@ Each is the look's color by name (`"@card"` and the like), so `C.set_color CARD`
 | `void look.card_edged gui.canvas &C, double X, double Y, double Width, double Height, const str &Edge` | A card with an edge of its own color (`ACCENT` for the one with the keys). In the minimal style, no card is lit. |
 | `void look.button gui.canvas &C, double X, double Y, double Width, const str &Words, const str &Fill, const str &Ink` | A button, 32 high: `Fill` behind, `Ink` the words. |
 | `void look.switch gui.canvas &C, double X, double Y, bool On` | A switch, 36 by 20. |
+| `void look.caps_lock_sign gui.canvas &C, double X, double Y, double Size` | The sign that Caps Lock is on: an arrow up in a rounded square, in the needs-you color, Size square. Drawn at the end of a password's box while it's typed in and `gui.caps_lock` (a text box for a password draws it itself). |
 | `void look.icon gui.canvas &C, const str &Name, double X, double Y, double Size, const str &Color` | An icon by name, in a `Size` square, its lines one weight. |
 | `str look.icon_path const str &Name` | An icon's SVG path data, on a 24-point square (`""` for a name that isn't one). |
 | `void look.write_centered gui.canvas &C, double X, double Y, const str &Text` | Text with its middle at `X`. |

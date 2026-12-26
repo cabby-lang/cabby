@@ -1501,6 +1501,13 @@ int cby_gtk_ctrl_held(void) { return (modifiers() & GDK_CONTROL_MASK) != 0; }
 int cby_gtk_mouse_held(void) { return 0; }
 int64_t cby_gtk_now_ms(void) { return g_get_monotonic_time() / 1000; }
 int cby_gtk_shift_held(void) { return (modifiers() & GDK_SHIFT_MASK) != 0; }
+int cby_gtk_caps_lock(void)
+{
+	GdkDisplay *d = gdk_display_get_default();
+	GdkSeat *seat = d ? gdk_display_get_default_seat(d) : NULL;
+	GdkDevice *k = seat ? gdk_seat_get_keyboard(seat) : NULL;
+	return k ? gdk_device_get_caps_lock_state(k) : 0;
+}
 
 /* (GTK's windows are a computer's: many at once) */
 bool cby_gtk_one_window(void) { return false; }

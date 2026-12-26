@@ -478,6 +478,7 @@ without sound, so `wait 1500` is a second and a half of it.
 
 | Function | |
 |---|---|
+| `bool gui.caps_lock` | Whether Caps Lock is on now, for a password typed in a canvas to say so (`look.caps_lock_sign`). A text box for a password (`set_input "password"`) shows the sign itself while it has the keys. A window is drawn again when Caps Lock is pressed. (A script's `caps on` and `caps off` set it, for tests.) |
 | `str gui.clipboard` | The clipboard's text: what was last copied, here or in any program (`""` if it has none, or has something that isn't text). |
 | `void gui.set_clipboard const str &Text` | Puts text on the clipboard, to paste anywhere. |
 

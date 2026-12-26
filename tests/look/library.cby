@@ -1,6 +1,6 @@
 // The look library: a card (its edge, its inside), a button and an icon,
 // in the look's colors (CABBY_LOOK: tests/look/look), the look's sizes,
-// and a filled path with a hole in it. Run by tests/run_look_tests.sh.
+// a filled path with a hole in it, and the sign that Caps Lock is on. Run by tests/run_look_tests.sh.
 use look
 
 object w : gui.window {
@@ -24,6 +24,8 @@ object w : gui.window {
 		C.set_color ACCENT
 		C.fill_path 140.0, 140.0, 1.0, "M0 0h30v30h-30z M8 8v14h14v-14z"
 		C.fill_path 180.0, 150.0, 1.0, "M0 0h10v10h-10z"
+		// (the sign that Caps Lock is on)
+		look.caps_lock_sign C, 250.0, 100.0, 20.0
 	}
 }
 

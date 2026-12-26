@@ -25,7 +25,7 @@ if [[ "$MODE" == compile ]]; then
 	fi
 	prog=("$TMP/look")
 fi
-(export CABBY_LOOK="$ROOT/tests/look/library.look" CABBY_GUI_SCRIPT="wait 50; pixel 100 60; pixel 10 60; pixel 25 145; pixel 238 160; pixel 143 155; pixel 155 155; pixel 185 155; close"; timeout 60 "${prog[@]}") > "$TMP/out" 2> "$TMP/err"
+(export CABBY_LOOK="$ROOT/tests/look/library.look" CABBY_GUI_SCRIPT="wait 50; pixel 100 60; pixel 10 60; pixel 25 145; pixel 238 160; pixel 143 155; pixel 155 155; pixel 185 155; pixel 260 113; close"; timeout 60 "${prog[@]}") > "$TMP/out" 2> "$TMP/err"
 pass=0; fail=0
 check() {
 	if grep -qF -- "$1" "$TMP/out"; then
@@ -46,6 +46,18 @@ if grep -qF "pixel 155 155: #89b4fa" "$TMP/out"; then
 	fail=$((fail+1)); echo "FAIL look ($MODE): a filled path's inner part, the other way round: a hole, not filled"
 else
 	pass=$((pass+1))
+fi
+check "pixel 260 113: #fab387" "the sign that Caps Lock is on, in the look's needs-you color"
+# a password's text box: the sign at its end with Caps Lock on, not off
+pprog=("$CLI" "$ROOT/tests/look/password.cby")
+if [[ "$MODE" == compile ]]; then
+	"$CLI" -c "$ROOT/tests/look/password.cby" -o "$TMP/password" > "$TMP/err" 2>&1 && pprog=("$TMP/password")
+fi
+(export CABBY_LOOK="$ROOT/tests/look/library.look" CABBY_GUI_SCRIPT="wait 50; caps on; pixel 269 28; caps off; pixel 269 28; close"; timeout 60 "${pprog[@]}") > "$TMP/out" 2> "$TMP/err"
+if [[ "$(grep -c "pixel 269 28: #fab387" "$TMP/out")" == 1 ]] && grep -q "caps lock: false" "$TMP/out"; then
+	pass=$((pass+1))
+else
+	fail=$((fail+1)); echo "FAIL look ($MODE): a password's box: Caps Lock's sign while it's on, not when off"; sed 's/^/  | /' "$TMP/out" | head -5; head -3 "$TMP/err" | sed 's/^/  ! /'
 fi
 echo "look ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]
