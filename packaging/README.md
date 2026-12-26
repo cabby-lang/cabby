@@ -2,7 +2,10 @@
 
 Each script builds a package from this folder, for the version in
 `version.h`, so the system's package manager can install it, upgrade it
-and take it away again. They're run from anywhere, and leave what they
+and take it away again. Debian's and Arch's are numbered with when the
+newest commit was made, too (`1.115.0+202612261430`,
+`1.115.0.202612261430`), so a package built from newer code is always
+newer to apt and pacman, even from a clone with no history. They're run from anywhere, and leave what they
 make in an `out` folder next to them.
 
 | System | Build it with | Install it with | Remove it with |
