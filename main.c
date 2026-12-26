@@ -49,6 +49,8 @@ static void usage(FILE *f)
 		"                            --release          signed with your own key ($CABBY_ANDROID_KEYSTORE)\n"
 		"                            --app-opens <types> offered in \"Open with\" for those files (\"application/pdf\",\n"
 		"                                               \"image/*\"; a space between): the file is its first argument\n"
+		"                            --app-shared <types> offered in Android's Share list for those files (\"*/*\":\n"
+		"                                               any): each shared file's an argument\n"
 		"                            --app-all-files    it may see every file on the phone (a file browser: Android\n"
 		"                                               asks the person first, in its settings)\n"
 		"  --check <file>        type- and ownership-check only\n"
@@ -160,7 +162,7 @@ int main(int argc, char **argv)
 	bool checked = false;
 	bool wasm = false;
 	bool android = false;
-	const char *app_name = NULL, *app_id = NULL, *app_version = NULL, *app_opens = NULL;
+	const char *app_name = NULL, *app_id = NULL, *app_version = NULL, *app_opens = NULL, *app_shared = NULL;
 	bool app_all_files = false;
 	bool release = false;
 	int prog_argc = 0;
@@ -239,6 +241,10 @@ int main(int argc, char **argv)
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--app-opens") == 0 && i + 1 < argc) {
 			app_opens = argv[++i];
+			continue;
+		}
+		if (mode == MODE_COMPILE && strcmp(a, "--app-shared") == 0 && i + 1 < argc) {
+			app_shared = argv[++i];
 			continue;
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--release") == 0) {
@@ -358,7 +364,7 @@ int main(int argc, char **argv)
 		break;
 	}
 	case MODE_COMPILE: {
-		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id, app_version, release, app_opens, app_all_files };
+		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id, app_version, release, app_opens, app_all_files, app_shared };
 		rc = compile_program(&sema, path, &co);
 		break;
 	}

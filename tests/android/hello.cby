@@ -47,6 +47,10 @@ int main int Argc, str Argv[] {
 	if Argc >= 2 {
 		println "android: given", Argv[1]
 	}
+	// (several, from Android's Share: built with --app-shared)
+	if Argc >= 3 {
+		println "android: given", Argc - 1, "files"
+	}
 	files.write "kept.txt", "kept in the app's folder"
 	println "android: files", files.read("kept.txt")
 	// (a password kept for the app alone)

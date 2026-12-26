@@ -2012,6 +2012,141 @@ static void SDLCALL on_file(void *data, const char *const *files, int filter)
 
 static void files_open(int64_t win, int saving, const char *suggested, Handler h);
 
+/* ---- choosing a file with CabRider: under Cabpatch, where it's
+ * installed, the same chooser every program has (Firefox's too, through
+ * the desktop's portal), with CabRider's drives and all, run straight
+ * (cabrider --choose), so it's there at once. $CABBY_CHOOSER names
+ * another chooser that takes the same words (CABBY_FILE_DIALOG=sheet:
+ * Cabby's own, always). */
+
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <sys/wait.h>
+#define HAS_CHOOSER 1
+#else
+#define HAS_CHOOSER 0
+#endif
+
+/* (the chooser's whole path: "" if there's none, or not Cabpatch) */
+static const char *chooser_program(void)
+{
+	static char found[1024];
+	if (!HAS_CHOOSER || IN_BROWSER)
+		return "";
+	const char *want = getenv("CABBY_FILE_DIALOG");
+	if (want && (strcmp(want, "sheet") == 0 || strcmp(want, "portal") == 0))
+		return "";
+	const char *own = getenv("CABBY_CHOOSER");
+	if (own && *own)
+		return access(own, X_OK) == 0 ? own : "";
+	const char *desk = getenv("XDG_CURRENT_DESKTOP");
+	if (!desk || (!strstr(desk, "cabpatch") && !strstr(desk, "Cabpatch")))
+		return "";
+	const char *path = getenv("PATH");
+	if (!path)
+		return "";
+	for (const char *p = path; *p;) {
+		size_t n = strcspn(p, ":");
+		snprintf(found, sizeof found, "%.*s/cabrider", (int)n, p);
+		if (n && access(found, X_OK) == 0)
+			return found;
+		p += n;
+		if (*p == ':')
+			p++;
+	}
+	return "";
+}
+
+typedef struct {
+	char program[1024];
+	int saving;
+	char name[1024];
+	char folder[2048];
+} ChooserJob;
+
+/* (on a thread of its own: the chooser run, and its first line, the path
+ * chosen, answered as a dialog's is; nothing, if it was closed without) */
+static int SDLCALL chooser_run(void *data)
+{
+	ChooserJob *j = data;
+	char *argv[12];
+	int n = 0;
+	argv[n++] = j->program;
+	argv[n++] = "--choose";
+	if (j->saving) {
+		argv[n++] = "--save";
+		if (j->name[0]) {
+			argv[n++] = "--name";
+			argv[n++] = j->name;
+		}
+	}
+	if (j->folder[0]) {
+		argv[n++] = "--in";
+		argv[n++] = j->folder;
+	}
+	argv[n] = NULL;
+	char chosen[4096] = "";
+#if HAS_CHOOSER
+	int fd[2];
+	if (pipe(fd) == 0) {
+		pid_t pid = fork();
+		if (pid == 0) {
+			dup2(fd[1], 1);
+			close(fd[0]);
+			close(fd[1]);
+			execv(argv[0], argv);
+			_exit(127);
+		}
+		close(fd[1]);
+		size_t got = 0;
+		ssize_t r;
+		while (pid > 0 && got + 1 < sizeof chosen && (r = read(fd[0], chosen + got, sizeof chosen - 1 - got)) > 0)
+			got += (size_t)r;
+		chosen[got] = 0;
+		close(fd[0]);
+		int status = 0;
+		if (pid > 0)
+			waitpid(pid, &status, 0);
+		if (pid <= 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+			chosen[0] = 0;
+		chosen[strcspn(chosen, "\n")] = 0;
+	}
+#endif
+	const char *one[2] = { chosen, NULL };
+	on_file(NULL, chosen[0] ? one : NULL, 0);
+	free(j);
+	return 0;
+}
+
+static int chooser_open(int64_t win, int saving, const char *suggested, Handler h)
+{
+	const char *program = chooser_program();
+	if (!program[0])
+		return 0;
+	if (!answer_lock) {
+		answer_lock = SDL_CreateMutex();
+		answer_event = SDL_RegisterEvents(1);
+	}
+	answer.h = h;
+	answer.win = win;
+	ChooserJob *j = calloc(1, sizeof *j);
+	snprintf(j->program, sizeof j->program, "%s", program);
+	j->saving = saving;
+	/* (a suggested path: its folder to begin in, and its name) */
+	const char *slash = suggested ? strrchr(suggested, '/') : NULL;
+	if (slash) {
+		snprintf(j->folder, sizeof j->folder, "%.*s", (int)(slash - suggested), suggested);
+		snprintf(j->name, sizeof j->name, "%s", slash + 1);
+	} else if (suggested)
+		snprintf(j->name, sizeof j->name, "%s", suggested);
+	SDL_Thread *t = SDL_CreateThread(chooser_run, "cabby-chooser", j);
+	if (!t) {
+		free(j);
+		return 0;
+	}
+	SDL_DetachThread(t);
+	return 1;
+}
+
 /* which dialog: ours, drawn over the window (Linux's, unless
  * CABBY_FILE_DIALOG=portal); the Mac's own; a test script's (answered by
  * its pick and cancel), unless it asks for ours (CABBY_FILE_DIALOG=sheet) */
@@ -2032,6 +2167,9 @@ static int files_ours(void)
 static void file_dialog(int64_t win, int kind, const char *suggested, void *obj, void *fn)
 {
 	Item *w = item(win, K_WINDOW);
+	/* (a test's script: only a chooser it names, CABBY_CHOOSER) */
+	if ((!scripted() || getenv("CABBY_CHOOSER")) && chooser_open(win, kind == D_SAVE, suggested, (Handler){ obj, fn }))
+		return;
 	if (files_ours()) {
 		files_open(win, kind == D_SAVE, suggested, (Handler){ obj, fn });
 		return;
@@ -7221,6 +7359,12 @@ static void wait_ms(int64_t win, int ms)
 	fake_now = until;
 	run_timers(fake_now);
 	videos_tick(win);
+	/* (a file chooser's answer, come meanwhile: given to the program) */
+	if (answer_event) {
+		SDL_Event got;
+		while (SDL_PeepEvents(&got, 1, SDL_GETEVENT, answer_event, answer_event) > 0)
+			file_answered();
+	}
 	find_events();
 	if (ev_step)
 		ev_step(0);

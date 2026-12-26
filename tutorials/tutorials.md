@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.115.0 (2026-12-26).*
+*For Cabby 1.116.0 (2026-12-26).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -11292,6 +11292,10 @@ Saving works the same way: `ask_save_file "notes.txt", save_to`, and
 `save_to` reads `chosen_file` to know where. (Writing the file itself waits
 for the `files` library; until then, C's functions can do it.)
 
+Which dialog it is depends on where the program runs: the Mac's own on a
+Mac, and on Linux Cabby's, or, under Cabpatch with CabRider installed,
+CabRider's chooser, the same one every other program there gets.
+
 #### Several windows
 
 A handler can make another window and run it. That `run` returns when the
@@ -20851,7 +20855,7 @@ Run `cabby` with no file to type Cabby a piece at a time:
 
 ```text
 $ cabby
-Cabby 1.115.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
+Cabby 1.116.0 interactive session. Type statements and declarations; "exit" to finish, "cabby.help" for more.
 Cabby comes with ABSOLUTELY NO WARRANTY, under the MIT License; "cabby.license" for details.
 >>> int add int a, int b {
 ... 	return a + b

@@ -25,6 +25,13 @@ argument (`Argv[1]`), as a file named on a computer's command line does:
 lent, not a path. Opened while the app is running, the app starts again
 with it.)
 
+`--app-shared` puts the app in Android's Share list for those kinds of
+file (a photo shared from Photos, a PDF from a mail): one or several at
+once, each an argument (`Argv[1]`, `Argv[2]` ...), copied in the same way.
+A file browser takes any (CabRider, to save what's shared somewhere):
+
+    cabby -c cabrider.cby --android --app-shared "*/*"
+
 Its version is 1.0.0 unless it's given: `--app-version 1.2.3`. Android
 compares versions by a number made from it (10203), so each must be higher
 than the last for one to install over it.

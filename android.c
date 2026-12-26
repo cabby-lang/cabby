@@ -654,6 +654,16 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 				"  <uses-permission android:name=\"android.permission.USE_FULL_SCREEN_INTENT\" />\n");
 		alarms_used = alarms;
 	}
+	/* the phone's own lock, asked for (secrets.begin_login_check): its
+	 * fingerprint or face, with nothing asked of the person to allow it */
+	for (int i = 0; i < S->prog->files.len; i++) {
+		const char *src = S->prog->files.items[i].src;
+		const char *path = S->prog->files.items[i].path;
+		if (src && path && !strstr(path, ".hby") && (strstr(src, "begin_login_check") || strstr(src, "login_password_right"))) {
+			fprintf(f, "  <uses-permission android:name=\"android.permission.USE_BIOMETRIC\" />\n");
+			break;
+		}
+	}
 	/* --app-all-files: every file on the phone (a file browser), Android
 	 * asking the person in its settings (CabbyActivity opens them) */
 	if (opt->app_all_files)
@@ -707,6 +717,36 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 					fine = false;
 			if (!fine) {
 				fprintf(stderr, "cabby: --app-opens takes kinds of file such as application/pdf or image/*: not '%s'\n", type);
+				fclose(f);
+				goto out;
+			}
+			fprintf(f, "        <data android:mimeType=\"%s\" />\n", type);
+		}
+		fprintf(f, "      </intent-filter>\n");
+	}
+	/* --app-shared: offered in Android's Share list for those kinds of
+	 * file, one or several at once (each comes to the program as an
+	 * argument: CabbyActivity) */
+	if (opt->app_shared && *opt->app_shared) {
+		fprintf(f, "      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.SEND\" />\n"
+			"        <action android:name=\"android.intent.action.SEND_MULTIPLE\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n");
+		char type[128];
+		for (const char *p = opt->app_shared; *p;) {
+			while (*p == ' ' || *p == ',')
+				p++;
+			size_t n = strcspn(p, " ,");
+			if (!n)
+				break;
+			snprintf(type, sizeof type, "%.*s", (int)(n < sizeof type ? n : sizeof type - 1), p);
+			p += n;
+			bool fine = strchr(type, '/') != NULL;
+			for (char *c = type; *c; c++)
+				if (!(isalnum((unsigned char)*c) || strchr("/*.+-_", *c)))
+					fine = false;
+			if (!fine) {
+				fprintf(stderr, "cabby: --app-shared takes kinds of file such as image/* or */*: not '%s'\n", type);
 				fclose(f);
 				goto out;
 			}

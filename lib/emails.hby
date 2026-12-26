@@ -368,6 +368,8 @@ object emails.mailbox {
 	inner long Security    // 0 TLS from the start, 1 STARTTLS, 2 none
 	inner str Folder
 	inner str Error
+	inner bool Reports     // (report_failures: a failure said, not a panic)
+	inner bool Broken      // (since the last that worked: one failed)
 
 	~emails.mailbox {
 		if Id != 0 {
@@ -402,18 +404,52 @@ object emails.mailbox {
 		Security = 2
 	}
 
-	// (connected, and the folder chosen, when first needed)
-	inner void ready {
+	// A connection that fails (the server gone, the network dropped as a
+	// phone sleeps) reported, not a panic: what was asked for gives
+	// nothing (an empty list, false, 0, an empty message not to be read),
+	// and failed and error say so. For a program that mustn't stop when the
+	// network does (a mail program's thread); the next thing asked
+	// connects again.
+	void report_failures {
+		Reports = true
+	}
+
+	// whether what was last asked for failed (report_failures), error says why
+	bool failed const {
+		return Broken
+	}
+
+	// (a failure: reported, the connection let go of, so the next thing
+	// asked connects again; or a panic)
+	inner void trouble {
+		if !Reports {
+			cby_conn_panic
+		}
+		Error = emails_conn_given cby_conn_error()
+		Broken = true
 		if Id != 0 {
-			return
+			cby_imap_close Id
+			Id = 0
+		}
+	}
+
+	// (connected, and the folder chosen, when first needed: false if it
+	// couldn't be, reported)
+	inner bool ready {
+		Broken = false
+		if Id != 0 {
+			return true
 		}
 		Id = cby_imap_open Host, Port, Security, User, Password
 		if Id == 0 {
-			cby_conn_panic
+			trouble
+			return false
 		}
 		if cby_imap_select(Id, Folder) == 0 {
-			cby_conn_panic
+			trouble
+			return false
 		}
+		return true
 	}
 
 	// whether it can connect and log in: false, and error says why, if not
@@ -440,11 +476,14 @@ object emails.mailbox {
 
 	// its folders: ["INBOX", "Sent", "Archive", "[Gmail]/Spam"]
 	list str folders {
-		ready
 		list str Names
+		if !ready {
+			return Names
+		}
 		long Count = cby_imap_folders Id
 		if Count < 0 {
-			cby_conn_panic
+			trouble
+			return Names
 		}
 		for I in Count {
 			Names.add emails_conn_given(cby_imap_folder(Id, I))
@@ -456,8 +495,9 @@ object emails.mailbox {
 	// isn't there.
 	void open_folder const str &Name {
 		Folder = Name.copy
+		Broken = false
 		if Id != 0 && cby_imap_select(Id, Folder) == 0 {
-			cby_conn_panic
+			trouble
 		}
 	}
 
@@ -467,22 +507,29 @@ object emails.mailbox {
 
 	// how many messages there are in the folder, and how many unread
 	long count {
-		ready
+		if !ready {
+			return 0
+		}
 		return cby_imap_count Id, Folder, 0
 	}
 
 	long unread_count {
-		ready
+		if !ready {
+			return 0
+		}
 		return cby_imap_count Id, Folder, 1
 	}
 
 	// (the messages a search finds, at most Most, the newest Most)
 	inner list emails.received found const str &Criteria, long Most {
-		ready
 		list emails.received Got
+		if !ready {
+			return Got
+		}
 		long Count = cby_imap_search Id, Criteria
 		if Count < 0 {
-			cby_conn_panic
+			trouble
+			return Got
 		}
 		long From = 0
 		if Most > 0 && Count > Most {
@@ -512,16 +559,20 @@ object emails.mailbox {
 	// (the newest Most a search finds, with only their headers, fetched
 	// in one wait for the server)
 	inner list emails.received found_headers const str &Criteria, long Most {
-		ready
 		list emails.received Got
+		if !ready {
+			return Got
+		}
 		long Found = cby_imap_search Id, Criteria
 		if Found < 0 {
-			cby_conn_panic
+			trouble
+			return Got
 		}
 		long From = Most > 0 && Found > Most ? Found - Most : 0
 		long Came = cby_imap_fetch_headers_found Id, From, Found
 		if Came < 0 {
-			cby_conn_panic
+			trouble
+			return Got
 		}
 		for I in Came {
 			emails.received R
@@ -537,7 +588,10 @@ object emails.mailbox {
 	// latest_headers. Gmail's own search where it's Gmail (as its web page
 	// searches: "from:ana lesson" works), else IMAP's.
 	list emails.received search_headers const str &Words, long Most {
-		ready
+		if !ready {
+			list emails.received None
+			return None
+		}
 		if cby_imap_has(Id, "X-GM-EXT-1") {
 			return found_headers "X-GM-RAW " + emails_imap_quoted(Words), Most
 		}
@@ -554,11 +608,14 @@ object emails.mailbox {
 	// "a1b2"), oldest first: a draft saved before, found again to be
 	// replaced.
 	list long with_header const str &Name, const str &Value {
-		ready
 		list long Out
+		if !ready {
+			return Out
+		}
 		long Found = cby_imap_search Id, "HEADER " + emails_imap_quoted(Name) + " " + emails_imap_quoted(Value)
 		if Found < 0 {
-			cby_conn_panic
+			trouble
+			return Out
 		}
 		for I in Found {
 			Out.add cby_imap_found(Id, I)
@@ -574,7 +631,9 @@ object emails.mailbox {
 	// end a wait longer than that. On a thread of its own, as it waits: a
 	// worker asked to stop ends its wait at once (false).
 	bool wait_for_change long Seconds {
-		ready
+		if !ready {
+			return false
+		}
 		Error = ""
 		long Said = cby_imap_idle Id, Seconds
 		if Said < 0 {
@@ -613,48 +672,64 @@ object emails.mailbox {
 		return found "TEXT " + emails_imap_quoted(Words), 0
 	}
 
-	// one message, by its number (a panic if there's none)
+	// one message, by its number (a panic if there's none; reported, with
+	// report_failures: an empty one, not to be read, and failed)
 	emails.received message long Number {
-		ready
+		emails.received R
+		if !ready {
+			return R
+		}
 		long Found = cby_imap_fetch Id, Number
 		if Found == 0 {
-			cby_conn_panic
+			trouble
+			return R
 		}
-		emails.received R
 		R.set_up Found
 		return R
 	}
 
 	// marked read, or unread; flagged (starred), or not: true if it was
 	bool mark_read long Number {
-		ready
+		if !ready {
+			return false
+		}
 		return cby_imap_store(Id, Number, "+FLAGS (\\Seen)") != 0
 	}
 
 	bool mark_unread long Number {
-		ready
+		if !ready {
+			return false
+		}
 		return cby_imap_store(Id, Number, "-FLAGS (\\Seen)") != 0
 	}
 
 	bool flag long Number {
-		ready
+		if !ready {
+			return false
+		}
 		return cby_imap_store(Id, Number, "+FLAGS (\\Flagged)") != 0
 	}
 
 	bool unflag long Number {
-		ready
+		if !ready {
+			return false
+		}
 		return cby_imap_store(Id, Number, "-FLAGS (\\Flagged)") != 0
 	}
 
 	// moved to another folder ("Archive"), and deleted for good: true if
 	// it was
 	bool move long Number, const str &To {
-		ready
+		if !ready {
+			return false
+		}
 		return cby_imap_move(Id, Number, To) != 0
 	}
 
 	bool delete long Number {
-		ready
+		if !ready {
+			return false
+		}
 		return cby_imap_delete(Id, Number) != 0
 	}
 
@@ -662,19 +737,25 @@ object emails.mailbox {
 	// in "Sent", or a draft in "Drafts" (true if it was). It's marked
 	// read; save_unread leaves it unread.
 	bool save const emails.message &Message, const str &Folder {
-		ready
+		if !ready {
+			return false
+		}
 		return cby_imap_append(Id, Folder, Message.text, 1) != 0
 	}
 
 	bool save_unread const emails.message &Message, const str &Folder {
-		ready
+		if !ready {
+			return false
+		}
 		return cby_imap_append(Id, Folder, Message.text, 0) != 0
 	}
 
 	// the same, for a message as text (a .eml file read, or a received
 	// one's whole)
 	bool save_text const str &Raw, const str &Folder {
-		ready
+		if !ready {
+			return false
+		}
 		return cby_imap_append(Id, Folder, Raw, 1) != 0
 	}
 }
