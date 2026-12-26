@@ -996,7 +996,7 @@ On Linux the file dialog is gui's own, drawn over the window as its
 questions are, in the look (the desktop's, if it has one): it's there at
 once, with no other program started to ask (the desktop's portal, which
 took seconds on a slow computer). Places down the left (home and its
-folders, drives plugged in, the whole computer), the folder's files beside
+folders, drives plugged in, network drives connected to, the whole computer), the folder's files beside
 them, folders first. The keys: Up and Down; Enter, into a folder or the
 file chosen; typing, opening, finds the files with it in their names, and,
 saving, is the name (the suggested one's shown picked, all but its

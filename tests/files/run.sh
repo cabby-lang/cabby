@@ -43,3 +43,20 @@ echo "$out" | grep -qx "saved: $H/notes.md" || fail "the name typed: the caret m
 run "click Save; text x; press-key Ctrl+A; press-key Escape;"
 echo "$out" | grep -q saved && fail "Escape: nothing saved"
 echo "ok   saving: over a file asks first, a name typed over the suggested one, the caret, Escape"
+
+# a network drive the desktop's connected to (GVFS's, in XDG_RUNTIME_DIR):
+# among the places, by its share and server; clicked, its files; saved in
+R=$WORK/run
+SHARE="$R/gvfs/smb-share:server=nas,share=pool"
+mkdir -p "$SHARE"
+echo x >"$SHARE/lesson.pdf"
+# (its place: after Home, Documents and Music, and any network drive
+# mounted here already)
+mounted=$(awk '$3 ~ /^(nfs|nfs4|cifs|smb3|smbfs|fuse.sshfs|sshfs|davfs|fuse.rclone|9p|afs|ceph|glusterfs)$/' /proc/mounts | wc -l)
+Y=$((87 + 32 * (3 + mounted)))
+run() { out=$(HOME=$H XDG_RUNTIME_DIR=$R CABBY_FILE_DIALOG=sheet CABBY_GUI_SCRIPT="wait 100; $1 wait 50; close" env -u SDL_VIDEO_DRIVER "$WORK/chooser" 2>&1); }
+run "click Open; wait 50; mouse 90 $Y; wait 50; press-key Down; press-key Return;"
+echo "$out" | grep -qx "opened: $SHARE/lesson.pdf" || fail "a network drive's place (pool on nas), clicked: its file opened"
+run "click Save; wait 50; mouse 90 $Y; wait 50; press-key Return;"
+echo "$out" | grep -qx "saved: $SHARE/notes.txt" || fail "saved on a network drive, its place clicked"
+echo "ok   network drives among the places: opened from, saved to"

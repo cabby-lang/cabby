@@ -7,7 +7,7 @@
  * Included by gui.c, after gui_look.h.
  *
  * It's laid out as CabRider is: places down the left (home, its folders,
- * drives, the whole computer), the folder's files beside them, folders
+ * drives plugged in and on the network, the whole computer), the folder's files beside them, folders
  * first, and along the foot what's chosen (a name to type, to save) and
  * the buttons. The keys: Up and Down, Enter (into a folder; a file,
  * chosen), Backspace (up a folder, when nothing's typed), typing (opening:
@@ -40,8 +40,9 @@ static struct {
 	char typed[512];      /* opening: what's looked for; saving: the name */
 	int hidden;           /* hidden files shown */
 	int sure;             /* saving over a file: asked once, Enter again's yes */
-	char places[16][1024];
-	char place_names[16][64];
+	char places[24][1024];
+	char place_names[24][96];
+	int place_drive[24];  /* (a drive's, plugged in or on the network: drawn as one) */
 	int nplaces;
 	char said[256];       /* a word at the foot: "Can't open that folder" */
 	int text_was_on;
@@ -178,14 +179,117 @@ static int files_read(const char *folder)
 static void files_add_place(const char *name, const char *path)
 {
 	struct stat st;
-	if (fs.nplaces >= 16 || stat(path, &st) != 0 || !S_ISDIR(st.st_mode))
+	if (fs.nplaces >= 24 || stat(path, &st) != 0 || !S_ISDIR(st.st_mode))
 		return;
+	for (int i = 0; i < fs.nplaces; i++)
+		if (strcmp(fs.places[i], path) == 0)
+			return;
 	snprintf(fs.place_names[fs.nplaces], sizeof fs.place_names[0], "%s", name);
 	snprintf(fs.places[fs.nplaces], sizeof fs.places[0], "%s", path);
+	fs.place_drive[fs.nplaces] = 0;
 	fs.nplaces++;
 }
 
-/* home, its usual folders, the drives plugged in, the whole computer */
+/* (a network file system's type: NFS, SMB, SSHFS, WebDAV, rclone...) */
+static int files_network_type(const char *t)
+{
+	const char *net[] = { "nfs", "nfs4", "cifs", "smb3", "smbfs", "fuse.sshfs", "sshfs", "davfs", "fuse.rclone", "9p", "afs", "ceph", "glusterfs" };
+	for (size_t i = 0; i < sizeof net / sizeof *net; i++)
+		if (strcmp(t, net[i]) == 0)
+			return 1;
+	return 0;
+}
+
+/* (/proc/mounts' spaces and the like, written \040: as they are) */
+static void files_unescape(char *s)
+{
+	char *o = s;
+	for (char *c = s; *c; c++) {
+		if (c[0] == '\\' && c[1] >= '0' && c[1] <= '7' && c[2] >= '0' && c[2] <= '7' && c[3] >= '0' && c[3] <= '7') {
+			*o++ = (char)((c[1] - '0') * 64 + (c[2] - '0') * 8 + (c[3] - '0'));
+			c += 3;
+		} else
+			*o++ = *c;
+	}
+	*o = 0;
+}
+
+/* where a share's from: "nas" for //nas/Shared, nas:/export, me@nas:/home */
+static void files_host_of(const char *source, char *out, size_t size)
+{
+	const char *s = source;
+	if (s[0] == '/' && s[1] == '/')
+		s += 2;
+	const char *at = strchr(s, '@');
+	if (at && (!strchr(s, '/') || at < strchr(s, '/')))
+		s = at + 1;
+	size_t n = strcspn(s, "/:");
+	snprintf(out, size, "%.*s", (int)n, s);
+}
+
+/* the network drives mounted now, as CabRider shows them ("Shared on nas"):
+ * the system's (fstab's, mounted), and those the desktop's connected to
+ * (GVFS's, in $XDG_RUNTIME_DIR/gvfs: CabRider's own), each that can be
+ * opened */
+static void files_network_places(void)
+{
+	FILE *m = fopen("/proc/mounts", "r");
+	char line[4096];
+	while (m && fgets(line, sizeof line, m)) {
+		char src[1024], dir[1024], type[64];
+		if (sscanf(line, "%1023s %1023s %63s", src, dir, type) != 3 || !files_network_type(type))
+			continue;
+		files_unescape(src);
+		files_unescape(dir);
+		if (access(dir, R_OK | X_OK) != 0)
+			continue;
+		const char *base = strrchr(dir, '/');
+		base = base && base[1] ? base + 1 : dir;
+		char host[256], name[96];
+		files_host_of(src, host, sizeof host);
+		if (host[0])
+			snprintf(name, sizeof name, "%.40s on %.40s", base, host);
+		else
+			snprintf(name, sizeof name, "%.90s", base);
+		int was = fs.nplaces;
+		files_add_place(name, dir);
+		if (fs.nplaces > was)
+			fs.place_drive[was] = 1;
+	}
+	if (m)
+		fclose(m);
+	const char *run = getenv("XDG_RUNTIME_DIR");
+	char gvfs[1024];
+	snprintf(gvfs, sizeof gvfs, "%s/gvfs", run && *run ? run : "/nonexistent");
+	DIR *d = opendir(gvfs);
+	struct dirent *e;
+	while (d && (e = readdir(d))) {
+		if (e->d_name[0] == '.')
+			continue;
+		/* (smb-share:server=nas,share=pool: "pool on nas"; sftp:host=box,user=me: "box") */
+		char server[128] = "", share[128] = "", name[96];
+		const char *v;
+		if ((v = strstr(e->d_name, "server=")) || (v = strstr(e->d_name, "host=")))
+			snprintf(server, sizeof server, "%.*s", (int)strcspn(strchr(v, '=') + 1, ","), strchr(v, '=') + 1);
+		if ((v = strstr(e->d_name, "share=")))
+			snprintf(share, sizeof share, "%.*s", (int)strcspn(v + 6, ","), v + 6);
+		if (share[0] && server[0])
+			snprintf(name, sizeof name, "%.40s on %.40s", share, server);
+		else
+			snprintf(name, sizeof name, "%.90s", server[0] ? server : e->d_name);
+		char path[1400];
+		snprintf(path, sizeof path, "%.1000s/%.255s", gvfs, e->d_name);
+		int was = fs.nplaces;
+		files_add_place(name, path);
+		if (fs.nplaces > was)
+			fs.place_drive[was] = 1;
+	}
+	if (d)
+		closedir(d);
+}
+
+/* home, its usual folders, the drives plugged in, the network drives
+ * connected to, the whole computer */
 static void files_find_places(void)
 {
 	fs.nplaces = 0;
@@ -211,10 +315,14 @@ static void files_find_places(void)
 			if (e->d_name[0] != '.') {
 				char drive[1024];
 				snprintf(drive, sizeof drive, "%.700s/%.255s", p, e->d_name);
+				int was = fs.nplaces;
 				files_add_place(e->d_name, drive);
+				if (fs.nplaces > was)
+					fs.place_drive[was] = 1;
 			}
 		closedir(d);
 	}
+	files_network_places();
 	files_add_place("Computer", "/");
 }
 
@@ -414,6 +522,14 @@ static void files_icon(double x, double y, int dir, SDL_FColor ink)
 	}
 }
 
+/* a drive: a box, its light */
+static void files_drive_icon(double x, double y, SDL_FColor ink)
+{
+	outline(x, y + 3, 16, 10, 2.5, ink, 1.5);
+	fill_rect(x + 3, y + 7, 7, 1.5, ink);
+	fill_round(x + 11.5, y + 6.5, 2.5, 2.5, 1.25, ink);
+}
+
 static void files_size_text(long long n, char *out, size_t room)
 {
 	if (n < 1000)
@@ -471,8 +587,22 @@ static void files_draw(int64_t win)
 			int here = strcmp(fs.places[i], fs.folder) == 0;
 			if (here)
 				fill_round(l.x + 8, py, l.side_w - 16, 30, look_radius, C_BUTTON);
-			files_icon(l.x + 18, py + 7, 1, here ? C_ACCENT : sub);
-			draw_text(uifont(), UI_SIZE, l.x + 44, py + (30 - lh()) / 2, fs.place_names[i], C_TEXT);
+			if (fs.place_drive[i])
+				files_drive_icon(l.x + 18, py + 7, here ? C_ACCENT : sub);
+			else
+				files_icon(l.x + 18, py + 7, 1, here ? C_ACCENT : sub);
+			/* (a long name cut to fit, with "…") */
+			char name[100];
+			snprintf(name, sizeof name, "%s", fs.place_names[i]);
+			double room = l.side_w - 44 - 12;
+			size_t n = strlen(name);
+			while (n > 1 && text_width(uifont(), UI_SIZE, name) > room) {
+				do
+					n--;
+				while (n > 0 && ((unsigned char)name[n] & 0xC0) == 0x80);
+				snprintf(name + n, sizeof name - n, "…");
+			}
+			draw_text(uifont(), UI_SIZE, l.x + 44, py + (30 - lh()) / 2, name, C_TEXT);
 		}
 	}
 	/* the folder's files */
