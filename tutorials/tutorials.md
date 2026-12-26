@@ -11292,6 +11292,10 @@ Saving works the same way: `ask_save_file "notes.txt", save_to`, and
 `save_to` reads `chosen_file` to know where. (Writing the file itself waits
 for the `files` library; until then, C's functions can do it.)
 
+Which dialog it is depends on where the program runs: the Mac's own on a
+Mac, and on Linux Cabby's, or, under Cabpatch with CabRider installed,
+CabRider's chooser, the same one every other program there gets.
+
 #### Several windows
 
 A handler can make another window and run it. That `run` returns when the

@@ -60,3 +60,23 @@ echo "$out" | grep -qx "opened: $SHARE/lesson.pdf" || fail "a network drive's pl
 run "click Save; wait 50; mouse 90 $Y; wait 50; press-key Return;"
 echo "$out" | grep -qx "saved: $SHARE/notes.txt" || fail "saved on a network drive, its place clicked"
 echo "ok   network drives among the places: opened from, saved to"
+
+# under Cabpatch: CabRider's chooser (here, one standing in for it, named
+# by CABBY_CHOOSER), asked to save with the name suggested, or to open; the
+# path it gives back, the answer
+cat >"$WORK/fake-chooser" <<'F'
+#!/bin/sh
+echo "$@" >>"$0.args"
+echo /somewhere/picked.txt
+F
+chmod +x "$WORK/fake-chooser"
+run() { out=$(HOME=$H CABBY_CHOOSER="$WORK/fake-chooser" CABBY_GUI_SCRIPT="wait 100; $1 pause 300; wait 50; close" "$WORK/chooser" 2>&1); }
+run "click Save;"
+echo "$out" | grep -qx "saved: /somewhere/picked.txt" || fail "the chooser's path: saved there"
+grep -qx -- "--choose --save --name notes.txt" "$WORK/fake-chooser.args" || fail "the chooser asked to save, with the name suggested"
+run "click Open;"
+echo "$out" | grep -qx "opened: /somewhere/picked.txt" || fail "the chooser's path: opened"
+printf '#!/bin/sh\nexit 1\n' >"$WORK/fake-chooser"
+run "click Open;"
+echo "$out" | grep -q "opened" && fail "the chooser closed without choosing: nothing opened"
+echo "ok   CabRider's chooser, under Cabpatch: saved to, opened from, closed"

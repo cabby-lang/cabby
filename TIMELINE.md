@@ -243,7 +243,7 @@ a section of their own.
 | 1.113.0 | 23 December | Android: web pages in a gui window (Android's WebView), and the camera; `cabby --missing` and `cabby --get` |
 | 1.114.0 | 24 December | the web library in gui windows on a Mac (its own WebKit); QR codes read and made; a save dialog's name typed; worlds that rest when idle; a phone's keyboard fresh for each box drawn |
 | 1.115.0 | 26 December | a Mac's Keychain as the keyring; filled paths keep their holes; Caps Lock's sign on passwords; a phone's typing into a canvas as the text it makes; files opened on a phone with their kind (an .apk to the installer); Debian's package numbered by its newest commit's time |
-| 1.116.0 | 26 December | a mailbox's failures reported, not a panic (report_failures); apps in Android's Share list (--app-shared), several files at once |
+| 1.116.0 | 26 December | a mailbox's failures reported, not a panic (report_failures); apps in Android's Share list (--app-shared), several files at once; Open and Save under Cabpatch: CabRider's chooser |
 
 ---
 
@@ -3855,6 +3855,10 @@ which no program could catch: CabMail on a phone stopped when it opened a
 message as its connection went. And `--app-shared` (#205): an app in
 Android's Share list for those kinds of file, one or several at once, each
 an argument (CabRider, to save what's shared from Photos somewhere).
+And under Cabpatch, where CabRider is installed, `ask_open_file` and
+`ask_save_file` show CabRider's chooser (#205), the one Firefox and the
+other programs get through the desktop's portal, with its drives: CabText
+had Cabby's own, without them.
 
 ## Along the way (dates not recorded)
 
