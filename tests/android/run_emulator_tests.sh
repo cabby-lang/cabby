@@ -112,7 +112,7 @@ fi
 adb shell am force-stop org.cabby.hello
 sleep 2
 adb logcat -c
-adb shell am start -W -a android.intent.action.SEND_MULTIPLE -t "*/*" \
+adb shell am start -W -a android.intent.action.SEND_MULTIPLE -t application/pdf \
 	--eual android.intent.extra.STREAM file:///sdcard/Download/given.pdf,file:///sdcard/Download/given.pdf \
 	-n org.cabby.hello/org.cabby.app.CabbyActivity
 for i in $(seq 20); do
