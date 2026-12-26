@@ -1745,8 +1745,21 @@ static int ddc_brightness(void)
 }
 
 /* from 0 to 100; -1 if it can't be found out */
+#ifdef __ANDROID__
+static char *phone_ask(const char *what, const char *arg);
+#endif
+
 int64_t cby_brightness_level(void)
 {
+#ifdef __ANDROID__
+	/* (a phone's: its system setting, CabbyPhone) */
+	{
+		char *t = phone_ask("brightness", "");
+		int64_t r = t && *t ? atoll(t) : -1;
+		free(t);
+		return r;
+	}
+#endif
 	if (as_mac()) {
 #ifdef __APPLE__
 		float b;
@@ -1771,6 +1784,18 @@ int cby_brightness_set(int64_t level)
 		level = 0;
 	if (level > 100)
 		level = 100;
+#ifdef __ANDROID__
+	/* (a phone's: set where the person's let the app change system
+	 * settings; else Android's page for that is shown, and it isn't) */
+	{
+		char n[24];
+		snprintf(n, sizeof n, "%lld", (long long)level);
+		char *t = phone_ask("brightness", n);
+		int r = t && strcmp(t, "1") == 0;
+		free(t);
+		return r;
+	}
+#endif
 	if (as_mac()) {
 #ifdef __APPLE__
 		float b = (float)level / 100;
@@ -2671,4 +2696,233 @@ int64_t cby_desktop_next_opened(void)
 	}
 	pthread_mutex_unlock(&opened_lock);
 	return give_text(got);
+}
+
+/* ------------------------------------------------------------ a home screen
+ *
+ * What a home screen asks (desktop.apps, desktop.launch and the rest), by
+ * a word, answered in words. On a phone, CabbyActivity.cabbyPhone (its
+ * apps and their icons, Android's panels, the torch, the volume). On a
+ * computer, the apps are the desktop's own (its .desktop files, as a
+ * launcher finds them), opened by their Exec line; the rest aren't. */
+
+#ifndef __ANDROID__
+/* an icon's file: its own path, or found in hicolor's or pixmaps' (PNG
+ * first, then SVG) under each of the data folders */
+static void app_icon(const char *name, const char *dirs, char *out, size_t size)
+{
+	out[0] = 0;
+	if (!name || !*name)
+		return;
+	if (name[0] == '/') {
+		if (access(name, R_OK) == 0)
+			snprintf(out, size, "%s", name);
+		return;
+	}
+	static const char *sizes[] = { "128x128", "96x96", "64x64", "256x256", "48x48", "scalable" };
+	for (const char *p = dirs; *p;) {
+		size_t n = strcspn(p, ":");
+		for (size_t s = 0; s < sizeof sizes / sizeof *sizes; s++) {
+			snprintf(out, size, "%.*s/icons/hicolor/%s/apps/%s.%s", (int)n, p, sizes[s], name,
+				strcmp(sizes[s], "scalable") == 0 ? "svg" : "png");
+			if (access(out, R_OK) == 0)
+				return;
+		}
+		snprintf(out, size, "%.*s/pixmaps/%s.png", (int)n, p, name);
+		if (access(out, R_OK) == 0)
+			return;
+		snprintf(out, size, "%.*s/pixmaps/%s.svg", (int)n, p, name);
+		if (access(out, R_OK) == 0)
+			return;
+		p += n;
+		if (*p == ':')
+			p++;
+	}
+	out[0] = 0;
+}
+
+/* the data folders: $XDG_DATA_HOME's first, then $XDG_DATA_DIRS' */
+static void data_dirs(char *out, size_t size)
+{
+	const char *home = getenv("XDG_DATA_HOME");
+	const char *me = getenv("HOME");
+	const char *dirs = getenv("XDG_DATA_DIRS");
+	char own[2048];
+	if (home && *home)
+		snprintf(own, sizeof own, "%s", home);
+	else
+		snprintf(own, sizeof own, "%s/.local/share", me ? me : "");
+	snprintf(out, size, "%s:%s", own, dirs && *dirs ? dirs : "/usr/local/share:/usr/share");
+}
+
+/* a .desktop file's word for a key, in [Desktop Entry] (not a locale's) */
+static int desktop_entry(const char *path, char *name, char *exec, char *icon, size_t size)
+{
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return 0;
+	char line[4096];
+	int in = 0, app = 0, hidden = 0;
+	name[0] = exec[0] = icon[0] = 0;
+	while (fgets(line, sizeof line, f)) {
+		line[strcspn(line, "\r\n")] = 0;
+		if (line[0] == '[') {
+			in = strcmp(line, "[Desktop Entry]") == 0;
+			continue;
+		}
+		if (!in)
+			continue;
+		if (strncmp(line, "Name=", 5) == 0)
+			snprintf(name, size, "%s", line + 5);
+		else if (strncmp(line, "Exec=", 5) == 0)
+			snprintf(exec, size, "%s", line + 5);
+		else if (strncmp(line, "Icon=", 5) == 0)
+			snprintf(icon, size, "%s", line + 5);
+		else if (strcmp(line, "Type=Application") == 0)
+			app = 1;
+		else if (strcmp(line, "NoDisplay=true") == 0 || strcmp(line, "Hidden=true") == 0 || strcmp(line, "Terminal=true") == 0)
+			hidden = 1;
+	}
+	fclose(f);
+	return app && !hidden && name[0] && exec[0];
+}
+
+static char *computer_apps(void)
+{
+	char dirs[8192];
+	data_dirs(dirs, sizeof dirs);
+	size_t cap = 4096, len = 0;
+	char *out = malloc(cap);
+	out[0] = 0;
+	/* (each id once: the first folder's, as the desktop takes it) */
+	char seen[65536] = "\n";
+	for (const char *p = dirs; *p;) {
+		size_t n = strcspn(p, ":");
+		char folder[4096];
+		snprintf(folder, sizeof folder, "%.*s/applications", (int)n, p);
+		DIR *d = opendir(folder);
+		struct dirent *e;
+		while (d && (e = readdir(d))) {
+			size_t nl = strlen(e->d_name);
+			if (nl < 9 || strcmp(e->d_name + nl - 8, ".desktop") != 0)
+				continue;
+			char key[600];
+			snprintf(key, sizeof key, "\n%s\n", e->d_name);
+			if (strstr(seen, key))
+				continue;
+			if (strlen(seen) + nl + 2 < sizeof seen) {
+				strcat(seen, e->d_name);
+				strcat(seen, "\n");
+			}
+			char path[8192], name[1024], exec[2048], icon[1024], icon_path[4096];
+			snprintf(path, sizeof path, "%s/%s", folder, e->d_name);
+			if (!desktop_entry(path, name, exec, icon, sizeof name))
+				continue;
+			app_icon(icon, dirs, icon_path, sizeof icon_path);
+			size_t want = strlen(name) + strlen(e->d_name) + strlen(icon_path) + 4;
+			if (len + want + 1 > cap) {
+				cap = (len + want + 1) * 2;
+				out = realloc(out, cap);
+			}
+			len += (size_t)snprintf(out + len, cap - len, "%s\t%s\t%s\n", name, e->d_name, icon_path);
+		}
+		if (d)
+			closedir(d);
+		p += n;
+		if (*p == ':')
+			p++;
+	}
+	return out;
+}
+
+/* an app opened by its .desktop file's Exec (its %f, %u and the rest left
+ * out), on its own, not waited for */
+static int computer_launch(const char *id)
+{
+	char dirs[8192];
+	data_dirs(dirs, sizeof dirs);
+	for (const char *p = dirs; *p;) {
+		size_t n = strcspn(p, ":");
+		char path[8192], name[1024], exec[2048], icon[1024];
+		snprintf(path, sizeof path, "%.*s/applications/%s", (int)n, p, id);
+		if (!strchr(id, '/') && desktop_entry(path, name, exec, icon, sizeof name)) {
+			char cmd[2048];
+			size_t k = 0;
+			for (const char *c = exec; *c && k + 1 < sizeof cmd; c++) {
+				if (*c == '%' && c[1]) {
+					c++;
+					if (*c == '%')
+						cmd[k++] = '%';
+					continue;
+				}
+				cmd[k++] = *c;
+			}
+			cmd[k] = 0;
+			pid_t pid = fork();
+			if (pid == 0) {
+				setsid();
+				if (fork() == 0) {
+					execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+					_exit(127);
+				}
+				_exit(0);
+			}
+			if (pid > 0)
+				waitpid(pid, NULL, 0);
+			return pid > 0;
+		}
+		p += n;
+		if (*p == ':')
+			p++;
+	}
+	return 0;
+}
+#endif
+
+#ifdef __ANDROID__
+/* the phone asked (CabbyActivity.cabbyPhone): its answer, or NULL */
+static char *phone_ask(const char *what, const char *arg)
+{
+	jobject act;
+	JNIEnv *env = android_env(&act);
+	if (!env)
+		return NULL;
+	jclass cls = (*env)->GetObjectClass(env, act);
+	jmethodID m = (*env)->GetStaticMethodID(env, cls, "cabbyPhone", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+	char *out = NULL;
+	if (m) {
+		jstring w = (*env)->NewStringUTF(env, what);
+		jstring a = (*env)->NewStringUTF(env, arg ? arg : "");
+		jstring s = (jstring)(*env)->CallStaticObjectMethod(env, cls, m, w, a);
+		if (!(*env)->ExceptionCheck(env) && s) {
+			const char *c = (*env)->GetStringUTFChars(env, s, NULL);
+			out = strdup(c ? c : "");
+			if (c)
+				(*env)->ReleaseStringUTFChars(env, s, c);
+			(*env)->DeleteLocalRef(env, s);
+		}
+		(*env)->DeleteLocalRef(env, w);
+		(*env)->DeleteLocalRef(env, a);
+	}
+	if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, act);
+	return out;
+}
+#endif
+
+int64_t cby_desktop_phone(const char *what, const char *arg)
+{
+	if (!what)
+		return give_copy("");
+#ifdef __ANDROID__
+	return give_text(phone_ask(what, arg));
+#else
+	if (strcmp(what, "apps") == 0)
+		return give_text(computer_apps());
+	if (strcmp(what, "launch") == 0)
+		return give_copy(arg && computer_launch(arg) ? "1" : "");
+	return give_copy("");
+#endif
 }

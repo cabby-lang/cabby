@@ -49,6 +49,7 @@ typedef struct CompileOptions {
 	const char *app_opens;         /* --app-opens: the kinds of file it opens ("application/pdf"), for "Open with" */
 	bool app_all_files;            /* --app-all-files: it may see every file on the phone (a file browser) */
 	const char *app_shared;        /* --app-shared: the kinds of file it takes from Android's Share (photos, or every kind), one or several */
+	bool app_home;                 /* --app-home: a home screen (Android's launcher), offered when Home's pressed */
 } CompileOptions;
 
 /* Writes the LLVM IR module for the program. */

@@ -6,6 +6,7 @@
 // $XDG_RUNTIME_DIR its cache, which Android may empty.
 package org.cabby.app;
 
+import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.hardware.biometrics.BiometricManager;
@@ -88,6 +89,16 @@ public class CabbyActivity extends SDLActivity {
 				out.add(path);
 		}
 		return out.isEmpty() ? null : out.toArray(new String[0]);
+	}
+
+	// a file chosen in Android's own picker (gui's ask_open_file on a
+	// phone): copied into the cache, its name kept, for the program to read
+	public static String cabbyCopiedIn(String uri) {
+		CabbyActivity me = (CabbyActivity) mSingleton;
+		if (me == null || uri == null)
+			return null;
+		File dir = new File(me.getCacheDir(), "chosen/" + System.currentTimeMillis());
+		return me.copied(Uri.parse(uri), dir);
 	}
 
 	// one opened or shared: a file's path, a web address, or a content://
@@ -600,6 +611,14 @@ public class CabbyActivity extends SDLActivity {
 			}
 		});
 		return true;
+	}
+
+	// ---- what a home screen asks of the phone (desktop.apps and the
+	// rest): CabbyPhone answers
+
+	public static String cabbyPhone(String what, String arg) {
+		Activity a = mSingleton;
+		return a == null ? "" : CabbyPhone.ask(a, what, arg == null ? "" : arg);
 	}
 
 	public static int cabbyLockAnswer() {

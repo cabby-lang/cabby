@@ -56,6 +56,11 @@ int main int Argc, str Argv[] {
 	// (a password kept for the app alone)
 	secrets.keep_in_keyring "hello", "password", "sesame"
 	println "android: kept", secrets.from_keyring("hello", "password")
+	// (a home screen's: the phone's apps, with icons (seen by an app that
+	// lists them); the volume)
+	list desktop.app Apps = desktop.apps
+	bool Icons = Apps.length > 0 && files.exists(Apps[0].Icon)
+	println "android: apps", Apps.length > 0, "icons", Icons, "volume", desktop.volume >= 0
 	// (a database: SQLite, built for Android and in the app)
 	databases.database Db = databases.open "kept.db"
 	Db.run "CREATE TABLE IF NOT EXISTS notes (words TEXT)"

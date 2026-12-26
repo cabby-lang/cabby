@@ -424,5 +424,12 @@ cancelled true 1
 done true
 left 0 ringing true"
 
+# a home screen's apps, on a computer: the desktop's .desktop files
+check "home screen apps" "XDG_DATA_HOME=$DIR/apps XDG_DATA_DIRS=/nowhere CABBY_LAUNCHED=$TMP/launched" home "accordion accordion.desktop none
+Zither tuner touch.desktop zither.png
+launched true
+not one false
+phone's false false false -1 0"
+
 echo "desktop and power ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

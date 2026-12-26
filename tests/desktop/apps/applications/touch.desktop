@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Zither tuner
+Exec=sh -c "touch $CABBY_LAUNCHED" %U
+Icon=zither

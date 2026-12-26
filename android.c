@@ -673,6 +673,31 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			/* (an .apk opened from it: Android's package installer, once
 			 * the person allows it in Android's settings) */
 			"  <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n");
+	/* --app-home: a home screen. It sees every app that can be opened
+	 * (Android 11's package visibility: those with a launcher's intent),
+	 * takes one off the phone (asked), pulls the status bar down, and
+	 * reads whether Wi-Fi and Bluetooth are on */
+	bool lists_apps = opt->app_home;
+	for (int i = 0; i < S->prog->files.len && !lists_apps; i++) {
+		const char *src = S->prog->files.items[i].src;
+		const char *path = S->prog->files.items[i].path;
+		if (src && path && !strstr(path, ".hby") && strstr(src, "desktop.apps"))
+			lists_apps = true;
+	}
+	/* (any app that lists them, desktop.apps: it sees them all) */
+	if (lists_apps)
+		fprintf(f, "  <queries>\n"
+			"    <intent>\n"
+			"      <action android:name=\"android.intent.action.MAIN\" />\n"
+			"      <category android:name=\"android.intent.category.LAUNCHER\" />\n"
+			"    </intent>\n"
+			"  </queries>\n");
+	if (opt->app_home)
+		fprintf(f, "  <uses-permission android:name=\"android.permission.REQUEST_DELETE_PACKAGES\" />\n"
+			"  <uses-permission android:name=\"android.permission.EXPAND_STATUS_BAR\" />\n"
+			"  <uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" />\n"
+			"  <uses-permission android:name=\"android.permission.BLUETOOTH\" android:maxSdkVersion=\"30\" />\n"
+			"  <uses-permission android:name=\"android.permission.WRITE_SETTINGS\" />\n");
 	fprintf(f, "  <application android:label=\"");
 	xml_text(f, label);
 	fprintf(f, "\"%s android:icon=\"@mipmap/ic_launcher\" android:hasCode=\"true\"\n",
@@ -692,6 +717,14 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		"        <action android:name=\"android.intent.action.MAIN\" />\n"
 		"        <category android:name=\"android.intent.category.LAUNCHER\" />\n"
 		"      </intent-filter>\n");
+	/* (a home screen: offered when Home's pressed, and chosen as the
+	 * phone's own in its settings) */
+	if (opt->app_home)
+		fprintf(f, "      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.MAIN\" />\n"
+			"        <category android:name=\"android.intent.category.HOME\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
+			"      </intent-filter>\n");
 	/* --app-opens: offered in "Open with" for those kinds of file (the file
 	 * comes to the program as its first argument: CabbyActivity) */
 	if (opt->app_opens && *opt->app_opens) {
