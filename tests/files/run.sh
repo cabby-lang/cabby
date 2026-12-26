@@ -61,6 +61,8 @@ run "click Save; wait 50; mouse 90 $Y; wait 50; press-key Return;"
 echo "$out" | grep -qx "saved: $SHARE/notes.txt" || fail "saved on a network drive, its place clicked"
 echo "ok   network drives among the places: opened from, saved to"
 
+# (Linux's alone: Cabpatch runs nowhere else)
+if [ "$(uname)" = Linux ]; then
 # under Cabpatch: CabRider's chooser (here, one standing in for it, named
 # by CABBY_CHOOSER), asked to save with the name suggested, or to open; the
 # path it gives back, the answer
@@ -80,3 +82,4 @@ printf '#!/bin/sh\nexit 1\n' >"$WORK/fake-chooser"
 run "click Open;"
 echo "$out" | grep -q "opened" && fail "the chooser closed without choosing: nothing opened"
 echo "ok   CabRider's chooser, under Cabpatch: saved to, opened from, closed"
+fi
