@@ -714,6 +714,36 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		}
 		fprintf(f, "      </intent-filter>\n");
 	}
+	/* --app-shared: offered in Android's Share list for those kinds of
+	 * file, one or several at once (each comes to the program as an
+	 * argument: CabbyActivity) */
+	if (opt->app_shared && *opt->app_shared) {
+		fprintf(f, "      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.SEND\" />\n"
+			"        <action android:name=\"android.intent.action.SEND_MULTIPLE\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n");
+		char type[128];
+		for (const char *p = opt->app_shared; *p;) {
+			while (*p == ' ' || *p == ',')
+				p++;
+			size_t n = strcspn(p, " ,");
+			if (!n)
+				break;
+			snprintf(type, sizeof type, "%.*s", (int)(n < sizeof type ? n : sizeof type - 1), p);
+			p += n;
+			bool fine = strchr(type, '/') != NULL;
+			for (char *c = type; *c; c++)
+				if (!(isalnum((unsigned char)*c) || strchr("/*.+-_", *c)))
+					fine = false;
+			if (!fine) {
+				fprintf(stderr, "cabby: --app-shared takes kinds of file such as image/* or */*: not '%s'\n", type);
+				fclose(f);
+				goto out;
+			}
+			fprintf(f, "        <data android:mimeType=\"%s\" />\n", type);
+		}
+		fprintf(f, "      </intent-filter>\n");
+	}
 	fprintf(f, "    </activity>\n");
 	/* (a file handed to another app to open, by desktop.open: CabbyFiles,
 	 * which no other app reaches but by an address it's given) */

@@ -42,24 +42,53 @@ public class CabbyActivity extends SDLActivity {
 
 	@Override
 	protected String[] getArguments() {
-		String path = opened(getIntent());
-		return path == null ? new String[0] : new String[] { path };
+		String[] paths = opened(getIntent());
+		return paths == null ? new String[0] : paths;
 	}
 
-	private String opened(Intent intent) {
+	// what it was opened with, or shared to it: each a path (a file given
+	// as content:// copied in first, its name kept), or a web address; null
+	// for none. Several, from Share (SEND_MULTIPLE).
+	private String[] opened(Intent intent) {
 		if (intent == null)
 			return null;
 		// (copied already, before it started again)
+		String[] again = intent.getStringArrayExtra("org.cabby.opened_all");
+		if (again != null)
+			return again;
 		String copied = intent.getStringExtra("org.cabby.opened");
 		if (copied != null)
-			return copied;
-		Uri uri = null;
-		if (Intent.ACTION_VIEW.equals(intent.getAction()))
-			uri = intent.getData();
-		else if (Intent.ACTION_SEND.equals(intent.getAction()))
-			uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-		if (uri == null)
+			return new String[] { copied };
+		java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+		if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+			if (intent.getData() != null)
+				uris.add(intent.getData());
+		} else if (Intent.ACTION_SEND.equals(intent.getAction())) {
+			Uri u = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+			if (u != null)
+				uris.add(u);
+		} else if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+			java.util.ArrayList<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+			if (many != null)
+				uris.addAll(many);
+		}
+		if (uris.isEmpty())
 			return null;
+		// (a share's own folder, so two files of the same name from one
+		// share don't take each other's place)
+		File dir = new File(new File(getCacheDir(), "opened"), uris.size() > 1 ? "shared-" + System.currentTimeMillis() : "");
+		java.util.ArrayList<String> out = new java.util.ArrayList<>();
+		for (Uri uri : uris) {
+			String path = copied(uri, dir);
+			if (path != null)
+				out.add(path);
+		}
+		return out.isEmpty() ? null : out.toArray(new String[0]);
+	}
+
+	// one opened or shared: a file's path, a web address, or a content://
+	// file copied into dir (null if it couldn't be)
+	private String copied(Uri uri, File dir) {
 		if ("file".equals(uri.getScheme()))
 			return uri.getPath();
 		// (a web address: itself, as a page on the home screen gives it)
@@ -75,7 +104,6 @@ public class CabbyActivity extends SDLActivity {
 		if (name == null || name.isEmpty())
 			name = uri.getLastPathSegment() == null ? "opened" : uri.getLastPathSegment();
 		name = name.replace('/', '_');
-		File dir = new File(getCacheDir(), "opened");
 		dir.mkdirs();
 		File out = new File(dir, name);
 		try (InputStream in = getContentResolver().openInputStream(uri); OutputStream o = new FileOutputStream(out)) {
@@ -97,18 +125,20 @@ public class CabbyActivity extends SDLActivity {
 		// (an alarm, while it runs: rung, and the program told)
 		if (alarmGoesOff(intent))
 			return;
-		String path = opened(intent);
-		if (path == null)
+		String[] paths = opened(intent);
+		if (paths == null)
 			return;
+		String path = paths[0];
 		// (a program that listens for what's opened while it runs: told,
 		// not started again: desktop.next_opened)
 		android.util.Log.i("cabby", "opened while running: " + path + (listening ? " (told)" : " (started again)"));
 		if (listening) {
-			cabbyOpened(path);
+			for (String one : paths)
+				cabbyOpened(one);
 			return;
 		}
 		Intent again = new Intent(this, getClass());
-		again.putExtra("org.cabby.opened", path);
+		again.putExtra("org.cabby.opened_all", paths);
 		again.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 		PendingIntent p = PendingIntent.getActivity(this, 7100, again,
 							    PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE);

@@ -103,6 +103,19 @@ int main {
 	println "something new:", Mail.wait_for_change(10)
 	P.wait
 	println "and it's there:", Mail.count, Mail.latest_headers(1)[0].subject
+	// a server that isn't there (nothing listening), its failures reported,
+	// not a panic: nothing given, failed, and why; and connected again,
+	// once it's back (this one's server)
+	emails.mailbox Gone = emails.mailbox_at "localhost", "tom@example.com", "secret"
+	Gone.set_port 1
+	Gone.set_unencrypted
+	Gone.report_failures
+	list str None = Gone.folders
+	println "gone:", None.length, Gone.failed, Gone.error.length > 0
+	emails.received Nothing = Gone.message 1
+	println "gone, a message:", Gone.failed, Gone.count, Gone.latest_headers(5).length, Gone.mark_read(1)
+	Gone.set_port Port
+	println "back:", Gone.count, Gone.failed
 	return 0
 }
 
@@ -138,3 +151,6 @@ int main {
 //> nothing new: false ||
 //> something new: true
 //> and it's there: 2 Just now
+//> gone: 0 true true
+//> gone, a message: true 0 0 false
+//> back: 2 false
