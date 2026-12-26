@@ -1,0 +1,17 @@
+// notices.cby -- a home screen's notifications, as a phone gives them (on a
+// computer, a test's pretend ones: $CABBY_NOTICES); and a few words
+// shared between the Cabby apps (desktop.publish), read by another
+use desktop
+
+int main int Argc, str Argv[] {
+	println "allowed", desktop.notices_allowed
+	for N in desktop.notices {
+		println N.AppName, "|", N.Title, "|", N.Text, "|", N.When, N.Clearable
+	}
+	println "opened", desktop.open_notice("k1"), "cleared", desktop.dismiss_notice("k2"), "all", desktop.dismiss_notices
+	println "shared", desktop.publish("cablife", "next", "14:30 Dentist")
+	println "read", desktop.published("cablife", "next"), "/", desktop.published("org.cabby.cablife", "next")
+	println "gone", desktop.publish("cablife", "next", ""), "[" + desktop.published("cablife", "next") + "]"
+	println "none", "[" + desktop.published("cabmail", "next") + "]"
+	return 0
+}

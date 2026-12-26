@@ -105,8 +105,8 @@ A window. Inherits everything [containers](#containers-windows-rows-and-columns)
 | `void stop_timers` | Stops all of this window's timers. |
 | `void show_message const str &Text` | Shows a message with an OK button. See [Dialogs](#dialogs). |
 | `void ask const str &Question, handler h` | Asks a yes/no question; calls `h` if the answer is yes. |
-| `void ask_open_file handler h` | Lets the person choose a file to open; calls `h` once one is chosen. (On a phone, Android's own picker: what's chosen is copied into the app's cache, and `chosen_file` is that copy.) |
-| `void ask_save_file const str &Suggested, handler h` | Lets the person choose where to save, suggesting a file name; calls `h` once chosen. |
+| `void ask_open_file handler h` | Lets the person choose a file to open; calls `h` once one is chosen. (On a phone, Android's own picker: what's chosen is copied into the app's cache, and `chosen_file` is that copy; whatever the program writes to it is written back to the file it came from.) |
+| `void ask_save_file const str &Suggested, handler h` | Lets the person choose where to save, suggesting a file name; calls `h` once chosen. (On a phone, Android's own picker: `chosen_file` is a file in the app's cache, and what the program writes there, then or later, is written to the place chosen.) |
 | `str chosen_file const` | The full path of the file the last file dialog chose. |
 | `void ask_print const str &Path, handler h` | Asks how to print a file (the printer, copies, pages, both sides, black and white, sideways); prints it and calls `h` once it's sent. |
 | `str print_job const` | The job `ask_print` sent: `"Office-12"` (the printing library's `printing.done` and `cancel` take it). |

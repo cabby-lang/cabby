@@ -81,8 +81,16 @@ void rt_gil_take(bool was);
  * (an email program's, fetching mail) carries on meanwhile. Waited for
  * holding it, a worker started from a timer never ran until something
  * else woke the window. */
+#ifdef __ANDROID__
+static void write_back_now(int force);
+#endif
+
 static bool gui_wait_event(SDL_Event *e, Sint32 wait)
 {
+#ifdef __ANDROID__
+	/* (a file chosen in Android's picker, written since: written back) */
+	write_back_now(0);
+#endif
 	bool held = rt_gil_drop();
 	bool got = SDL_WaitEventTimeout(e, wait);
 	rt_gil_take(held);
@@ -2011,6 +2019,7 @@ static struct {
 	char *path;
 	Handler h;
 	int64_t win;
+	int saving;     /* (a place to save to, not a file to open) */
 } answer;
 static Uint32 answer_event;
 
@@ -2188,12 +2197,13 @@ static void file_dialog(int64_t win, int kind, const char *suggested, void *obj,
 	/* (a test's script: only a chooser it names, CABBY_CHOOSER) */
 	if ((!scripted() || getenv("CABBY_CHOOSER")) && chooser_open(win, kind == D_SAVE, suggested, (Handler){ obj, fn }))
 		return;
-	/* (on a phone, a file to open: Android's own picker, which reaches
-	 * all of the phone's files, its Downloads and its other apps' (cloud
-	 * drives); ours sees only the app's own folder there) */
+	/* (on a phone, a file to open or a place to save to: Android's own
+	 * picker, which reaches all of the phone's files, its Downloads and
+	 * its other apps' (cloud drives); ours sees only the app's own folder
+	 * there) */
 	int phone_open = 0;
 #ifdef __ANDROID__
-	phone_open = kind == D_OPEN && !scripted() && !(getenv("CABBY_FILE_DIALOG") && strcmp(getenv("CABBY_FILE_DIALOG"), "sheet") == 0);
+	phone_open = !scripted() && !(getenv("CABBY_FILE_DIALOG") && strcmp(getenv("CABBY_FILE_DIALOG"), "sheet") == 0);
 #endif
 	if (!phone_open && files_ours()) {
 		files_open(win, kind == D_SAVE, suggested, (Handler){ obj, fn });
@@ -2211,6 +2221,7 @@ static void file_dialog(int64_t win, int kind, const char *suggested, void *obj,
 	}
 	answer.h = (Handler){ obj, fn };
 	answer.win = win;
+	answer.saving = kind == D_SAVE;
 	if (kind == D_OPEN)
 		SDL_ShowOpenFileDialog(on_file, NULL, w->sw, NULL, 0, NULL, false);
 	else
@@ -2218,9 +2229,9 @@ static void file_dialog(int64_t win, int kind, const char *suggested, void *obj,
 }
 
 #ifdef __ANDROID__
-/* a file Android's picker chose (content://...): copied into the app's
- * cache, a path the program can read (CabbyActivity.cabbyCopiedIn) */
-static char *phone_copied_in(const char *uri)
+/* CabbyActivity asked, a static method taking one or two strings: its
+ * answer (a String's, or "1" for a boolean true), or NULL */
+static char *phone_java(const char *method, const char *a, const char *b, int boolean)
 {
 	void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
 	void *(*get_env)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
@@ -2230,25 +2241,93 @@ static char *phone_copied_in(const char *uri)
 	if (!act)
 		return NULL;
 	char *out = NULL;
+	char sig[96];
+	snprintf(sig, sizeof sig, "(Ljava/lang/String;%s)%s", b ? "Ljava/lang/String;" : "", boolean ? "Z" : "Ljava/lang/String;");
 	jclass cls = (*env)->GetObjectClass(env, act);
-	jmethodID m = (*env)->GetStaticMethodID(env, cls, "cabbyCopiedIn", "(Ljava/lang/String;)Ljava/lang/String;");
+	jmethodID m = (*env)->GetStaticMethodID(env, cls, method, sig);
 	if (m) {
-		jstring u = (*env)->NewStringUTF(env, uri);
-		jstring r = (jstring)(*env)->CallStaticObjectMethod(env, cls, m, u);
-		if (!(*env)->ExceptionCheck(env) && r) {
-			const char *c = (*env)->GetStringUTFChars(env, r, NULL);
-			out = c ? strdup(c) : NULL;
-			if (c)
-				(*env)->ReleaseStringUTFChars(env, r, c);
-			(*env)->DeleteLocalRef(env, r);
+		jstring ja = (*env)->NewStringUTF(env, a);
+		jstring jb = b ? (*env)->NewStringUTF(env, b) : NULL;
+		if (boolean) {
+			jboolean r = b ? (*env)->CallStaticBooleanMethod(env, cls, m, ja, jb) : (*env)->CallStaticBooleanMethod(env, cls, m, ja);
+			if (!(*env)->ExceptionCheck(env) && r)
+				out = strdup("1");
+		} else {
+			jstring r = (jstring)(b ? (*env)->CallStaticObjectMethod(env, cls, m, ja, jb) : (*env)->CallStaticObjectMethod(env, cls, m, ja));
+			if (!(*env)->ExceptionCheck(env) && r) {
+				const char *c = (*env)->GetStringUTFChars(env, r, NULL);
+				out = c ? strdup(c) : NULL;
+				if (c)
+					(*env)->ReleaseStringUTFChars(env, r, c);
+				(*env)->DeleteLocalRef(env, r);
+			}
 		}
-		(*env)->DeleteLocalRef(env, u);
+		(*env)->DeleteLocalRef(env, ja);
+		if (jb)
+			(*env)->DeleteLocalRef(env, jb);
 	}
 	if ((*env)->ExceptionCheck(env))
 		(*env)->ExceptionClear(env);
 	(*env)->DeleteLocalRef(env, cls);
 	(*env)->DeleteLocalRef(env, act);
 	return out;
+}
+
+/* Files chosen in Android's picker are content:// addresses, not paths:
+ * the program's given a copy in the cache, and whatever it writes there
+ * is written back to where the person chose (looked for each time the
+ * window waits for its next event: after a Save, say). */
+static struct { char *path, *uri; long long mtime, size; } written_back[16];
+static int nwritten_back;
+static Uint64 written_back_at;
+
+static void file_stamp(const char *path, long long *mtime, long long *size)
+{
+	struct stat st;
+	if (stat(path, &st) == 0) {
+		*mtime = (long long)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec;
+		*size = (long long)st.st_size;
+	} else
+		*mtime = *size = -1;
+}
+
+static void write_back_later(const char *path, const char *uri)
+{
+	int i;
+	for (i = 0; i < nwritten_back; i++)
+		if (strcmp(written_back[i].path, path) == 0)
+			break;
+	if (i == nwritten_back) {
+		if (nwritten_back == (int)(sizeof written_back / sizeof *written_back)) {
+			free(written_back[0].path);
+			free(written_back[0].uri);
+			memmove(written_back, written_back + 1, sizeof *written_back * (size_t)(nwritten_back - 1));
+			i = --nwritten_back;
+		}
+		nwritten_back++;
+		written_back[i].path = strdup(path);
+		written_back[i].uri = NULL;
+	}
+	free(written_back[i].uri);
+	written_back[i].uri = strdup(uri);
+	file_stamp(path, &written_back[i].mtime, &written_back[i].size);
+}
+
+static void write_back_now(int force)
+{
+	if (!nwritten_back || (!force && SDL_GetTicks() - written_back_at < 250))
+		return;
+	written_back_at = SDL_GetTicks();
+	for (int i = 0; i < nwritten_back; i++) {
+		long long mt, sz;
+		file_stamp(written_back[i].path, &mt, &sz);
+		if (mt < 0 || (mt == written_back[i].mtime && sz == written_back[i].size))
+			continue;
+		char *ok = phone_java("cabbyCopiedOut", written_back[i].path, written_back[i].uri, 1);
+		free(ok);
+		written_back[i].mtime = mt;
+		written_back[i].size = sz;
+	}
 }
 #endif
 
@@ -2260,16 +2339,49 @@ static void file_answered(void)
 	answer.ready = 0;
 	SDL_UnlockMutex(answer_lock);
 #ifdef __ANDROID__
+	int phone_saving = 0;
 	if (path && strncmp(path, "content://", 10) == 0) {
-		char *copy = phone_copied_in(path);
-		free(path);
-		path = copy;
+		char *uri = path;
+		if (answer.saving) {
+			/* (a place to save to: a new, empty copy in the cache, with
+			 * the name the person gave it, written back once written) */
+			char *name = phone_java("cabbyNameOf", uri, NULL, 0);
+			const char *cache = getenv("XDG_CACHE_HOME");
+			char dir[4096];
+			snprintf(dir, sizeof dir, "%s/saving/%llu", cache ? cache : "/tmp", (unsigned long long)SDL_GetTicks());
+			char *p = strdup(dir);
+			for (char *c = p + 1; *c; c++)
+				if (*c == '/') {
+					*c = 0;
+					mkdir(p, 0700);
+					*c = '/';
+				}
+			mkdir(p, 0700);
+			free(p);
+			for (char *c = name; c && *c; c++)
+				if (*c == '/')
+					*c = '_';
+			size_t n = strlen(dir) + (name ? strlen(name) : 8) + 2;
+			path = malloc(n);
+			snprintf(path, n, "%s/%s", dir, name && *name ? name : "saved");
+			free(name);
+			phone_saving = 1;
+		} else
+			path = phone_java("cabbyCopiedIn", uri, NULL, 0);
+		if (path)
+			write_back_later(path, uri);
+		free(uri);
 	}
 #endif
 	if (path && window_alive(answer.win)) {
 		set_chosen(answer.win, path);
 		call(answer.h, answer.win);
 	}
+#ifdef __ANDROID__
+	/* (what was saved, as the handler saved it: written there now) */
+	if (phone_saving)
+		write_back_now(1);
+#endif
 	free(path);
 }
 

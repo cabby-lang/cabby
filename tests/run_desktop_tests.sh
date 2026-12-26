@@ -431,5 +431,31 @@ launched true
 not one false
 phone's false false false -1 0"
 
+# a phone's notifications (pretend ones) and words shared between apps
+rm -rf "$TMP/shared"
+cp "$DIR/notices.txt" "$TMP/notices.txt"
+check "notices and shared words" "CABBY_NOTICES=$TMP/notices.txt XDG_DATA_HOME=$TMP/shared" notices "allowed true
+CabMail | Anna | See you at 3 | 1766800000 true
+Maps | Driving | Turn left | 1766700000 false
+opened true cleared true all true
+shared true
+read 14:30 Dentist / 14:30 Dentist
+gone true []
+none []"
+grep -q "opened k1" "$TMP/notices.txt.done" && grep -q "dismissed k2" "$TMP/notices.txt.done" && grep -q "dismissed all" "$TMP/notices.txt.done" && pass=$((pass + 1)) || { echo "FAIL: notices: what was done with them"; fail=$((fail + 1)); }
+
+# the phone's texts (pretend ones)
+rm -rf "$TMP/texts-store" && cp -r "$DIR/messages" "$TMP/texts-store"
+check "text messages" "CABBY_MESSAGES=$TMP/texts-store" texts "allowed true
+2 Ben Jones | And bring the guitar | 2 false
+1 Anna Smith | Hello! How are you? | 0 true
+false received Hi there
+true sent Hello! How are you?
+sent true changed true
+3 true Good/thanks
+found 1 0
+new true 3
+contacts 2 Anna Smith"
+
 echo "desktop and power ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

@@ -1,0 +1,23 @@
+// texts.cby -- the phone's text messages (the messages library): on a
+// computer, pretend ones ($CABBY_MESSAGES): the conversations newest first,
+// with their contacts' names and how many are unread; one's messages; one
+// sent, with a line's end in it, into its conversation; found by words
+use messages
+
+int main int Argc, str Argv[] {
+	println "allowed", messages.allowed
+	for C in messages.conversations {
+		println C.Thread, C.Name, "|", C.Last, "|", C.Unread, C.LastMine
+	}
+	for M in messages.in_thread(1) {
+		println M.Mine, M.How, M.Words
+	}
+	long Before = messages.changes
+	println "sent", messages.send("+61400111222", "Good\nthanks"), "changed", messages.changes != Before
+	list messages.message Now = messages.in_thread 1
+	println Now.length, Now[2].Mine, Now[2].Words.replace("\n", "/")
+	println "found", messages.search("GUITAR").length, messages.search("nothing like it").length
+	println "new", messages.send("+61499000000", "Hi"), messages.conversations.length
+	println "contacts", messages.contacts.length, messages.contacts[0].Name
+	return 0
+}

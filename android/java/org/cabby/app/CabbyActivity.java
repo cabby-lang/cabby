@@ -93,6 +93,40 @@ public class CabbyActivity extends SDLActivity {
 
 	// a file chosen in Android's own picker (gui's ask_open_file on a
 	// phone): copied into the cache, its name kept, for the program to read
+	// a file the program wrote, written to where the person chose it in
+	// Android's picker (a content:// address): true if it was
+	public static boolean cabbyCopiedOut(String path, String uri) {
+		CabbyActivity me = (CabbyActivity) mSingleton;
+		if (me == null)
+			return false;
+		try (InputStream in = new java.io.FileInputStream(path);
+		     OutputStream o = me.getContentResolver().openOutputStream(Uri.parse(uri), "wt")) {
+			if (o == null)
+				return false;
+			byte[] buf = new byte[65536];
+			int n;
+			while ((n = in.read(buf)) > 0)
+				o.write(buf, 0, n);
+			return true;
+		} catch (Exception e) {
+			android.util.Log.i("cabby", "couldn't write " + uri + ": " + e);
+			return false;
+		}
+	}
+
+	// the name the person gave in Android's picker (for the copy's name)
+	public static String cabbyNameOf(String uri) {
+		CabbyActivity me = (CabbyActivity) mSingleton;
+		if (me == null)
+			return null;
+		try (Cursor c = me.getContentResolver().query(Uri.parse(uri), new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+			if (c != null && c.moveToFirst())
+				return c.getString(0);
+		} catch (Exception e) {
+		}
+		return null;
+	}
+
 	public static String cabbyCopiedIn(String uri) {
 		CabbyActivity me = (CabbyActivity) mSingleton;
 		if (me == null || uri == null)
@@ -137,6 +171,13 @@ public class CabbyActivity extends SDLActivity {
 	@Override
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
+		// (a home screen, Home pressed while it's shown: the program told,
+		// as the Home key, to go back to its first page)
+		if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)) {
+			onNativeKeyDown(KeyEvent.KEYCODE_MOVE_HOME);
+			onNativeKeyUp(KeyEvent.KEYCODE_MOVE_HOME);
+			return;
+		}
 		// (an alarm, while it runs: rung, and the program told)
 		if (alarmGoesOff(intent))
 			return;
