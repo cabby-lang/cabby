@@ -1,0 +1,17 @@
+// home.cby -- a home screen's apps, on a computer: the desktop's own, A to
+// Z, those hidden left out, each with its icon if it has one; one opened
+// (its Exec line, its %U left out); and what only a phone has, not here
+use desktop
+use shell
+
+int main int Argc, str Argv[] {
+	for A in desktop.apps {
+		list str Parts = A.Icon.split "/"
+		str Icon = A.Icon.length > 0 ? Parts[Parts.length - 1].copy : "none"
+		println A.Name, A.Id, Icon
+	}
+	println "launched", desktop.launch("touch.desktop")
+	println "not one", desktop.launch("nowhere.desktop")
+	println "phone's", desktop.app_info("touch.desktop"), desktop.open_system("wifi"), desktop.has_torch, desktop.volume, desktop.wifi.length
+	return 0
+}

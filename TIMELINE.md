@@ -244,6 +244,7 @@ a section of their own.
 | 1.114.0 | 24 December | the web library in gui windows on a Mac (its own WebKit); QR codes read and made; a save dialog's name typed; worlds that rest when idle; a phone's keyboard fresh for each box drawn |
 | 1.115.0 | 26 December | a Mac's Keychain as the keyring; filled paths keep their holes; Caps Lock's sign on passwords; a phone's typing into a canvas as the text it makes; files opened on a phone with their kind (an .apk to the installer); Debian's package numbered by its newest commit's time |
 | 1.116.0 | 26 December | a mailbox's failures reported, not a panic (report_failures); apps in Android's Share list (--app-shared), several files at once; Open and Save under Cabpatch: CabRider's chooser; on a phone, the login check asks the phone's own lock |
+| 1.117.0 | 26 December | a home screen: desktop.apps (icons and all), launch, app info, uninstall, Android's panels, the torch, the volume and the brightness on a phone; --app-home |
 
 ---
 
@@ -3863,6 +3864,16 @@ And on a phone, `secrets.begin_login_check` (#205), which had no PAM to
 ask and so always said no, shows the phone's own lock instead (its
 fingerprint, face, PIN or pattern), with `secrets.login_check_asks_itself`
 to say so: Cabweb's Passwords page could never be opened on Android.
+
+*Version 1.117.0.* A home screen (#206), for Cabpatch Home on a phone:
+`desktop.apps`, every app that can be opened, with its name and its icon
+(drawn once into a PNG); `desktop.launch`, `app_info` and `uninstall`;
+`desktop.open_system` for Android's own panels (Wi-Fi, Bluetooth, the
+volume, the status bar pulled down); the torch, the media volume, and
+whether Wi-Fi, Bluetooth and Do not disturb are on; and the brightness
+library on a phone. `--app-home` makes an app one Home can be. On a
+computer, `desktop.apps` gives the desktop's own apps, from their
+`.desktop` files.
 
 ## Along the way (dates not recorded)
 

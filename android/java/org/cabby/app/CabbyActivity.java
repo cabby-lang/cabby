@@ -6,6 +6,7 @@
 // $XDG_RUNTIME_DIR its cache, which Android may empty.
 package org.cabby.app;
 
+import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.hardware.biometrics.BiometricManager;
@@ -600,6 +601,14 @@ public class CabbyActivity extends SDLActivity {
 			}
 		});
 		return true;
+	}
+
+	// ---- what a home screen asks of the phone (desktop.apps and the
+	// rest): CabbyPhone answers
+
+	public static String cabbyPhone(String what, String arg) {
+		Activity a = mSingleton;
+		return a == null ? "" : CabbyPhone.ask(a, what, arg == null ? "" : arg);
 	}
 
 	public static int cabbyLockAnswer() {

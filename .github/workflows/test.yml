@@ -109,7 +109,8 @@ jobs:
         run: make android
       - name: Build an app
         run: |
-          ./cabby -c tests/android/hello.cby --android --app-opens "application/pdf text/plain" --app-shared "*/*" -o tests/android/hello.apk && ls -la tests/android/hello.apk
+          ./cabby -c tests/android/hello.cby --android --app-opens "application/pdf text/plain" --app-shared "*/*" --app-home -o tests/android/hello.apk && ls -la tests/android/hello.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump xmltree --file AndroidManifest.xml tests/android/hello.apk | grep -E "category.HOME|REQUEST_DELETE_PACKAGES"
           # (web pages in a gui window, and the camera)
           ./cabby -c tests/android/pages.cby --android -o tests/android/pages.apk
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump permissions tests/android/pages.apk | grep -E "CAMERA|RECORD_AUDIO"

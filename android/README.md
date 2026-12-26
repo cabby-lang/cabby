@@ -32,6 +32,14 @@ A file browser takes any (CabRider, to save what's shared somewhere):
 
     cabby -c cabrider.cby --android --app-shared "*/*"
 
+`--app-home` makes it a home screen: offered when Home's pressed, and
+choosable as the phone's own (Settings, Apps, Default apps, Home app). It
+sees every app with a launcher icon (`desktop.apps`), may take one off
+the phone (asked first), pull the status bar down, and read whether Wi-Fi
+and Bluetooth are on:
+
+    cabby -c cabhome.cby --android --app-home --app-name "Cabpatch Home"
+
 Its version is 1.0.0 unless it's given: `--app-version 1.2.3`. Android
 compares versions by a number made from it (10203), so each must be higher
 than the last for one to install over it.

@@ -22,6 +22,7 @@ extern void cby_desktop_set_app_name str name
 extern int cby_desktop_on_a_mac void
 extern int cby_desktop_add_to_home str name, str address, str icon
 extern long cby_desktop_next_opened void
+extern long cby_desktop_phone str what, str arg
 extern int cby_desktop_set_alarm str id, long at, str title
 extern int cby_desktop_cancel_alarm str id
 extern long cby_desktop_alarms void
@@ -193,3 +194,117 @@ str desktop.next_opened {
 	}
 	return Text
 }
+
+// ---- a home screen: the apps, and what it asks of the phone
+
+// an app that can be opened: its name, its id (on a phone,
+// "package/activity"; on a computer, its .desktop file's name), and its
+// icon's file ("" if it has none to be found)
+struct desktop.app {
+	str Name
+	str Id
+	str Icon
+}
+
+str desktop_phone const str &What, const str &Arg {
+	return desktop_text cby_desktop_phone(What, Arg)
+}
+
+// The apps that can be opened, A to Z by name: on a phone, every app with
+// an icon in its launcher (an app made with --app-home sees them all; its
+// icons drawn into PNG files once, again when an app's updated); on a
+// computer, the desktop's (its .desktop files', as a launcher finds them).
+list desktop.app desktop.apps {
+	list desktop.app Out
+	for Line in desktop_phone("apps", "").split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 3 && F[0].length > 0 {
+			desktop.app A
+			A.Name = F[0].copy
+			A.Id = F[1].copy
+			A.Icon = F[2].copy
+			Out.add A
+		}
+	}
+	// (by name, as a person reads them: capitals aside)
+	for i in Out.length {
+		long J = (long)i
+		while J > 0 && Out[J - 1].Name.lower > Out[J].Name.lower {
+			desktop.app T = Out[J].copy
+			Out[J] = Out[J - 1].copy
+			Out[J - 1] = T.copy
+			J--
+		}
+	}
+	return Out
+}
+
+// An app opened, by its id: true if it was
+bool desktop.launch const str &Id {
+	return desktop_phone("launch", Id) == "1"
+}
+
+// On a phone, Android's page for an app (its storage, permissions,
+// notifications, Force stop): true if it was shown. (On a computer, false.)
+bool desktop.app_info const str &Id {
+	return desktop_phone("app info", Id) == "1"
+}
+
+// On a phone, an app taken off it: Android asks the person first (true if
+// it was asked). (On a computer, false.)
+bool desktop.uninstall const str &Id {
+	return desktop_phone("uninstall", Id) == "1"
+}
+
+// On a phone, one of Android's own panels or pages, by a word: "wifi",
+// "internet", "bluetooth", "display", "sound", "battery", "do not disturb",
+// "wallpaper", "home" (the default home screen chosen), "apps",
+// "notifications" and "quick settings" (the status bar pulled down), or
+// "settings": true if it was shown. (On a computer, false.)
+bool desktop.open_system const str &Which {
+	return desktop_phone("system", Which) == "1"
+}
+
+// Whether the phone has a torch it can turn on (its camera's flash)
+bool desktop.has_torch {
+	return desktop_phone("torch", "") != ""
+}
+
+// Whether the torch is on
+bool desktop.torch_on {
+	return desktop_phone("torch", "") == "1"
+}
+
+// The torch turned on or off: true if it could be
+bool desktop.set_torch bool On {
+	return desktop_phone("torch", On ? "on" : "off") != ""
+}
+
+// The phone's media volume, 0 to 100 (-1 where it can't be found: a computer)
+int desktop.volume {
+	str V = desktop_phone "volume", ""
+	return V.is_int ? V.to_int : -1
+}
+
+// The phone's media volume set, 0 to 100
+void desktop.set_volume int Level {
+	int L = Level < 0 ? 0 : (Level > 100 ? 100 : Level)
+	desktop_phone "volume", L.text
+}
+
+// Whether Wi-Fi is "off", "on" (but not connected) or "connected" ("" on
+// a computer)
+str desktop.wifi {
+	return desktop_phone "wifi", ""
+}
+
+// Whether Bluetooth is "on" or "off" ("" where it can't be told)
+str desktop.bluetooth {
+	return desktop_phone "bluetooth", ""
+}
+
+// Whether Do not disturb is on
+bool desktop.do_not_disturb {
+	return desktop_phone("do not disturb", "") == "1"
+}
+

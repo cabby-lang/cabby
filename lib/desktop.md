@@ -97,3 +97,39 @@ Editor may show notifications.
 For more than this, on Linux, the [dbus](dbus.md) library talks to the
 notification server directly: actions (buttons), icons, urgency, and
 hearing when one's closed.
+
+## A home screen
+
+A home screen's apps, and what it asks of the phone. On a phone they're
+Android's (an app made with `--app-home` sees every app, android/README.md);
+on a computer the apps are the desktop's own, from its `.desktop` files,
+and the rest is the phone's alone (false, or nothing, there).
+
+| Call | What it does |
+|---|---|
+| `desktop.apps` | Every app that can be opened, A to Z: a `desktop.app` each, with `Name`, `Id` (`"package/activity"` on a phone; the `.desktop` file's name on a computer) and `Icon` (a PNG drawn once from the app's icon, or the desktop's icon file; `""` if none is found). |
+| `desktop.launch Id` | That app opened: `true` if it was. |
+| `desktop.app_info Id` | Android's page for it (storage, permissions, Force stop). |
+| `desktop.uninstall Id` | Taken off the phone, Android asking first. |
+| `desktop.open_system Which` | One of Android's panels or pages: `"wifi"`, `"internet"`, `"bluetooth"`, `"display"`, `"sound"`, `"battery"`, `"do not disturb"`, `"wallpaper"`, `"home"`, `"apps"`, `"notifications"` and `"quick settings"` (the status bar pulled down), or `"settings"`. |
+| `desktop.has_torch`, `desktop.torch_on`, `desktop.set_torch On` | The camera's flash, as a torch. |
+| `desktop.volume`, `desktop.set_volume Level` | The media volume, 0 to 100 (`-1` on a computer). |
+| `desktop.wifi` | `"off"`, `"on"` (not connected) or `"connected"`. |
+| `desktop.bluetooth` | `"on"` or `"off"` (`""` where it can't be told). |
+| `desktop.do_not_disturb` | Whether it's on. Android lets only its own page change it. |
+
+The screen's brightness is the [brightness](brightness.md) library's: on a
+phone, `brightness.set` works once the person has let the app change system
+settings (the first time, Android's page for that is shown instead).
+
+```cabby
+use desktop
+
+int main {
+	for A in desktop.apps {
+		println A.Name
+	}
+	return 0
+}
+```
+
