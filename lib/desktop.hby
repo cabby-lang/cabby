@@ -211,7 +211,7 @@ str desktop_phone const str &What, const str &Arg {
 }
 
 // The apps that can be opened, A to Z by name: on a phone, every app with
-// an icon in its launcher (an app made with --app-home sees them all; its
+// an icon in its launcher (an app that asks for them sees them all; its
 // icons drawn into PNG files once, again when an app's updated); on a
 // computer, the desktop's (its .desktop files', as a launcher finds them).
 list desktop.app desktop.apps {

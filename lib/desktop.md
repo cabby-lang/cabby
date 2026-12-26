@@ -101,7 +101,8 @@ hearing when one's closed.
 ## A home screen
 
 A home screen's apps, and what it asks of the phone. On a phone they're
-Android's (an app made with `--app-home` sees every app, android/README.md);
+Android's (an app that uses `desktop.apps` sees every app; `--app-home`
+makes it a home screen, android/README.md);
 on a computer the apps are the desktop's own, from its `.desktop` files,
 and the rest is the phone's alone (false, or nothing, there).
 

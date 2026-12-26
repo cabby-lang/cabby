@@ -677,14 +677,23 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	 * (Android 11's package visibility: those with a launcher's intent),
 	 * takes one off the phone (asked), pulls the status bar down, and
 	 * reads whether Wi-Fi and Bluetooth are on */
-	if (opt->app_home)
+	bool lists_apps = opt->app_home;
+	for (int i = 0; i < S->prog->files.len && !lists_apps; i++) {
+		const char *src = S->prog->files.items[i].src;
+		const char *path = S->prog->files.items[i].path;
+		if (src && path && !strstr(path, ".hby") && strstr(src, "desktop.apps"))
+			lists_apps = true;
+	}
+	/* (any app that lists them, desktop.apps: it sees them all) */
+	if (lists_apps)
 		fprintf(f, "  <queries>\n"
 			"    <intent>\n"
 			"      <action android:name=\"android.intent.action.MAIN\" />\n"
 			"      <category android:name=\"android.intent.category.LAUNCHER\" />\n"
 			"    </intent>\n"
-			"  </queries>\n"
-			"  <uses-permission android:name=\"android.permission.REQUEST_DELETE_PACKAGES\" />\n"
+			"  </queries>\n");
+	if (opt->app_home)
+		fprintf(f, "  <uses-permission android:name=\"android.permission.REQUEST_DELETE_PACKAGES\" />\n"
 			"  <uses-permission android:name=\"android.permission.EXPAND_STATUS_BAR\" />\n"
 			"  <uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" />\n"
 			"  <uses-permission android:name=\"android.permission.BLUETOOTH\" android:maxSdkVersion=\"30\" />\n"
