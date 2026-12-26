@@ -659,7 +659,10 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	if (opt->app_all_files)
 		fprintf(f, "  <uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" />\n"
 			"  <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" "
-			"android:maxSdkVersion=\"32\" />\n");
+			"android:maxSdkVersion=\"32\" />\n"
+			/* (an .apk opened from it: Android's package installer, once
+			 * the person allows it in Android's settings) */
+			"  <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n");
 	fprintf(f, "  <application android:label=\"");
 	xml_text(f, label);
 	fprintf(f, "\"%s android:icon=\"@mipmap/ic_launcher\" android:hasCode=\"true\"\n",
@@ -712,6 +715,10 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		fprintf(f, "      </intent-filter>\n");
 	}
 	fprintf(f, "    </activity>\n");
+	/* (a file handed to another app to open, by desktop.open: CabbyFiles,
+	 * which no other app reaches but by an address it's given) */
+	fprintf(f, "    <provider android:name=\"org.cabby.app.CabbyFiles\" android:authorities=\"%s.cabbyfiles\"\n"
+		"        android:exported=\"false\" android:grantUriPermissions=\"true\" />\n", id);
 	/* (an alarm going off: rung by CabbyAlarm, as a notification that opens the app) */
 	if (alarms_used)
 		fprintf(f, "    <receiver android:name=\"org.cabby.app.CabbyAlarm\" android:exported=\"false\" />\n");

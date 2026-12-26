@@ -313,6 +313,26 @@ public class CabbyActivity extends SDLActivity {
 	// ---- use pdfs (CabbyPdf.java, through runtime/pdfs_android.h): found
 	// from the activity's class, which any thread's JNI can reach
 
+	// a file opened in the app Android chooses for its kind (or asks which,
+	// if there's more than one, or none's chosen): handed over as a
+	// content:// address it may read (CabbyFiles), with its kind. An .apk:
+	// Android's package installer (once the person's allowed this app to
+	// install apps, which Android asks about). False if no app opens it.
+	public boolean cabbyOpenFile(String path) {
+		try {
+			String kind = CabbyFiles.kind(path);
+			Intent i = new Intent(Intent.ACTION_VIEW);
+			i.setDataAndType(CabbyFiles.address(this, path), kind != null ? kind : "*/*");
+			i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+			android.util.Log.i("cabby", "opening " + path + " as " + kind);
+			startActivity(kind != null ? i : Intent.createChooser(i, null));
+			return true;
+		} catch (Exception e) {
+			android.util.Log.i("cabby", "nothing opens " + path + ": " + e);
+			return false;
+		}
+	}
+
 	public static int cabbyPdfOpen(String path) { return CabbyPdf.open(path); }
 	public static String cabbyPdfProblem() { return CabbyPdf.problem; }
 	public static void cabbyPdfClose(int id) { CabbyPdf.close(id); }
