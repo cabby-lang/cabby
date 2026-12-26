@@ -3894,7 +3894,9 @@ phone is Android's own picker, and what's written is written back to the
 place chosen (to a file opened with it, too); and Home pressed while a home
 screen shows is the `"home"` key; and a canvas's `flinging`, `pan_speed_x`
 and `pan_speed_y`, and `stop_fling`, so a page can snap into place as the
-finger lifts, not after the fling's slow end.
+finger lifts, not after the fling's slow end; and on a phone, a program's own
+page given to a view before it had its size (Cabweb's History, Sync and
+Downloads, in a new tab) is given again once it has, not shown zoomed in.
 
 ## Along the way (dates not recorded)
 
