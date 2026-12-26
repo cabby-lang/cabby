@@ -322,19 +322,35 @@ int64_t cby_desktop_notify(const char *app, const char *title, const char *body,
 int cby_desktop_open(const char *what)
 {
 #ifdef __ANDROID__
-	/* (on a phone, what Android opens it with: SDL's way of asking, in the
-	 * app's own SDL) */
+	/* (on a phone, what Android opens it with: a file handed over with
+	 * its kind, as a content:// address the app it goes to may read
+	 * (CabbyActivity.cabbyOpenFile: an .apk to the package installer); a
+	 * web address by SDL's way of asking, in the app's own SDL) */
 	{
 		void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
-		bool (*open_url)(const char *) = sdl ? (bool (*)(const char *))dlsym(sdl, "SDL_OpenURL") : NULL;
-		if (!open_url)
-			return 0;
 		if (what[0] == '/') {
-			char url[4200];
-			snprintf(url, sizeof url, "file://%s", what);
-			return open_url(url);
+			void *(*get_env)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
+			void *(*get_activity)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidActivity") : NULL;
+			JNIEnv *env = get_env ? get_env() : NULL;
+			jobject activity = env && get_activity ? get_activity() : NULL;
+			if (!env || !activity)
+				return 0;
+			jclass cls = (*env)->GetObjectClass(env, activity);
+			jmethodID m = (*env)->GetMethodID(env, cls, "cabbyOpenFile", "(Ljava/lang/String;)Z");
+			int ok = 0;
+			if (m) {
+				jstring p = (*env)->NewStringUTF(env, what);
+				ok = (*env)->CallBooleanMethod(env, activity, m, p) ? 1 : 0;
+				(*env)->DeleteLocalRef(env, p);
+			}
+			if ((*env)->ExceptionCheck(env))
+				(*env)->ExceptionClear(env);
+			(*env)->DeleteLocalRef(env, cls);
+			(*env)->DeleteLocalRef(env, activity);
+			return ok;
 		}
-		return open_url(what);
+		bool (*open_url)(const char *) = sdl ? (bool (*)(const char *))dlsym(sdl, "SDL_OpenURL") : NULL;
+		return open_url ? open_url(what) : 0;
 	}
 #endif
 	const char *argv[] = { instead("CABBY_OPENER", as_mac() ? "open" : "xdg-open"), what, NULL };
