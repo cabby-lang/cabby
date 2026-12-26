@@ -6355,6 +6355,7 @@ static Uint64 touch_down_at;       /* when it went down */
 static int touch_held;             /* held still long enough: a long press, given */
 #define HOLD_MS 500
 static int64_t fling_on;
+static int in_fling;               /* (a pan the fling made, not a finger) */
 static struct { SDL_FingerID id; double x, y; } fingers[2];
 static int nfingers;
 static double pinch_last;          /* the fingers' distance, last */
@@ -6521,7 +6522,9 @@ static int touch_tick(void)
 		return 1;
 	touch_at = now;
 	double slow = exp(-dt / 0.33);
+	in_fling = 1;
 	pan_by(fling_on, fling_vx * dt, fling_vy * dt);
+	in_fling = 0;
 	fling_vx *= slow;
 	fling_vy *= slow;
 	if (hypot(fling_vx, fling_vy) < 20.0)
@@ -6533,6 +6536,12 @@ void cby_gui_canvas_on_pan(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)
 void cby_gui_canvas_on_pinch(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->pinched = (Handler){ obj, fn }; }
 void cby_gui_canvas_on_hold(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->hold = (Handler){ obj, fn }; }
 double cby_gui_canvas_pan_dx(int64_t id) { return item(id, K_CANVAS)->pan_dx; }
+/* whether this pan is the fling's, the finger lifted; and how fast it's
+ * going (points a second); the fling stopped, for a canvas that settles
+ * by itself (a page snapped into place) */
+int cby_gui_canvas_flinging(int64_t id) { item(id, K_CANVAS); return in_fling && fling_on == id; }
+double cby_gui_canvas_pan_speed(int64_t id, int y) { item(id, K_CANVAS); return y ? fling_vy : fling_vx; }
+void cby_gui_canvas_stop_fling(int64_t id) { item(id, K_CANVAS); if (fling_on == id) fling_on = 0; }
 double cby_gui_canvas_pan_dy(int64_t id) { return item(id, K_CANVAS)->pan_dy; }
 double cby_gui_canvas_pinch_scale(int64_t id) { return item(id, K_CANVAS)->pinch_scale; }
 double cby_gui_canvas_pinch_x(int64_t id) { return item(id, K_CANVAS)->pinch_x; }

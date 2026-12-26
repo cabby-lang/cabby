@@ -670,7 +670,10 @@ touch screen:
 `pan_dx` and `pan_dy` are how far the finger moved since the last call,
 in points; lifted while it's moving, it goes on a little, slowing (a
 fling), with more calls. `pinch_scale` is how much the fingers moved
-apart since the last call (more than 1: apart, to zoom in). A finger
+apart since the last call (more than 1: apart, to zoom in). `flinging` says
+whether a call is the fling's (the finger lifted), `pan_speed_x` and
+`pan_speed_y` how fast it's going (points a second), and `stop_fling` ends
+it: a page snapped into place as the finger leaves, say. A finger
 held still for half a second is a long press (`on_hold`, with `mouse_x`
 and `mouse_y` where it is), given while it's still down, as a phone's
 are: the tap it would have been isn't given then, and it doesn't pan
