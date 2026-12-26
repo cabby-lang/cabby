@@ -5484,6 +5484,12 @@ static void key_down(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		if (it->keyed.fn) {
 			char cname[16];
 			gui_key_name(k, mods, cname, sizeof cname);
+			/* (a phone's keyboard, typing into it: a character comes as
+			 * the text it made (text_typed), not as this key too, which
+			 * gave each letter twice: "eexxaammppllee") */
+			int types = cname[0] && !cname[1] && cname[0] >= ' ' && cname[0] < 127 && !(mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT));
+			if (types && phone_canvas_typing(it->win))
+				break;
 			if (cname[0])
 				canvas_key(id, cname);
 		}
