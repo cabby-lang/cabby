@@ -65,7 +65,7 @@ grep -E "cabby|SDL|AndroidRuntime|DEBUG" out/logcat.txt | grep -v glBind | tail 
 adb shell dumpsys notification --noredact 2>/dev/null | grep -E "Hello from Cabby|android.title" | head -5 > out/notification.txt
 cat out/notification.txt
 fail=0
-WANT=("android: files kept in the app's folder" "android: database kept in a database" "android: process said from a process on Linux and ended with 0" "android: shown" "android: downloaded true" "android: kept sesame" "android: notified true")
+WANT=("android: files kept in the app's folder" "android: database kept in a database" "android: process said from a process on Linux and ended with 0" "android: shown" "android: downloaded true" "android: kept sesame" "android: notified true" "android: apps true icons true volume true")
 [ -n "${TAP_BOX:-}" ] && WANT+=("android: clicked 1 Ada")
 grep -q "Hello from Cabby" out/notification.txt && echo "ok: Android shows the notification" || { echo "MISSING: the notification, in Android's list"; fail=1; }
 for want in "${WANT[@]}"; do

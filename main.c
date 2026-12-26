@@ -53,6 +53,7 @@ static void usage(FILE *f)
 		"                                               any): each shared file's an argument\n"
 		"                            --app-all-files    it may see every file on the phone (a file browser: Android\n"
 		"                                               asks the person first, in its settings)\n"
+		"                            --app-home         a home screen: offered as the phone's Home, seeing every app\n"
 		"  --check <file>        type- and ownership-check only\n"
 		"  --missing [file]      what Cabby's libraries need that isn't installed (a program's, or all),\n"
 		"                        and the package for each\n"
@@ -163,7 +164,7 @@ int main(int argc, char **argv)
 	bool wasm = false;
 	bool android = false;
 	const char *app_name = NULL, *app_id = NULL, *app_version = NULL, *app_opens = NULL, *app_shared = NULL;
-	bool app_all_files = false;
+	bool app_all_files = false, app_home = false;
 	bool release = false;
 	int prog_argc = 0;
 	char **prog_argv = NULL;
@@ -241,6 +242,10 @@ int main(int argc, char **argv)
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--app-opens") == 0 && i + 1 < argc) {
 			app_opens = argv[++i];
+			continue;
+		}
+		if (mode == MODE_COMPILE && strcmp(a, "--app-home") == 0) {
+			app_home = true;
 			continue;
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--app-shared") == 0 && i + 1 < argc) {
@@ -364,7 +369,7 @@ int main(int argc, char **argv)
 		break;
 	}
 	case MODE_COMPILE: {
-		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id, app_version, release, app_opens, app_all_files, app_shared };
+		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id, app_version, release, app_opens, app_all_files, app_shared, app_home };
 		rc = compile_program(&sema, path, &co);
 		break;
 	}

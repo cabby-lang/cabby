@@ -1,0 +1,286 @@
+package org.cabby.app;
+
+// What a home screen asks of the phone (desktop.apps, desktop.launch,
+// desktop.open_system, desktop.torch and the rest): its apps, with their
+// names and icons; one opened, its settings, or taken off; Android's own
+// panels and settings; the torch, the volume and the brightness; and
+// whether Wi-Fi, Bluetooth and Do not disturb are on. Each is asked by a
+// word, and answered in words (CabbyActivity.cabbyPhone).
+
+import android.app.Activity;
+import android.app.NotificationManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.lang.reflect.Method;
+import java.util.List;
+
+class CabbyPhone {
+	private static String torchCamera;
+	private static volatile boolean torchOn;
+	private static boolean torchWatched;
+
+	static String ask(Activity a, String what, String arg) {
+		try {
+			switch (what) {
+			case "apps": return apps(a);
+			case "launch": return launch(a, arg);
+			case "app info": return start(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+				Uri.fromParts("package", pkg(arg), null)));
+			case "uninstall": return start(a, new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg(arg))));
+			case "system": return system(a, arg);
+			case "torch": return torch(a, arg);
+			case "volume": return volume(a, arg);
+			case "brightness": return brightness(a, arg);
+			case "wifi": return wifi(a);
+			case "bluetooth": return bluetooth(a);
+			case "do not disturb": {
+				NotificationManager nm = (NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE);
+				return nm != null && nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL ? "1" : "0";
+			}
+			}
+		} catch (Exception e) {
+			return "";
+		}
+		return "";
+	}
+
+	private static String pkg(String id) {
+		int slash = id.indexOf('/');
+		return slash < 0 ? id : id.substring(0, slash);
+	}
+
+	private static String start(Activity a, Intent i) {
+		i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+		try {
+			a.startActivity(i);
+			return "1";
+		} catch (ActivityNotFoundException | SecurityException e) {
+			return "";
+		}
+	}
+
+	// ---- the apps that can be opened: "name<TAB>package/activity<TAB>icon"
+	// a line each, the icons drawn once into PNGs in the cache (again when
+	// the app's updated)
+
+	private static String apps(Activity a) {
+		PackageManager pm = a.getPackageManager();
+		Intent main = new Intent(Intent.ACTION_MAIN);
+		main.addCategory(Intent.CATEGORY_LAUNCHER);
+		List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
+		File dir = new File(a.getCacheDir(), "app-icons");
+		dir.mkdirs();
+		int size = (int) (72 * a.getResources().getDisplayMetrics().density);
+		size = size < 96 ? 96 : (size > 256 ? 256 : size);
+		StringBuilder out = new StringBuilder();
+		String me = a.getPackageName();
+		for (ResolveInfo r : found) {
+			if (r.activityInfo == null)
+				continue;
+			String p = r.activityInfo.packageName;
+			String id = p + "/" + r.activityInfo.name;
+			CharSequence label = r.loadLabel(pm);
+			String name = label == null ? p : label.toString().replace('\t', ' ').replace('\n', ' ').trim();
+			long updated = 0;
+			try {
+				PackageInfo info = pm.getPackageInfo(p, 0);
+				updated = info.lastUpdateTime;
+			} catch (Exception e) {
+			}
+			File icon = new File(dir, (id.replace('/', '_') + "-" + updated + ".png"));
+			if (!icon.exists()) {
+				try {
+					Drawable d = r.loadIcon(pm);
+					Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+					Canvas c = new Canvas(b);
+					d.setBounds(0, 0, size, size);
+					d.draw(c);
+					File tmp = new File(dir, icon.getName() + ".new");
+					FileOutputStream f = new FileOutputStream(tmp);
+					b.compress(Bitmap.CompressFormat.PNG, 100, f);
+					f.close();
+					tmp.renameTo(icon);
+				} catch (Exception e) {
+					icon = null;
+				}
+			}
+			if (p.equals(me))
+				continue;
+			out.append(name).append('\t').append(id).append('\t').append(icon == null ? "" : icon.getPath()).append('\n');
+		}
+		return out.toString();
+	}
+
+	private static String launch(Activity a, String id) {
+		ComponentName c = ComponentName.unflattenFromString(id);
+		Intent i;
+		if (c != null) {
+			i = new Intent(Intent.ACTION_MAIN);
+			i.addCategory(Intent.CATEGORY_LAUNCHER);
+			i.setComponent(c);
+		} else {
+			i = a.getPackageManager().getLaunchIntentForPackage(id);
+			if (i == null)
+				return "";
+		}
+		i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+		return start(a, i);
+	}
+
+	// ---- Android's own panels and settings, by a word
+
+	private static String system(Activity a, String which) {
+		boolean q = Build.VERSION.SDK_INT >= 29;
+		switch (which) {
+		case "notifications":
+		case "quick settings":
+			try {
+				Object bar = a.getSystemService("statusbar");
+				Method m = bar.getClass().getMethod(which.equals("notifications") ? "expandNotificationsPanel" : "expandSettingsPanel");
+				m.invoke(bar);
+				return "1";
+			} catch (Exception e) {
+				return start(a, new Intent(Settings.ACTION_SETTINGS));
+			}
+		case "wifi": return start(a, new Intent(q ? Settings.Panel.ACTION_WIFI : Settings.ACTION_WIFI_SETTINGS));
+		case "internet": return start(a, new Intent(q ? Settings.Panel.ACTION_INTERNET_CONNECTIVITY : Settings.ACTION_WIRELESS_SETTINGS));
+		case "bluetooth": return start(a, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+		case "display": return start(a, new Intent(Settings.ACTION_DISPLAY_SETTINGS));
+		case "sound": return start(a, new Intent(q ? Settings.Panel.ACTION_VOLUME : Settings.ACTION_SOUND_SETTINGS));
+		case "battery": return start(a, new Intent(Intent.ACTION_POWER_USAGE_SUMMARY));
+		case "do not disturb": {
+			String r = start(a, new Intent("android.settings.ZEN_MODE_SETTINGS"));
+			return r.length() > 0 ? r : start(a, new Intent(Settings.ACTION_SOUND_SETTINGS));
+		}
+		case "wallpaper": return start(a, Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"));
+		case "home": return start(a, new Intent(Settings.ACTION_HOME_SETTINGS));
+		case "apps": return start(a, new Intent(Settings.ACTION_APPLICATION_SETTINGS));
+		case "brightness": return start(a, new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+			Uri.parse("package:" + a.getPackageName())));
+		default: return start(a, new Intent(Settings.ACTION_SETTINGS));
+		}
+	}
+
+	// ---- the torch: "on", "off", or "" to ask ("1" on, "0" off, "" none)
+
+	private static String torch(Activity a, String arg) throws Exception {
+		CameraManager cm = (CameraManager) a.getSystemService(Context.CAMERA_SERVICE);
+		if (cm == null)
+			return "";
+		if (torchCamera == null) {
+			for (String id : cm.getCameraIdList()) {
+				Boolean flash = cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+				if (flash != null && flash) {
+					torchCamera = id;
+					break;
+				}
+			}
+			if (torchCamera == null)
+				return "";
+		}
+		if (!torchWatched) {
+			torchWatched = true;
+			cm.registerTorchCallback(new CameraManager.TorchCallback() {
+				@Override
+				public void onTorchModeChanged(String id, boolean on) {
+					if (id.equals(torchCamera))
+						torchOn = on;
+				}
+			}, new Handler(Looper.getMainLooper()));
+		}
+		if (arg.equals("on") || arg.equals("off")) {
+			cm.setTorchMode(torchCamera, arg.equals("on"));
+			torchOn = arg.equals("on");
+		}
+		return torchOn ? "1" : "0";
+	}
+
+	// ---- the media volume, 0 to 100: arg "" asks, a number sets it
+
+	private static String volume(Activity a, String arg) {
+		AudioManager am = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
+		if (am == null)
+			return "";
+		int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+		if (arg.length() > 0 && max > 0) {
+			int v = Math.max(0, Math.min(100, Integer.parseInt(arg)));
+			am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(v * max / 100.0f), 0);
+		}
+		int now = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+		return max > 0 ? String.valueOf(Math.round(now * 100.0f / max)) : "";
+	}
+
+	// ---- the screen's brightness, 0 to 100: set only where the person's
+	// let the app change system settings ("0" if not: Android's page for
+	// it is shown then)
+
+	private static String brightness(Activity a, String arg) throws Exception {
+		if (arg.length() > 0) {
+			if (!Settings.System.canWrite(a)) {
+				system(a, "brightness");
+				return "0";
+			}
+			int v = Math.max(0, Math.min(100, Integer.parseInt(arg)));
+			Settings.System.putInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE,
+				Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+			Settings.System.putInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, Math.round(v * 255 / 100.0f));
+			return "1";
+		}
+		int b = Settings.System.getInt(a.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS);
+		return String.valueOf(Math.round(b * 100.0f / 255));
+	}
+
+	// ---- Wi-Fi: "off", "on" (not connected), or "connected"
+
+	private static String wifi(Activity a) {
+		WifiManager wm = (WifiManager) a.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+		if (wm == null)
+			return "";
+		if (!wm.isWifiEnabled())
+			return "off";
+		ConnectivityManager cm = (ConnectivityManager) a.getSystemService(Context.CONNECTIVITY_SERVICE);
+		if (cm != null) {
+			Network n = cm.getActiveNetwork();
+			NetworkCapabilities c = n == null ? null : cm.getNetworkCapabilities(n);
+			if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+				return "connected";
+		}
+		return "on";
+	}
+
+	private static String bluetooth(Activity a) {
+		try {
+			BluetoothManager bm = (BluetoothManager) a.getSystemService(Context.BLUETOOTH_SERVICE);
+			BluetoothAdapter ad = bm == null ? null : bm.getAdapter();
+			if (ad == null)
+				return "";
+			return ad.isEnabled() ? "on" : "off";
+		} catch (SecurityException e) {
+			return "";
+		}
+	}
+}

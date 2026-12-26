@@ -967,6 +967,24 @@ static void layout(int64_t win)
 	int ww, wh;
 	SDL_GetWindowSize(w->sw, &ww, &wh);
 	int top = bar_h(win), m = margin_of(win);
+#ifdef __ANDROID__
+	/* (a phone that draws the app under its status bar and its buttons,
+	 * as Android 15 does: the contents kept clear of them, between the
+	 * safe area's top and foot. Its sides, which say where Android's Back
+	 * gesture is, aren't room taken) */
+	{
+		SDL_Rect safe;
+		if (w->sw && SDL_GetWindowSafeArea(w->sw, &safe)) {
+			float s = phone_scale(w->sw);
+			int above = (int)(safe.y / s + 0.5f);
+			int below = safe.h > 0 ? wh - (int)((safe.y + safe.h) / s + 0.5f) : 0;
+			if (above > 0 && above < wh / 4)
+				top += above;
+			if (below > 0 && below < wh / 4)
+				wh -= below;
+		}
+	}
+#endif
 	place(w->box, m, top + m, ww - 2 * m, wh - top - 2 * m);
 	for (int i = 0; i < w->nfloats; i++) {
 		Item *f = &items[w->floats[i] - 1];
@@ -2170,7 +2188,14 @@ static void file_dialog(int64_t win, int kind, const char *suggested, void *obj,
 	/* (a test's script: only a chooser it names, CABBY_CHOOSER) */
 	if ((!scripted() || getenv("CABBY_CHOOSER")) && chooser_open(win, kind == D_SAVE, suggested, (Handler){ obj, fn }))
 		return;
-	if (files_ours()) {
+	/* (on a phone, a file to open: Android's own picker, which reaches
+	 * all of the phone's files, its Downloads and its other apps' (cloud
+	 * drives); ours sees only the app's own folder there) */
+	int phone_open = 0;
+#ifdef __ANDROID__
+	phone_open = kind == D_OPEN && !scripted() && !(getenv("CABBY_FILE_DIALOG") && strcmp(getenv("CABBY_FILE_DIALOG"), "sheet") == 0);
+#endif
+	if (!phone_open && files_ours()) {
 		files_open(win, kind == D_SAVE, suggested, (Handler){ obj, fn });
 		return;
 	}
@@ -2192,6 +2217,41 @@ static void file_dialog(int64_t win, int kind, const char *suggested, void *obj,
 		SDL_ShowSaveFileDialog(on_file, NULL, w->sw, NULL, 0, suggested && *suggested ? suggested : NULL);
 }
 
+#ifdef __ANDROID__
+/* a file Android's picker chose (content://...): copied into the app's
+ * cache, a path the program can read (CabbyActivity.cabbyCopiedIn) */
+static char *phone_copied_in(const char *uri)
+{
+	void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+	void *(*get_env)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
+	void *(*get_activity)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidActivity") : NULL;
+	JNIEnv *env = get_env ? get_env() : NULL;
+	jobject act = env && get_activity ? get_activity() : NULL;
+	if (!act)
+		return NULL;
+	char *out = NULL;
+	jclass cls = (*env)->GetObjectClass(env, act);
+	jmethodID m = (*env)->GetStaticMethodID(env, cls, "cabbyCopiedIn", "(Ljava/lang/String;)Ljava/lang/String;");
+	if (m) {
+		jstring u = (*env)->NewStringUTF(env, uri);
+		jstring r = (jstring)(*env)->CallStaticObjectMethod(env, cls, m, u);
+		if (!(*env)->ExceptionCheck(env) && r) {
+			const char *c = (*env)->GetStringUTFChars(env, r, NULL);
+			out = c ? strdup(c) : NULL;
+			if (c)
+				(*env)->ReleaseStringUTFChars(env, r, c);
+			(*env)->DeleteLocalRef(env, r);
+		}
+		(*env)->DeleteLocalRef(env, u);
+	}
+	if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, act);
+	return out;
+}
+#endif
+
 static void file_answered(void)
 {
 	SDL_LockMutex(answer_lock);
@@ -2199,6 +2259,13 @@ static void file_answered(void)
 	answer.path = NULL;
 	answer.ready = 0;
 	SDL_UnlockMutex(answer_lock);
+#ifdef __ANDROID__
+	if (path && strncmp(path, "content://", 10) == 0) {
+		char *copy = phone_copied_in(path);
+		free(path);
+		path = copy;
+	}
+#endif
 	if (path && window_alive(answer.win)) {
 		set_chosen(answer.win, path);
 		call(answer.h, answer.win);
@@ -3683,6 +3750,13 @@ static void set_focus(int64_t win, int64_t id)
 	}
 	int editing = id && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA || items[id - 1].kind == K_NUMBER ||
 			     items[id - 1].kind == K_PAGE);
+#ifdef __APPLE__
+	/* (a Mac's page, WKWebView, takes the keys itself: SDL's typing on as
+	 * well, its keys were read twice, so a page's password box, which
+	 * macOS gives the keys to in a way of its own, had every letter twice) */
+	if (id && items[id - 1].kind == K_PAGE)
+		editing = 0;
+#endif
 #ifdef __ANDROID__
 	if (id && items[id - 1].kind == K_CANVAS && items[id - 1].typing)
 		editing = 1;   /* (typed into: the phone's keyboard, as for a text box) */
@@ -6410,6 +6484,7 @@ static void handle(SDL_Event *e)
 	int64_t win = 0;
 	switch (e->type) {
 	case SDL_EVENT_WINDOW_CLOSE_REQUESTED: case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
+	case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
 	case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: case SDL_EVENT_WINDOW_MOUSE_LEAVE:
 	case SDL_EVENT_WINDOW_FOCUS_GAINED: case SDL_EVENT_WINDOW_FOCUS_LOST:
 		win = window_of(e->window.windowID);
@@ -6471,7 +6546,7 @@ static void handle(SDL_Event *e)
 		SDL_SetRenderScale(w->r, w->density, w->density);
 		w->dirty = 1;
 		break;
-	case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED:
+	case SDL_EVENT_WINDOW_RESIZED: case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
 		w->dirty = 1;
 		break;
 	case SDL_EVENT_WINDOW_MOUSE_LEAVE: {
