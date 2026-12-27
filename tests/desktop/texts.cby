@@ -19,5 +19,11 @@ int main int Argc, str Argv[] {
 	println "found", messages.search("GUITAR").length, messages.search("nothing like it").length
 	println "new", messages.send("+61499000000", "Hi"), messages.conversations.length
 	println "contacts", messages.contacts.length, messages.contacts[0].Name
+	println "read", messages.mark_read(2)
+	for C in messages.conversations {
+		if C.Thread == 2 {
+			println "unread now", C.Unread
+		}
+	}
 	return 0
 }

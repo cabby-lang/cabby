@@ -13,6 +13,7 @@
 // The full reference is desktop.md, next to this file.
 
 use addresses
+use shell
 
 // ---- the C side (runtime/desktop.c)
 
@@ -76,6 +77,36 @@ bool desktop.open const str &What {
 // a program given its path, in its place). true if it was.
 bool desktop.share const str &Path, const str &Title {
 	return cby_desktop_share(Path, Title) != 0
+}
+
+// Whether this app is the phone's default for a role: "browser", "sms",
+// "home", "dialer" or "assistant". On a computer, whether
+// $CABBY_DEFAULT_APPS names it (a test's: "browser sms").
+bool desktop.is_default const str &Role {
+	str Said = desktop_phone "is default", Role
+	if Said != "" {
+		return Said == "1"
+	}
+	if shell.has "CABBY_DEFAULT_APPS" {
+		for R in shell.get("CABBY_DEFAULT_APPS").replace(",", " ").split " " {
+			if R == Role {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Asks the person to make this app the phone's default for a role
+// (Android's own question; for the assistant, its page of default apps):
+// true if it already is. Ask is_default again once they've answered. On a
+// computer, nothing asked: whether it is.
+bool desktop.ask_default const str &Role {
+	str Said = desktop_phone "ask default", Role
+	if Said != "" {
+		return Said == "1"
+	}
+	return desktop.is_default Role
 }
 
 // true on a Mac, false on Linux: for the rare thing that has to differ

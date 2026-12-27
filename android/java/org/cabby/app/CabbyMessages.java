@@ -14,6 +14,7 @@ package org.cabby.app;
 import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
@@ -51,6 +52,7 @@ class CabbyMessages {
 		case "sms search": return allowed(a) ? search(a, arg) : "";
 		case "sms send": return send(a, arg);
 		case "sms contacts": return contacts(a);
+		case "sms read": return markRead(a, arg);
 		}
 		return "";
 	}
@@ -211,18 +213,76 @@ class CabbyMessages {
 	// "number<TAB>words": sent (as several parts, if it's long)
 	private static String send(Context c, String arg) {
 		int tab = arg.indexOf('\t');
-		if (tab <= 0 || c.checkSelfPermission("android.permission.SEND_SMS") != PackageManager.PERMISSION_GRANTED)
+		if (tab <= 0)
 			return "";
 		String number = arg.substring(0, tab);
 		String words = arg.substring(tab + 1).replace('\u001e', '\n');
+		return sendNow(c, number, words) ? "1" : "";
+	}
+
+	// a text sent; kept in the phone's store as sent, by this app if it's
+	// the default messages app (Android keeps others' itself)
+	static boolean sendNow(Context c, String number, String words) {
+		if (c.checkSelfPermission("android.permission.SEND_SMS") != PackageManager.PERMISSION_GRANTED)
+			return false;
 		try {
 			SmsManager sms = Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
 			ArrayList<String> parts = sms.divideMessage(words);
 			sms.sendMultipartTextMessage(number, null, parts, null, null);
+			if (isDefault(c)) {
+				android.content.ContentValues v = new android.content.ContentValues();
+				v.put("address", number);
+				v.put("body", words);
+				v.put("date", System.currentTimeMillis());
+				v.put("read", 1);
+				v.put("seen", 1);
+				v.put("type", 2);
+				c.getContentResolver().insert(Uri.parse("content://sms/sent"), v);
+			}
 			changes++;
-			return "1";
+			return true;
 		} catch (Exception e) {
 			android.util.Log.i("cabby", "couldn't send: " + e);
+			return false;
+		}
+	}
+
+	static void changed() {
+		changes++;
+	}
+
+	// a number's name, as the contacts have it (or the number)
+	static String nameOf(Context c, String number) {
+		String k = contact(c, number);
+		int tab = k.indexOf('\t');
+		String name = tab > 0 ? k.substring(0, tab) : "";
+		return name.isEmpty() ? number : name.replace('\u001e', ' ');
+	}
+
+	// ---- the phone's default messages app (an app made with --app-sms)
+
+	static boolean isDefault(Context c) {
+		try {
+			String pkg = android.provider.Telephony.Sms.getDefaultSmsPackage(c);
+			return pkg != null && pkg.equals(c.getPackageName());
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	// a conversation's texts marked read (only the default messages app may)
+	private static String markRead(Context c, String thread) {
+		if (!isDefault(c))
+			return "";
+		try {
+			android.content.ContentValues v = new android.content.ContentValues();
+			v.put("read", 1);
+			v.put("seen", 1);
+			int n = c.getContentResolver().update(SMS, v, "thread_id = ? AND read = 0", new String[] { thread });
+			if (n > 0)
+				changes++;
+			return "1";
+		} catch (Exception e) {
 			return "";
 		}
 	}

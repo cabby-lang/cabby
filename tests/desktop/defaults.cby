@@ -1,0 +1,9 @@
+// defaults.cby -- whether it's the phone's default app for a role (on a
+// computer, a test's: $CABBY_DEFAULT_APPS)
+use desktop
+
+int main int Argc, str Argv[] {
+	println "browser", desktop.is_default("browser"), "sms", desktop.is_default("sms"), "home", desktop.is_default("home")
+	println "asked", desktop.ask_default("sms")
+	return 0
+}

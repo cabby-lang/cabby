@@ -63,6 +63,8 @@ class CabbyPhone {
 			case "notices allowed": return CabbyNotices.allowed(a) ? "1" : "0";
 			case "open notice": return CabbyNotices.open(arg);
 			case "dismiss notice": return CabbyNotices.dismiss(arg);
+			case "is default": return isDefault(a, arg) ? "1" : "0";
+			case "ask default": return askDefault(a, arg);
 			case "publish": return publish(a, arg);
 			case "published": return published(a, arg);
 			case "do not disturb": {
@@ -74,6 +76,55 @@ class CabbyPhone {
 			return "";
 		}
 		return "";
+	}
+
+	// ---- the phone's default apps: "browser", "sms", "home", "dialer"
+	// (desktop.is_default, desktop.ask_default)
+
+	private static String role(String name) {
+		switch (name) {
+		case "browser": return "android.app.role.BROWSER";
+		case "sms": return "android.app.role.SMS";
+		case "home": return "android.app.role.HOME";
+		case "dialer": return "android.app.role.DIALER";
+		case "assistant": return "android.app.role.ASSISTANT";
+		}
+		return null;
+	}
+
+	private static boolean isDefault(Activity a, String name) {
+		String r = role(name);
+		if (r == null || Build.VERSION.SDK_INT < 29)
+			return false;
+		android.app.role.RoleManager rm = a.getSystemService(android.app.role.RoleManager.class);
+		return rm != null && rm.isRoleAvailable(r) && rm.isRoleHeld(r);
+	}
+
+	// Android's question (or, for a role it won't ask about, its page of
+	// default apps); "1" if it's already the default
+	private static String askDefault(final Activity a, String name) {
+		final String r = role(name);
+		if (r == null)
+			return "";
+		if (isDefault(a, name))
+			return "1";
+		a.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				try {
+					android.app.role.RoleManager rm = Build.VERSION.SDK_INT >= 29 ? a.getSystemService(android.app.role.RoleManager.class) : null;
+					if (rm != null && rm.isRoleAvailable(r) && !r.endsWith("ASSISTANT"))
+						a.startActivityForResult(rm.createRequestRoleIntent(r), 7310);
+					else
+						a.startActivity(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+					if (r.endsWith("SMS") && Build.VERSION.SDK_INT >= 33)
+						a.requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 7302);
+				} catch (Exception e) {
+					android.util.Log.i("cabby", "can't ask to be the default: " + e);
+				}
+			}
+		});
+		return "0";
 	}
 
 	private static String pkg(String id) {

@@ -65,7 +65,7 @@ public class CabbyActivity extends SDLActivity {
 		if (copied != null)
 			return new String[] { copied };
 		java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
-		if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+		if (Intent.ACTION_VIEW.equals(intent.getAction()) || Intent.ACTION_SENDTO.equals(intent.getAction())) {
 			if (intent.getData() != null)
 				uris.add(intent.getData());
 		} else if (Intent.ACTION_SEND.equals(intent.getAction())) {
@@ -142,6 +142,9 @@ public class CabbyActivity extends SDLActivity {
 			return uri.getPath();
 		// (a web address: itself, as a page on the home screen gives it)
 		if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
+			return uri.toString();
+		// (a text to write, from another app: sms:, smsto:, as it's given)
+		if (uri.getScheme() != null && uri.getScheme().matches("sms|smsto|mms|mmsto|tel"))
 			return uri.toString();
 		String name = null;
 		try (Cursor c = getContentResolver().query(uri, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
