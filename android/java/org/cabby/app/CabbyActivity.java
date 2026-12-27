@@ -419,6 +419,33 @@ public class CabbyActivity extends SDLActivity {
 		}
 	}
 
+	// a file handed to an app the person chooses, to send or keep (Android's
+	// share sheet: an email, a message, Drive, the printer), as a content://
+	// address it may read (CabbyFiles), with its kind. False if it can't be.
+	public boolean cabbyShareFile(String path, String title) {
+		try {
+			String kind = CabbyFiles.kind(path);
+			Uri u = CabbyFiles.address(this, path);
+			Intent i = new Intent(Intent.ACTION_SEND);
+			i.setType(kind != null ? kind : "application/octet-stream");
+			i.putExtra(Intent.EXTRA_STREAM, u);
+			if (title != null && title.length() > 0) {
+				i.putExtra(Intent.EXTRA_SUBJECT, title);
+				i.putExtra(Intent.EXTRA_TITLE, title);
+			}
+			i.setClipData(android.content.ClipData.newRawUri(title, u));
+			i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+			Intent chooser = Intent.createChooser(i, title != null && title.length() > 0 ? title : null);
+			chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+			android.util.Log.i("cabby", "sharing " + path + " as " + kind);
+			startActivity(chooser);
+			return true;
+		} catch (Exception e) {
+			android.util.Log.i("cabby", "can't share " + path + ": " + e);
+			return false;
+		}
+	}
+
 	public static int cabbyPdfOpen(String path) { return CabbyPdf.open(path); }
 	public static String cabbyPdfProblem() { return CabbyPdf.problem; }
 	public static void cabbyPdfClose(int id) { CabbyPdf.close(id); }

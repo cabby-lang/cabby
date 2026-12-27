@@ -18,6 +18,7 @@ use addresses
 
 extern long cby_desktop_notify str app, str title, str body, long replaces
 extern int cby_desktop_open str what
+extern int cby_desktop_share str path, str title
 extern void cby_desktop_set_app_name str name
 extern int cby_desktop_on_a_mac void
 extern int cby_desktop_add_to_home str name, str address, str icon
@@ -67,6 +68,14 @@ void desktop.set_app_name const str &Name {
 // with (a browser, the file manager, a picture viewer): true if it was.
 bool desktop.open const str &What {
 	return cby_desktop_open(What) != 0
+}
+
+// A file handed to what the person chooses, to send or keep: on a phone,
+// Android's share sheet (an email, a message, Drive, a printer), Title
+// its subject; on a computer, opened, as desktop.open does ($CABBY_SHARER,
+// a program given its path, in its place). true if it was.
+bool desktop.share const str &Path, const str &Title {
+	return cby_desktop_share(Path, Title) != 0
 }
 
 // true on a Mac, false on Linux: for the rare thing that has to differ

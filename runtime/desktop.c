@@ -357,6 +357,48 @@ int cby_desktop_open(const char *what)
 	return run(argv);
 }
 
+/* a file handed to what the person chooses, to send or keep: on a phone,
+ * Android's share sheet (CabbyActivity.cabbyShareFile); on a computer,
+ * opened (there's no share sheet: what opens it can send it, or print) */
+int cby_desktop_share(const char *path, const char *title)
+{
+#ifdef __ANDROID__
+	{
+		void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+		void *(*get_env)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
+		void *(*get_activity)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidActivity") : NULL;
+		JNIEnv *env = get_env ? get_env() : NULL;
+		jobject activity = env && get_activity ? get_activity() : NULL;
+		if (!env || !activity)
+			return 0;
+		jclass cls = (*env)->GetObjectClass(env, activity);
+		jmethodID m = (*env)->GetMethodID(env, cls, "cabbyShareFile", "(Ljava/lang/String;Ljava/lang/String;)Z");
+		int ok = 0;
+		if (m) {
+			jstring p = (*env)->NewStringUTF(env, path);
+			jstring t = (*env)->NewStringUTF(env, title ? title : "");
+			ok = (*env)->CallBooleanMethod(env, activity, m, p, t) ? 1 : 0;
+			(*env)->DeleteLocalRef(env, p);
+			(*env)->DeleteLocalRef(env, t);
+		}
+		if ((*env)->ExceptionCheck(env))
+			(*env)->ExceptionClear(env);
+		(*env)->DeleteLocalRef(env, cls);
+		(*env)->DeleteLocalRef(env, activity);
+		return ok;
+	}
+#endif
+	(void)title;
+	{
+		const char *sharer = getenv("CABBY_SHARER");
+		if (sharer && *sharer) {
+			const char *argv[] = { sharer, path, NULL };
+			return run(argv);
+		}
+	}
+	return cby_desktop_open(path);
+}
+
 /* ------------------------------------------------------------ the battery */
 
 typedef struct {
