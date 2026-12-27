@@ -355,6 +355,12 @@ grows to meet it.
   - [x] Recording sound (and its pitch, for a tuner), #178.
   - [x] Signing for release (a key of one's own), and an app's version.
   - [ ] The Play Store's format (.aab).
+  - [ ] Cabpatch Home: a recent apps view of its own (27 December 2026),
+    to think more about. *Android keeps the recents button (and the
+    swipe up and hold) for the phone maker's own launcher, so a home
+    screen can't take it over; Home's view would open from Home itself (a
+    swipe, say), listing the apps used last (UsageStatsManager, once the
+    person allows usage access), each tapped to go back to it.*
 - [ ] Microcontrollers.
 - [ ] Cabby on Docker, reached through a web browser.
 - [ ] *The name: cabby.readthedocs.io is EclecticIQ's Cabby, a Python

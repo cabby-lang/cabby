@@ -247,6 +247,7 @@ a section of their own.
 | 1.117.0 | 26 December | a home screen: desktop.apps (icons and all), launch, app info, uninstall, Android's panels, the torch, the volume and the brightness on a phone; --app-home; a phone's status bar and buttons kept clear of; Android's own picker for a file to open; a Mac's page password box typed into once |
 | 1.118.0 | 27 December | the messages library (a phone's texts); the phone's notifications; words shared between the Cabby apps; Android's picker to save; Home pressed on a home screen; a fling told (flinging, pan_speed, stop_fling) |
 | 1.119.0 | 27 December | desktop.share: a file handed to Android's share sheet (opened, on a computer); the phone's default apps (desktop.is_default, ask_default, --app-browser, --app-sms: texts received, kept and told of; messages.mark_read); a Mac's computer password checked on a thread (a forked child crashed) |
+| 1.119.1 | 27 December | fixes (#209): a phone's apps (desktop.apps) given at once when none has changed, not each looked up again; on a phone, a picture wanted small (images.load_near, CabRider's thumbnails) read by Android at a fraction of its size, and HEIC and WebP read |
 
 ---
 
