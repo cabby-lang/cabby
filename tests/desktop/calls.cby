@@ -1,0 +1,21 @@
+// calls: a phone's calls, pretend ones ($CABBY_CALLS): the recent ones,
+// newest first, with their contacts' names; a call made; a star
+
+use calls
+
+int main {
+	println "allowed " + calls.allowed.text
+	long Before = calls.changes
+	for C in calls.recent 10 {
+		println C.Kind + " " + C.Number + " " + C.Name + " " + C.Seconds.text
+	}
+	println "placed " + calls.place("0412345678").text
+	list calls.call Now = calls.recent 1
+	println "newest " + Now[0].Kind + " " + Now[0].Number
+	println "changed " + (calls.changes != Before).text
+	list calls.contact People = calls.contacts
+	println "contacts " + People.length.text + " " + People[0].Name + " " + People[0].Starred.text
+	println "starred " + calls.set_starred(2, true).text
+	println "jo " + calls.contacts[1].Starred.text
+	return 0
+}

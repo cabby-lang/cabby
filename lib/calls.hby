@@ -1,0 +1,221 @@
+// calls.hby -- the phone's calls: those made and taken, the contacts with
+// their numbers and who's a favourite, a call made, and a contact starred,
+// opened in the phone's own editor, or begun there (CabCall's).
+//
+// On an Android phone they're the phone's own: any app may read them and
+// make calls once the person allows it (calls.ask). A call made goes to
+// Android's own call screen, so the app needn't be the phone's default. An
+// app that uses this library is offered for tel: links and the phone's Call
+// button, the number coming as its first argument ("tel:0412345678").
+//
+// On a computer there are none, but a test's (or a try's) pretend ones:
+// $CABBY_CALLS names a folder with calls.tsv (a line each: number, kind,
+// when, seconds, between tabs; the newest last) and contacts.tsv (id,
+// name, number, label, photo, 1 if starred); calls made are added to
+// calls.tsv as "out", and a star changes contacts.tsv.
+
+use desktop
+use files
+use shell
+use time
+
+// a call: the number, its contact's name and photo ("" if none), its kind
+// ("in", "out", "missed", "rejected", "blocked", "voicemail"), when it was
+// (seconds since 1970), and how long it lasted, in seconds
+struct calls.call {
+	str Number
+	str Name
+	str Photo
+	str Kind
+	long When
+	long Seconds
+}
+
+// a contact's number: the contact's id, name, the number, its label
+// ("Mobile", "Work"), the contact's photo ("" if none), and whether it's
+// a favourite (starred)
+struct calls.contact {
+	long Id
+	str Name
+	str Number
+	str Label
+	str Photo
+	bool Starred
+}
+
+bool calls_pretend {
+	return shell.has("CABBY_CALLS") && shell.get("CABBY_CALLS").length > 0
+}
+
+str calls_folder {
+	return shell.get "CABBY_CALLS"
+}
+
+list calls.contact calls_contacts_from const str &Text {
+	list calls.contact Out
+	for Line in Text.split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 3 {
+			calls.contact C
+			C.Id = F[0].is_int ? F[0].to_int : 0
+			C.Name = F[1].copy
+			C.Number = F[2].copy
+			C.Label = F.length >= 4 ? F[3].copy : ""
+			C.Photo = F.length >= 5 ? F[4].copy : ""
+			C.Starred = F.length >= 6 && F[5] == "1"
+			Out.add C
+		}
+	}
+	return Out
+}
+
+// Whether the app may read and make calls and read the contacts
+bool calls.allowed {
+	if calls_pretend  {
+		return true
+	}
+	return desktop_phone("calls allowed", "") == "1"
+}
+
+// The person asked to allow it (Android's own question); true if it
+// already is. Ask again (calls.allowed) once they've answered.
+bool calls.ask {
+	if calls_pretend  {
+		return true
+	}
+	return desktop_phone("calls ask", "") == "1"
+}
+
+// A number that changes whenever a call's made or taken, or a contact
+// changes: looked at now and then, to know when to read them again
+long calls.changes {
+	if calls_pretend  {
+		long N = 0
+		list str Kept = {"calls.tsv", "contacts.tsv"}
+		for F in Kept {
+			str Path = calls_folder  + "/" + F
+			N += files.exists(Path) ? (long)files.read(Path).length : 0
+		}
+		return N
+	}
+	str N = desktop_phone "calls changed", ""
+	return N.is_int ? N.to_int : 0
+}
+
+// Every contact's numbers, A to Z: a line each
+list calls.contact calls.contacts {
+	if calls_pretend  {
+		str Path = calls_folder  + "/contacts.tsv"
+		list calls.contact None
+		return files.exists(Path) ? calls_contacts_from(files.read(Path)) : None
+	}
+	return calls_contacts_from desktop_phone("calls contacts", "")
+}
+
+// The calls made and taken, the newest first (Most at most)
+list calls.call calls.recent int Most {
+	list calls.call Out
+	if calls_pretend  {
+		str Path = calls_folder  + "/calls.tsv"
+		if !files.exists(Path) {
+			return Out
+		}
+		list calls.contact People = calls.contacts
+		list str Lines = files.read(Path).split "\n"
+		long i = Lines.length - 1
+		while i >= 0 && Out.length < Most {
+			list str F = Lines[i].split "\t"
+			if F.length >= 4 {
+				calls.call C
+				C.Number = F[0].copy
+				C.Kind = F[1].copy
+				C.When = F[2].is_int ? F[2].to_int : 0
+				C.Seconds = F[3].is_int ? F[3].to_int : 0
+				for P in People {
+					if P.Number == C.Number {
+						C.Name = P.Name.copy
+						C.Photo = P.Photo.copy
+					}
+				}
+				Out.add C
+			}
+			i--
+		}
+		return Out
+	}
+	for Line in desktop_phone("calls recent", Most.text).split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 6 {
+			calls.call C
+			C.Number = F[0].copy
+			C.Name = F[1].copy
+			C.Photo = F[2].copy
+			C.Kind = F[3].copy
+			C.When = F[4].is_int ? F[4].to_int : 0
+			C.Seconds = F[5].is_int ? F[5].to_int : 0
+			Out.add C
+		}
+	}
+	return Out
+}
+
+// A call made to Number: on a phone, through Android's own call screen
+// (or, not allowed to call, its dialler with the number typed in). true
+// if it went.
+bool calls.place const str &Number {
+	if calls_pretend  {
+		str Line = Number + "\tout\t" + ((long)time.now / 1000000000).text + "\t0\n"
+		files.append calls_folder  + "/calls.tsv", Line
+		return true
+	}
+	return desktop_phone("calls place", Number) == "1"
+}
+
+// A contact made a favourite (starred), or not: true if it was
+bool calls.set_starred long Id, bool On {
+	if calls_pretend  {
+		str Path = calls_folder  + "/contacts.tsv"
+		if !files.exists(Path) {
+			return false
+		}
+		str Out = ""
+		bool Did = false
+		for Line in files.read(Path).split "\n" {
+			list str F = Line.split "\t"
+			if F.length >= 3 && F[0] == Id.text {
+				while F.length < 6 {
+					F.add ""
+				}
+				F[5] = On ? "1" : "0"
+				Did = true
+				Out += F.join("\t") + "\n"
+			} else if Line.length > 0 {
+				Out += Line + "\n"
+			}
+		}
+		files.write Path, Out
+		return Did
+	}
+	str Arg = Id.text + "\t" + (On ? "1" : "0")
+	return desktop_phone("calls star", Arg) == "1"
+}
+
+// A contact opened in the phone's own editor (its names, numbers and
+// photo): true if it was
+bool calls.edit_contact long Id {
+	if calls_pretend  {
+		println "calls: editing contact " + Id.text
+		return true
+	}
+	return desktop_phone("calls edit", Id.text) == "1"
+}
+
+// A new contact begun in the phone's own editor, with this number: true
+// if it was
+bool calls.add_contact const str &Number {
+	if calls_pretend  {
+		println "calls: a new contact for " + Number
+		return true
+	}
+	return desktop_phone("calls add", Number) == "1"
+}

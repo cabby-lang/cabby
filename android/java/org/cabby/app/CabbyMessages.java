@@ -120,7 +120,7 @@ class CabbyMessages {
 		return out;
 	}
 
-	private static String photo(Context c, long id) {
+	static String photo(Context c, long id) {
 		File dir = new File(c.getCacheDir(), "contact-photos");
 		dir.mkdirs();
 		File f = new File(dir, id + ".png");

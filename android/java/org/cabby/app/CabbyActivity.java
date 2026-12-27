@@ -65,7 +65,8 @@ public class CabbyActivity extends SDLActivity {
 		if (copied != null)
 			return new String[] { copied };
 		java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
-		if (Intent.ACTION_VIEW.equals(intent.getAction()) || Intent.ACTION_SENDTO.equals(intent.getAction())) {
+		if (Intent.ACTION_VIEW.equals(intent.getAction()) || Intent.ACTION_SENDTO.equals(intent.getAction()) ||
+		    Intent.ACTION_DIAL.equals(intent.getAction())) {
 			if (intent.getData() != null)
 				uris.add(intent.getData());
 		} else if (Intent.ACTION_SEND.equals(intent.getAction())) {
