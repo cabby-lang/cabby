@@ -4,8 +4,11 @@
 //
 // On an Android phone they're the phone's own: any app may read them and
 // send texts once the person allows it (messages.ask). The phone's default
-// messages app still receives them first and saves them; texts sent here
-// are saved by Android too. Picture messages (MMS) and Google's chat
+// messages app receives them first and saves them; texts sent here are
+// saved by Android too. An app made with --app-sms can be that default
+// (desktop.ask_default "sms"): then it receives them itself, keeps them,
+// and tells of them with a notification, keeps those it sends, and marks
+// them read (messages.mark_read). Picture messages (MMS) and Google's chat
 // features (RCS) aren't reached.
 //
 // On a computer there are none, but a test's (or a try's) pretend ones:
@@ -262,6 +265,31 @@ bool messages.send const str &Number, const str &Words {
 		return true
 	}
 	return desktop_phone("sms send", Number + "\t" + Flat.replace("\t", " ")) == "1"
+}
+
+// A conversation's texts marked read. Only the phone's default messages
+// app may (desktop.is_default "sms": an app made with --app-sms, chosen as
+// the default): true if they were. Pretend ones: marked in messages.tsv.
+bool messages.mark_read long Thread {
+	if messages_pretend() {
+		str Path = messages_folder() + "/messages.tsv"
+		if !files.exists(Path) {
+			return false
+		}
+		list str Out
+		for Line in files.read(Path).split "\n" {
+			list str F = Line.split "\t"
+			if F.length >= 7 && F[1] == Thread.text && F[5] != "1" {
+				F[6] = "1"
+				Out.add F.join("\t")
+			} else if Line.length > 0 {
+				Out.add Line.copy
+			}
+		}
+		files.write Path, Out.join("\n") + "\n"
+		return true
+	}
+	return desktop_phone("sms read", Thread.text) == "1"
 }
 
 // Every contact's numbers, A to Z by name (a contact with two numbers,

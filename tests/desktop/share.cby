@@ -1,0 +1,8 @@
+// share.cby -- a file handed on to be sent or kept (desktop.share): on a
+// computer, to $CABBY_SHARER here (as it's opened, when there isn't one)
+use desktop
+
+int main int Argc, str Argv[] {
+	println "shared", desktop.share("/tmp/song.pdf", "Morning Light")
+	return 0
+}

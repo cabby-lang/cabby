@@ -246,6 +246,7 @@ a section of their own.
 | 1.116.0 | 26 December | a mailbox's failures reported, not a panic (report_failures); apps in Android's Share list (--app-shared), several files at once; Open and Save under Cabpatch: CabRider's chooser; on a phone, the login check asks the phone's own lock |
 | 1.117.0 | 26 December | a home screen: desktop.apps (icons and all), launch, app info, uninstall, Android's panels, the torch, the volume and the brightness on a phone; --app-home; a phone's status bar and buttons kept clear of; Android's own picker for a file to open; a Mac's page password box typed into once |
 | 1.118.0 | 27 December | the messages library (a phone's texts); the phone's notifications; words shared between the Cabby apps; Android's picker to save; Home pressed on a home screen; a fling told (flinging, pan_speed, stop_fling) |
+| 1.119.0 | 27 December | desktop.share: a file handed to Android's share sheet (opened, on a computer); the phone's default apps (desktop.is_default, ask_default, --app-browser, --app-sms: texts received, kept and told of; messages.mark_read); a Mac's computer password checked on a thread (a forked child crashed) |
 
 ---
 
@@ -3897,6 +3898,26 @@ and `pan_speed_y`, and `stop_fling`, so a page can snap into place as the
 finger lifts, not after the fling's slow end; and on a phone, a program's own
 page given to a view before it had its size (Cabweb's History, Sync and
 Downloads, in a new tab) is given again once it has, not shown zoomed in.
+
+*Version 1.119.0.* For CabChord (#208): `desktop.share Path, Title` hands
+a file to Android's share sheet on a phone, to send or keep (an email, a
+message, Drive, a printer), as a `content://` address only the app chosen
+may read; on a computer, where there's no share sheet, the file's opened as
+`desktop.open` opens it, or given to `$CABBY_SHARER`. The phone's
+default apps: `desktop.is_default Role` and `desktop.ask_default Role`
+(`"browser"`, `"sms"`, `"home"`, `"dialer"`, `"assistant"`: Android's own
+question); `--app-browser` offers an app for web addresses, so it can be
+the default browser (Cabweb); `--app-sms` makes it one that can be the
+default messages app (CabMessage): a text received is kept in the
+phone's store and told of with a notification, its own texts sent are
+kept, `messages.mark_read` marks a conversation read, an `sms:` address
+from another app is its argument, and a call turned down can be answered
+with a text. And on a Mac,
+`secrets.begin_login_check` checks the computer's password on a thread of
+its own: it was checked in a child forked from the program, which a Mac
+program with threads can't use its frameworks in, so the child crashed
+(macOS said the program had quit, though its window was still there) and
+the right password was taken as wrong (Cabweb's Passwords page).
 
 ## Along the way (dates not recorded)
 

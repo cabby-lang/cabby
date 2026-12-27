@@ -29,6 +29,7 @@ file). Texts sent are added to `messages.tsv`.
 | `messages.in_thread Thread` | A conversation's messages, oldest first: a `messages.message` each, with `Id`, `Thread`, `Number`, `Words`, `When` (seconds since 1970), `Mine`, `Read` and `How` (`"received"`, `"sent"`, `"sending"` or `"failed"`). |
 | `messages.search Words` | The messages with those words in them, newest first (200 at most). |
 | `messages.send Number, Words` | A text sent: `true` if it went. A long one goes as several parts, joined again on the other phone. |
+| `messages.mark_read Thread` | A conversation's texts marked read: only the phone's default messages app may (an app made with `--app-sms`, chosen as the default with `desktop.ask_default "sms"`). `true` if they were. |
 | `messages.contacts` | Every contact's numbers, A to Z: a `messages.contact` each, with `Name`, `Number` and `Photo`. |
 | `messages.changes` | A number that changes whenever a text comes, goes or changes: look at it now and then, to know when to read them again. |
 
@@ -48,3 +49,15 @@ int main {
 	return 0
 }
 ```
+
+## The phone's default messages app
+
+An app made with `cabby -c --android --app-sms` can be the phone's default messages app. `desktop.ask_default "sms"` asks the person (Android's own question), and `desktop.is_default "sms"` says whether it is. Once it's the default:
+
+- **Texts come to it first.** The runtime keeps each one in the phone's store, where `messages.conversations` reads it. It shows a notification of who it's from and what it says, and tapping the notification opens the app.
+- **Texts it sends** are kept in the store as sent. Android does that only for other apps.
+- **`messages.mark_read`** marks a conversation's texts read. Only the default may.
+- **Other apps can hand it a text to write.** An `sms:` or `smsto:` address arrives as its first argument (or by `desktop.next_opened`).
+- **"Respond with a message"** to a call turned down is sent by it.
+
+Picture messages aren't fetched yet.

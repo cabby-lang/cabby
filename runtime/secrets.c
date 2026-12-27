@@ -1427,6 +1427,68 @@ static int login_password_right(const char *service, const char *password)
 	return r == 0;
 }
 
+#ifdef __APPLE__
+/* On a Mac, the check is made on a thread of its own, not in a forked
+ * child: a Mac program with threads (a window's, a web view's) can't use
+ * its frameworks in a child forked from it, as opening PAM does. The child
+ * crashed (macOS said the program had quit unexpectedly, though its window
+ * was still there), and the password was taken as wrong. */
+#include <pthread.h>
+
+struct login_question { char *service; char *password; };
+static int login_state;   /* 0: none asked; 1: checking; 2: right; 3: wrong */
+
+static void *login_thread(void *arg)
+{
+	struct login_question *q = arg;
+	int right = login_password_right(q->service, q->password);
+	if (q->password) {
+		memset(q->password, 0, strlen(q->password));
+		free(q->password);
+	}
+	free(q->service);
+	free(q);
+	__atomic_store_n(&login_state, right ? 2 : 3, __ATOMIC_SEQ_CST);
+	return NULL;
+}
+
+int cby_secrets_login_check_begin(const char *service, const char *password)
+{
+	if (__atomic_load_n(&login_state, __ATOMIC_SEQ_CST) == 1)
+		return 0;
+	struct login_question *q = calloc(1, sizeof *q);
+	if (!q)
+		return 0;
+	q->service = strdup(service ? service : "");
+	q->password = strdup(password ? password : "");
+	__atomic_store_n(&login_state, 1, __ATOMIC_SEQ_CST);
+	pthread_t t;
+	if (pthread_create(&t, NULL, login_thread, q) != 0) {
+		free(q->service);
+		free(q->password);
+		free(q);
+		__atomic_store_n(&login_state, 0, __ATOMIC_SEQ_CST);
+		return 0;
+	}
+	pthread_detach(t);
+	return 1;
+}
+
+int cby_secrets_login_check_result(int wait)
+{
+	int st = __atomic_load_n(&login_state, __ATOMIC_SEQ_CST);
+	if (st == 0)
+		return 0;
+	while (st == 1 && wait) {
+		usleep(50 * 1000);
+		st = __atomic_load_n(&login_state, __ATOMIC_SEQ_CST);
+	}
+	if (st == 1)
+		return -1;
+	__atomic_store_n(&login_state, 0, __ATOMIC_SEQ_CST);
+	return st == 2 ? 1 : 0;
+}
+#else
 static pid_t login_child;
 
 /* a check begun (false: it can't be: a check's still going, or no fork) */
@@ -1457,6 +1519,7 @@ int cby_secrets_login_check_result(int wait)
 	login_child = 0;
 	return got > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 1 : 0;
 }
+#endif
 #else
 int cby_secrets_login_check_begin(const char *service, const char *password) { return 0; }
 int cby_secrets_login_check_result(int wait) { return 0; }

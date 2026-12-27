@@ -444,6 +444,16 @@ gone true []
 none []"
 grep -q "opened k1" "$TMP/notices.txt.done" && grep -q "dismissed k2" "$TMP/notices.txt.done" && grep -q "dismissed all" "$TMP/notices.txt.done" && pass=$((pass + 1)) || { echo "FAIL: notices: what was done with them"; fail=$((fail + 1)); }
 
+# a file handed on, to be sent or kept: to $CABBY_SHARER (true says yes, false no)
+check "a file shared" "CABBY_SHARER=true" share "shared true"
+check "a file not shared" "CABBY_SHARER=false" share "shared false"
+
+# the phone's default apps: on a computer, a test's ($CABBY_DEFAULT_APPS)
+check "default apps" "CABBY_DEFAULT_APPS=browser,sms" defaults "browser true sms true home false
+asked true"
+check "no default apps" "" defaults "browser false sms false home false
+asked false"
+
 # the phone's texts (pretend ones)
 rm -rf "$TMP/texts-store" && cp -r "$DIR/messages" "$TMP/texts-store"
 check "text messages" "CABBY_MESSAGES=$TMP/texts-store" texts "allowed true
@@ -455,7 +465,9 @@ sent true changed true
 3 true Good/thanks
 found 1 0
 new true 3
-contacts 2 Anna Smith"
+contacts 2 Anna Smith
+read true
+unread now 0"
 
 echo "desktop and power ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

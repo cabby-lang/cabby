@@ -705,6 +705,13 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			break;
 		}
 	}
+	/* --app-sms: the phone's default messages app, if the person makes it
+	 * so: it receives texts first, keeps them, and tells of them */
+	if (opt->app_sms)
+		fprintf(f, "  <uses-permission android:name=\"android.permission.RECEIVE_SMS\" />\n"
+			"  <uses-permission android:name=\"android.permission.RECEIVE_MMS\" />\n"
+			"  <uses-permission android:name=\"android.permission.RECEIVE_WAP_PUSH\" />\n"
+			"  <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n");
 	if (opt->app_home)
 		fprintf(f, "  <uses-permission android:name=\"android.permission.REQUEST_DELETE_PACKAGES\" />\n"
 			"  <uses-permission android:name=\"android.permission.EXPAND_STATUS_BAR\" />\n"
@@ -770,6 +777,33 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		}
 		fprintf(f, "      </intent-filter>\n");
 	}
+	/* --app-browser: a web browser, offered for web addresses, and one the
+	 * phone can make its default (the address: its first argument) */
+	if (opt->app_browser)
+		fprintf(f, "      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.VIEW\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
+			"        <category android:name=\"android.intent.category.BROWSABLE\" />\n"
+			"        <data android:scheme=\"http\" />\n"
+			"        <data android:scheme=\"https\" />\n"
+			"      </intent-filter>\n"
+			"      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.WEB_SEARCH\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
+			"      </intent-filter>\n");
+	/* --app-sms: a text to write, from another app (sms:, smsto:), as its
+	 * first argument; and a text shared to it */
+	if (opt->app_sms)
+		fprintf(f, "      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.SENDTO\" />\n"
+			"        <action android:name=\"android.intent.action.VIEW\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
+			"        <category android:name=\"android.intent.category.BROWSABLE\" />\n"
+			"        <data android:scheme=\"sms\" />\n"
+			"        <data android:scheme=\"smsto\" />\n"
+			"        <data android:scheme=\"mms\" />\n"
+			"        <data android:scheme=\"mmsto\" />\n"
+			"      </intent-filter>\n");
 	/* --app-shared: offered in Android's Share list for those kinds of
 	 * file, one or several at once (each comes to the program as an
 	 * argument: CabbyActivity) */
@@ -830,6 +864,35 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			fprintf(f, "    <provider android:name=\"org.cabby.app.CabbyShared\" android:authorities=\"%s.cabbyshared\"\n"
 				"        android:exported=\"true\" />\n", id);
 	}
+	/* --app-sms: what Android asks of a default messages app: texts
+	 * received (CabbySmsReceiver: kept, and told of), picture messages'
+	 * notices (CabbyMmsReceiver), and "respond with a message" to a call
+	 * turned down (CabbyRespond) */
+	if (opt->app_sms)
+		fprintf(f, "    <receiver android:name=\"org.cabby.app.CabbySmsReceiver\" android:exported=\"true\"\n"
+			"        android:permission=\"android.permission.BROADCAST_SMS\">\n"
+			"      <intent-filter>\n"
+			"        <action android:name=\"android.provider.Telephony.SMS_DELIVER\" />\n"
+			"      </intent-filter>\n"
+			"    </receiver>\n"
+			"    <receiver android:name=\"org.cabby.app.CabbyMmsReceiver\" android:exported=\"true\"\n"
+			"        android:permission=\"android.permission.BROADCAST_WAP_PUSH\">\n"
+			"      <intent-filter>\n"
+			"        <action android:name=\"android.provider.Telephony.WAP_PUSH_DELIVER\" />\n"
+			"        <data android:mimeType=\"application/vnd.wap.mms-message\" />\n"
+			"      </intent-filter>\n"
+			"    </receiver>\n"
+			"    <service android:name=\"org.cabby.app.CabbyRespond\" android:exported=\"true\"\n"
+			"        android:permission=\"android.permission.SEND_RESPOND_VIA_MESSAGE\">\n"
+			"      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.RESPOND_VIA_MESSAGE\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
+			"        <data android:scheme=\"sms\" />\n"
+			"        <data android:scheme=\"smsto\" />\n"
+			"        <data android:scheme=\"mms\" />\n"
+			"        <data android:scheme=\"mmsto\" />\n"
+			"      </intent-filter>\n"
+			"    </service>\n");
 	/* (an alarm going off: rung by CabbyAlarm, as a notification that opens the app) */
 	if (alarms_used)
 		fprintf(f, "    <receiver android:name=\"org.cabby.app.CabbyAlarm\" android:exported=\"false\" />\n");
