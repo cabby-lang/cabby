@@ -150,6 +150,9 @@ extern int cby_gui_count long widget
 extern void cby_gui_list_add long widget, str text
 extern void cby_gui_list_clear long widget
 extern void cby_gui_text_area_set_editable long widget, int on
+extern void cby_gui_text_area_set_cursor long widget, long byte
+extern long cby_gui_text_area_cursor long widget
+extern void cby_gui_focus_item long widget
 extern int cby_gui_slider_get long widget
 extern void cby_gui_slider_set long widget, int value
 extern void cby_gui_progress_set long widget, double fraction
@@ -212,6 +215,7 @@ extern int cby_gui_canvas_mouse_y long canvas
 extern long cby_gui_canvas_key_length long canvas
 extern void cby_gui_canvas_on_click long canvas, handler h
 extern void cby_gui_canvas_on_mouse_move long canvas, handler h
+extern void cby_gui_canvas_on_click_away long canvas, handler h
 extern void cby_gui_canvas_on_key long canvas, handler h
 extern void cby_gui_canvas_set_typing long canvas, bool on
 extern void cby_gui_canvas_fresh_typing long canvas
@@ -386,6 +390,19 @@ object gui.text_area : gui.widget {
 	// false: the text can be read and copied but not changed
 	void set_editable bool On {
 		cby_gui_text_area_set_editable Id, On
+	}
+	// the cursor put at a byte of its text (nothing chosen), and its line
+	// brought into sight: a line gone to
+	void set_cursor long Byte {
+		cby_gui_text_area_set_cursor Id, Byte
+	}
+	// where the cursor is, as a byte of its text
+	long cursor const {
+		return cby_gui_text_area_cursor(Id)
+	}
+	// the window's keys given to it: what's typed goes into it
+	void focus {
+		cby_gui_focus_item Id
 	}
 }
 
@@ -717,6 +734,11 @@ object gui.canvas : gui.widget {
 	// leaves (then mouse_x and mouse_y are -1)
 	void on_mouse_move handler h {
 		cby_gui_canvas_on_mouse_move Id, h
+	}
+	// a canvas floating over the window (add_floating_canvas): h called
+	// when there's a press in the window outside it, a web page's too
+	void on_click_away handler h {
+		cby_gui_canvas_on_click_away Id, h
 	}
 
 	// calls h when a key is pressed in the canvas (after it's been clicked,

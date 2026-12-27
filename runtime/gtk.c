@@ -117,6 +117,8 @@ typedef struct Item {
 	char key[32];        /* the last key pressed in it (or, for a window, its own keys) */
 	Handler clicked, moved, keyed;   /* on_click, on_mouse_move, on_key (fn NULL: none); a window's on_key */
 	Handler focus_h;     /* windows: on_focus */
+	Handler away;        /* floating canvases: on_click_away (a press in the window, outside it) */
+	int away_watch;      /* windows: watching presses for a floating canvas's on_click_away */
 	/* colors of the program's own (set_text_color, set_background) */
 	GtkCssProvider *css;
 	int has_ink, has_paper;
@@ -937,6 +939,46 @@ void cby_gtk_list_clear(int64_t id)
 void cby_gtk_text_area_set_editable(int64_t id, int on)
 {
 	gtk_text_view_set_editable(GTK_TEXT_VIEW(item(id, K_TEXT_AREA)->w), on != 0);
+}
+
+/* a text area's cursor put at a byte (nothing chosen), and its line
+ * brought into sight, a third of the way down */
+void cby_gtk_text_area_set_cursor(int64_t id, int64_t byte)
+{
+	Item *it = item(id, K_TEXT_AREA);
+	GtkTextBuffer *b = buffer_of(it);
+	GtkTextIter from, to;
+	gtk_text_buffer_get_bounds(b, &from, &to);
+	char *all = gtk_text_buffer_get_text(b, &from, &to, FALSE);
+	int64_t n = (int64_t)strlen(all);
+	if (byte < 0)
+		byte = 0;
+	if (byte > n)
+		byte = n;
+	glong chars = g_utf8_pointer_to_offset(all, all + byte);
+	g_free(all);
+	GtkTextIter at;
+	gtk_text_buffer_get_iter_at_offset(b, &at, (gint)chars);
+	gtk_text_buffer_place_cursor(b, &at);
+	gtk_text_view_scroll_to_mark(GTK_TEXT_VIEW(it->w), gtk_text_buffer_get_insert(b), 0.0, TRUE, 0.0, 0.33);
+}
+
+int64_t cby_gtk_text_area_cursor(int64_t id)
+{
+	GtkTextBuffer *b = buffer_of(item(id, K_TEXT_AREA));
+	GtkTextIter from, to, at;
+	gtk_text_buffer_get_bounds(b, &from, &to);
+	gtk_text_buffer_get_iter_at_mark(b, &at, gtk_text_buffer_get_insert(b));
+	char *before = gtk_text_buffer_get_text(b, &from, &at, FALSE);
+	int64_t n = (int64_t)strlen(before);
+	g_free(before);
+	return n;
+}
+
+/* the keys given to it */
+void cby_gtk_focus_item(int64_t id)
+{
+	gtk_widget_grab_focus(item(id, 0)->w);
 }
 
 int cby_gtk_slider_get(int64_t id)
@@ -1837,6 +1879,44 @@ void cby_gtk_canvas_on_click(int64_t id, void *obj, void *fn)
 		g_signal_connect_data(g, "pressed", G_CALLBACK(on_canvas_press), (gpointer)(intptr_t)id, NULL, 0);
 	}
 	it->clicked = (Handler){ obj, fn, it->win };
+}
+
+/* a press anywhere in a window (seen first, before what's pressed: a web
+ * page's too): each canvas floating in it, shown, with an on_click_away,
+ * told if the press was outside it */
+static void on_window_press(GtkGesture *g, int n, double x, double y, gpointer data)
+{
+	(void)n;
+	int64_t win = (int64_t)(intptr_t)data;
+	if (win < 1 || win > nitems)
+		return;
+	GtkWidget *top = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(g));
+	for (int64_t id = 1; id <= nitems; id++) {
+		Item *it = &items[id - 1];
+		if (it->kind != K_CANVAS || it->win != win || !it->away.fn || !it->w || !gtk_widget_get_visible(it->w))
+			continue;
+		graphene_rect_t r;
+		if (gtk_widget_compute_bounds(it->w, top, &r) && x >= r.origin.x && y >= r.origin.y &&
+		    x < r.origin.x + r.size.width && y < r.origin.y + r.size.height)
+			continue;
+		Handler h = it->away;
+		invoke(&h);
+	}
+}
+
+void cby_gtk_canvas_on_click_away(int64_t id, void *obj, void *fn)
+{
+	Item *it = item(id, K_CANVAS);
+	it->away = (Handler){ obj, fn, it->win };
+	Item *w = item(it->win, K_WINDOW);
+	if (!w->away_watch) {
+		GtkGesture *g = gtk_gesture_click_new();
+		gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(g), 0);
+		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(g), GTK_PHASE_CAPTURE);
+		gtk_widget_add_controller(w->w, GTK_EVENT_CONTROLLER(g));
+		g_signal_connect_data(g, "pressed", G_CALLBACK(on_window_press), (gpointer)(intptr_t)it->win, NULL, 0);
+		w->away_watch = 1;
+	}
 }
 
 void cby_gtk_canvas_on_mouse_move(int64_t id, void *obj, void *fn)

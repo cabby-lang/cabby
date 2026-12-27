@@ -340,6 +340,9 @@ with `"\n"` between the lines; `set_text` replaces it all.
 |---|---|
 | `void on_change handler h` | Calls `h` whenever the text changes. |
 | `void set_editable bool On` | `false`: the text can be read and copied but not changed. |
+| `void set_cursor long Byte` | Puts the cursor at that byte of its text, nothing chosen, and scrolls its line into sight, a third of the way down: a line gone to (`focus` gives it the keys too). |
+| `long cursor const` | Where the cursor is, as a byte of its text. |
+| `void focus` | Gives it the keys: what's typed goes into it. |
 
 ### gui.list
 
@@ -627,13 +630,17 @@ Width, Height` puts its top left corner in the window and sizes it to fit
 what it shows (0, 0 keeps its size), and it starts hidden, so `set_visible
 true` shows it. It's drawn over everything in the window and takes the
 clicks there; hidden, the clicks go to what's under it. `focus` gives it
-the keys, so Escape can close it.
+the keys, so Escape can close it. `on_click_away handler` calls the
+handler when there's a press anywhere else in the window while it shows,
+a web page under it included, so a menu's card can be put away (it's
+called on the press, before what was pressed hears of it).
 
 ```cabby
 Menu = add_floating_canvas 260, 320
 Menu.on_draw draw_menu
 Menu.on_click menu_clicked
 Menu.on_key menu_keyed
+Menu.on_click_away close_menu
 ...
 void open_menu {
 	Menu.float_at Bar.width - 270, 52, 260, 44 * Items.length + 16   // under the menu's button

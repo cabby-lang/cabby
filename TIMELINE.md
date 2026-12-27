@@ -249,6 +249,7 @@ a section of their own.
 | 1.119.0 | 27 December | desktop.share: a file handed to Android's share sheet (opened, on a computer); the phone's default apps (desktop.is_default, ask_default, --app-browser, --app-sms: texts received, kept and told of; messages.mark_read); a Mac's computer password checked on a thread (a forked child crashed) |
 | 1.119.1 | 27 December | fixes (#209): a phone's apps (desktop.apps) given at once when none has changed, not each looked up again; on a phone, a picture wanted small (images.load_near, CabRider's thumbnails) read by Android at a fraction of its size, and HEIC and WebP read |
 | 1.120.0 | 27 December | a phone's keyboard with capitals for a canvas (set_input "sentences", "name"); emoji drawn on a phone; a picture opened from another Cabby app seen in its own folder; messages.delete and delete_thread; a Mac's programs signed ad hoc, so the keychain remembers them |
+| 1.121.0 | 27 December | look.text_box: a box typed into on a canvas that works as a text box does (clicked, dragged across, Shift and the arrows, Ctrl+A, C, X, V), for every app's boxes; the save dialog's name box the same; a floating canvas's on_click_away; a text area's set_cursor, cursor and focus |
 
 ---
 
@@ -3936,6 +3937,22 @@ the default messages app; and on a Mac, a program built is signed again,
 ad hoc, under its name: the linker's own signature gave the keychain
 nothing to remember it by, so Cabweb's secrets were asked for at every
 start, "Always Allow" or not.
+
+*Version 1.121.0.* For Cabweb, the Cabby Development Center and every
+app's boxes: `look.text_box`, a box typed into that a program draws on
+its own canvas, working as a text box does: the caret put where it's
+clicked, the words chosen by dragging across them, with Shift and the
+arrows, Home and End, or a double click, Ctrl+A, Ctrl+C, Ctrl+X and
+Ctrl+V, what's typed taking the place of what's chosen, and the words
+moved along to keep the caret in sight; the save dialog's name box the
+same (it couldn't be clicked in or chosen from, and a long name's end
+went out of sight); a canvas floating over the window told of a press
+anywhere else in it (`on_click_away`), a web page under it too, so a
+menu's card is put away (on a Mac the page under it is a picture while it
+shows, so Cabweb's menus stayed); and a text area's `set_cursor`,
+`cursor` and `focus`, to go to a line (the Development Center's handlers).
+A script's `drag` with four numbers and `double` with two are the
+window's own again (they were taken as a canvas's).
 
 ## Along the way (dates not recorded)
 

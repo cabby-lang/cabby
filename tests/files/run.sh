@@ -42,7 +42,20 @@ run "click Save; press-key Right; press-key Right; press-key Right; press-key Ri
 echo "$out" | grep -qx "saved: $H/notes.md" || fail "the name typed: the caret moved to its end, its extension changed"
 run "click Save; text x; press-key Ctrl+A; press-key Escape;"
 echo "$out" | grep -q saved && fail "Escape: nothing saved"
+# the name's box as a text box: clicked, the caret there (its very start);
+# dragged across, all of it chosen, and typing takes its place; Home, then
+# Shift+End, all chosen; a double click, all before the extension
+NY=$((12 + 576 - 60 + 30))
+run "click Save; wait 50; mouse 84 $NY; text my-; press-key Return;"
+echo "$out" | grep -qx "saved: $H/my-notes.txt" || fail "a click in the name: the caret where it's clicked (its start)"
+run "click Save; wait 50; drag 84 $NY 600 $NY; text all; press-key Return;"
+echo "$out" | grep -qx "saved: $H/all" || fail "dragged across the name: all of it chosen, typing took its place"
+run "click Save; press-key Home; press-key Shift+End; text plan.md; press-key Return;"
+echo "$out" | grep -qx "saved: $H/plan.md" || fail "Home, Shift+End: all chosen"
+run "click Save; press-key End; wait 50; double 100 $NY; text song; press-key Return;"
+echo "$out" | grep -qx "saved: $H/song.txt" || fail "a double click in the name: all before its extension"
 echo "ok   saving: over a file asks first, a name typed over the suggested one, the caret, Escape"
+echo "ok   the name's box: clicked, dragged across, Shift+End, a double click"
 
 # a network drive the desktop's connected to (GVFS's, in XDG_RUNTIME_DIR):
 # among the places, by its share and server; clicked, its files; saved in

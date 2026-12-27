@@ -175,6 +175,7 @@ typedef struct Item {
 	char **opts;          /* drop-downs and lists */
 	int nopts, selected;
 	double scroll;        /* lists and text areas: pixels scrolled down; text boxes: across */
+	int follow;           /* text areas: its cursor brought into sight as it is next drawn (set_cursor) */
 	int cursor, anchor;   /* text boxes and text areas: bytes */
 	struct Snap *undo, *redo;   /* text boxes and text areas: what Ctrl+Z goes back to */
 	int nundo, nredo;
@@ -201,6 +202,7 @@ typedef struct Item {
 	double pinch_scale, pinch_x, pinch_y; /* canvases: how much, since the last on_pinch, and about where */
 	Handler right_clicked;   /* canvases: on_right_click */
 	Handler released;        /* canvases: on_release (the button let go, after a press on it) */
+	Handler away;            /* floating canvases: on_click_away (a press in the window, outside it) */
 	Handler dropped_on;      /* canvases: on_drop (files dropped on it) */
 	Handler drag_over;       /* canvases: on_drag_over (files dragged over it, from another program) */
 	Handler dragged_out;     /* canvases: on_dragged_out (a drag out of it, to another program, over) */
@@ -1828,6 +1830,24 @@ void cby_gui_list_clear(int64_t id)
 
 void cby_gui_text_area_set_editable(int64_t id, int on) { item(id, K_TEXT_AREA)->read_only = !on; }
 
+/* a text area's cursor put at a byte (nothing chosen), and its line
+ * brought into sight as it's next drawn, a third of the way down: a line
+ * gone to (an editor's handler, a search's find) */
+void cby_gui_text_area_set_cursor(int64_t id, int64_t byte)
+{
+	Item *it = item(id, K_TEXT_AREA);
+	int64_t n = it->text ? (int64_t)strlen(it->text) : 0;
+	if (byte < 0)
+		byte = 0;
+	if (byte > n)
+		byte = n;
+	it->cursor = it->anchor = (int)byte;
+	it->follow = 1;
+	dirty(id);
+}
+
+int64_t cby_gui_text_area_cursor(int64_t id) { return item(id, K_TEXT_AREA)->cursor; }
+
 int cby_gui_slider_get(int64_t id) { return item(id, K_SLIDER)->value; }
 
 static void set_slider(Item *it, int v)
@@ -3158,6 +3178,7 @@ int64_t cby_gui_canvas_key_length(int64_t id)
 void cby_gui_canvas_on_click(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->clicked = (Handler){ obj, fn }; }
 void cby_gui_canvas_on_mouse_move(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->moved = (Handler){ obj, fn }; }
 void cby_gui_canvas_on_key(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->keyed = (Handler){ obj, fn }; }
+void cby_gui_canvas_on_click_away(int64_t id, void *obj, void *fn) { item(id, K_CANVAS)->away = (Handler){ obj, fn }; }
 
 /* the phone's keyboard started again on nothing typed (CabbyActivity's
  * cabbyFreshTyping): its suggestions and corrections are of what's typed
@@ -4735,6 +4756,15 @@ static void draw_item_now(int64_t id, int64_t win)
 		double x, y, ww, h;
 		area_inside(it, &x, &y, &ww, &h);
 		Wrapped wr = wrap(it->text, ww);
+		if (it->follow && h > 0) {
+			/* (set_cursor's line, a third of the way down) */
+			double top = line_of(&wr, it->cursor) * lh() - h / 3;
+			double most = wr.n * lh() - h;
+			it->scroll = top > most ? most : top;
+			if (it->scroll < 0)
+				it->scroll = 0;
+			it->follow = 0;
+		}
 		clip(it->x + 2, it->y + 2, it->w - 4, it->h - 4);
 		int a, b;
 		sel_range(it, &a, &b);
@@ -5312,6 +5342,16 @@ static void mouse_down(int64_t win, double mx, double my)
 		return;
 	}
 	int64_t id = at_top(win, mx, my);
+	/* (a canvas floating over the window, told of a press outside it: a
+	 * menu's card put away, wherever the click was, a web page's too) */
+	for (int f = 0; f < w->nfloats; f++) {
+		int64_t fid = w->floats[f];
+		Item *fl = &items[fid - 1];
+		if (fid != id && !fl->hidden && fl->away.fn) {
+			call(fl->away, win);
+			w = &items[win - 1];
+		}
+	}
 	if (!id || !usable(id))
 		return;
 	if (takes_focus(id))
@@ -5389,6 +5429,7 @@ static void mouse_down(int64_t win, double mx, double my)
 static void mouse_up(int64_t win, double mx, double my)
 {
 	Item *w = &items[win - 1];
+	fs.name_drag = 0;
 	int64_t id = w->pressed;
 	w->dragging = 0;
 	w->pressed = 0;
@@ -5417,6 +5458,11 @@ static void mouse_up(int64_t win, double mx, double my)
 static void mouse_move(int64_t win, double mx, double my)
 {
 	Item *w = &items[win - 1];
+	if (w->dialog == D_FILES) {
+		files_drag(win, mx);
+		w->dirty = 1;
+		return;
+	}
 	if (w->dialog)
 		return;
 	if (w->popup) {
@@ -7738,8 +7784,9 @@ static void run_script_steps(int64_t script_win)
 			} else {
 				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
 			}
-		} else if (strncmp(cmd, "drag ", 5) == 0) {
-			/* drag N X Y: the mouse moved over the Nth canvas, its button held */
+		} else if (strncmp(cmd, "drag ", 5) == 0 && sscanf(cmd + 5, "%*f %*f %*f %lf", &(double){ 0 }) != 1) {
+			/* drag N X Y: the mouse moved over the Nth canvas, its button held
+			 * (four numbers: the window's own drag, from one place to another) */
 			int n = 0;
 			double x = 0, y = 0;
 			Item *c = sscanf(cmd + 5, "%d %lf %lf", &n, &x, &y) == 3 ? nth(K_CANVAS, n) : NULL;
@@ -7750,8 +7797,9 @@ static void run_script_steps(int64_t script_win)
 			} else {
 				fprintf(stderr, "gui script: no canvas for '%s'\n", cmd);
 			}
-		} else if (strncmp(cmd, "double ", 7) == 0) {
-			/* double N X Y: a double click on the Nth canvas */
+		} else if (strncmp(cmd, "double ", 7) == 0 && sscanf(cmd + 7, "%*d %*f %lf", &(double){ 0 }) == 1) {
+			/* double N X Y: a double click on the Nth canvas (two numbers:
+			 * the window's own double click, there) */
 			int n = 0;
 			double x = 0, y = 0;
 			Item *c = sscanf(cmd + 7, "%d %lf %lf", &n, &x, &y) == 3 ? nth(K_CANVAS, n) : NULL;

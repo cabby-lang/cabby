@@ -46,8 +46,10 @@ static struct {
 	int nplaces;
 	char said[256];       /* a word at the foot: "Can't open that folder" */
 	int text_was_on;
-	int fresh;            /* saving: the name as suggested: what's typed first takes the place of all before its extension */
 	int at;               /* saving: where in the name what's typed goes, in bytes (-1: its end) */
+	int anchor;           /* saving: the other end of what's chosen in the name (-1, or at: nothing) */
+	double scroll;        /* saving: how far the name's moved left, so the caret shows in a long one */
+	int name_drag;        /* saving: the mouse choosing in the name, its button held */
 } fs;
 
 /* (saving) where what's typed goes: a place in the name */
@@ -65,14 +67,64 @@ static size_t files_stem(const char *name)
 	return dot && dot > name ? (size_t)(dot - name) : strlen(name);
 }
 
-/* (saving) the suggested name's stem replaced: by what's typed, or nothing */
-static void files_unfresh(const char *with)
+/* (saving) what's chosen in the name, a to b: whether there's any */
+static int files_sel(size_t *a, size_t *b)
 {
-	char rest[512];
-	snprintf(rest, sizeof rest, "%s", fs.typed + files_stem(fs.typed));
-	snprintf(fs.typed, sizeof fs.typed, "%s%s", with, rest);
-	fs.fresh = 0;
-	fs.at = (int)strlen(with);
+	size_t at = files_at(), n = strlen(fs.typed);
+	size_t an = fs.anchor < 0 || (size_t)fs.anchor > n ? at : (size_t)fs.anchor;
+	*a = at < an ? at : an;
+	*b = at < an ? an : at;
+	return *a < *b;
+}
+
+/* (saving) a name given: its caret at the end, or all before its
+ * extension chosen (as it's suggested: typing takes its place) */
+static void files_name_set(const char *name, int choose_stem)
+{
+	snprintf(fs.typed, sizeof fs.typed, "%s", name);
+	fs.at = choose_stem ? (int)files_stem(fs.typed) : (int)strlen(fs.typed);
+	fs.anchor = choose_stem && fs.at > 0 ? 0 : -1;
+}
+
+/* (saving) what's chosen taken out of the name */
+static void files_cut_sel(void)
+{
+	size_t a, b;
+	if (files_sel(&a, &b))
+		memmove(fs.typed + a, fs.typed + b, strlen(fs.typed + b) + 1);
+	if (fs.anchor >= 0 || a < b)
+		fs.at = (int)a;
+	fs.anchor = -1;
+}
+
+/* (saving) text put in the name at the caret, in place of what's chosen */
+static void files_name_insert(const char *text)
+{
+	files_cut_sel();
+	size_t at = files_at(), n = strlen(fs.typed), add = strlen(text);
+	if (n + add >= sizeof fs.typed)
+		return;
+	memmove(fs.typed + at + add, fs.typed + at, n - at + 1);
+	memcpy(fs.typed + at, text, add);
+	fs.at = (int)(at + add);
+}
+
+/* (saving) the place in the name a letter before or after at */
+static size_t files_step(size_t at, int forward)
+{
+	size_t n = strlen(fs.typed);
+	if (forward) {
+		if (at < n)
+			at++;
+		while (at < n && ((unsigned char)fs.typed[at] & 0xC0) == 0x80)
+			at++;
+	} else {
+		if (at > 0)
+			at--;
+		while (at > 0 && ((unsigned char)fs.typed[at] & 0xC0) == 0x80)
+			at--;
+	}
+	return at;
 }
 
 static char last_folder[4096];   /* (where the last one was: the next starts there) */
@@ -347,11 +399,15 @@ static void files_open(int64_t win, int saving, const char *suggested, Handler h
 		} else {
 			snprintf(fs.typed, sizeof fs.typed, "%s", suggested);
 		}
-		fs.fresh = fs.typed[0] != '\0';
+		char was[512];
+		snprintf(was, sizeof was, "%s", fs.typed);
+		files_name_set(was, 1);
 	} else {
-		fs.fresh = 0;
+		fs.at = -1;
+		fs.anchor = -1;
 	}
-	fs.at = -1;
+	fs.scroll = 0;
+	fs.name_drag = 0;
 	if (!files_read(start) && !files_read(home && *home ? home : "/"))
 		files_read("/");
 	w->dialog = D_FILES;
@@ -493,6 +549,38 @@ static FilesLayout files_layout(int64_t win)
 	l.ok_x = l.x + l.w - 14 - l.btn_w;
 	l.cancel_x = l.ok_x - 8 - l.btn_w;
 	return l;
+}
+
+/* (saving) the name's box along the foot: its left and its width */
+static void files_name_box(FilesLayout *l, double *ex, double *ew)
+{
+	*ex = l->x + 18 + tw("Name") + 12;
+	*ew = l->cancel_x - 16 - *ex;
+	if (fs.said[0])
+		*ew = *ew / 2;
+}
+
+/* (saving) the place in the name nearest x, in the window */
+static size_t files_name_hit(FilesLayout *l, double x)
+{
+	double ex, ew;
+	files_name_box(l, &ex, &ew);
+	double want = x - (ex + 10 - fs.scroll), best_d = 1e9;
+	size_t n = strlen(fs.typed), best = 0;
+	char before[512];
+	for (size_t i = 0;; i = files_step(i, 1)) {
+		if (i == 0 || i == n || ((unsigned char)fs.typed[i] & 0xC0) != 0x80) {
+			snprintf(before, sizeof before, "%.*s", (int)i, fs.typed);
+			double d = fabs(tw(before) - want);
+			if (d < best_d) {
+				best_d = d;
+				best = i;
+			}
+		}
+		if (i >= n)
+			break;
+	}
+	return best;
 }
 
 static int files_rows_fit(FilesLayout *l) { int n = (int)((l->list_h - 8) / l->row_h); return n < 1 ? 1 : n; }
@@ -637,26 +725,37 @@ static void files_draw(int64_t win)
 	double nx = l.x + 18;
 	if (fs.saving) {
 		draw_text(uifont(), UI_SIZE, nx, l.btn_y + (FIELD_H - lh()) / 2, "Name", sub);
-		double ex = nx + tw("Name") + 12, ew = l.cancel_x - 16 - ex;
-		if (fs.said[0])
-			ew = ew / 2;
+		double ex, ew;
+		files_name_box(&l, &ex, &ew);
 		boxed(ex, l.btn_y, ew, FIELD_H, look_radius, C_ACCENT, field, 2);
-		if (fs.fresh) {
-			/* (what typing takes the place of, picked: all before the extension) */
-			char stem[512];
-			snprintf(stem, sizeof stem, "%.*s", (int)files_stem(fs.typed), fs.typed);
-			double sw = tw(stem);
-			fill_round(ex + 8, l.btn_y + 6, sw + 4, FIELD_H - 12, 3, C_ACCENT);
-			draw_text(uifont(), UI_SIZE, ex + 10, l.btn_y + (FIELD_H - lh()) / 2, stem, C_ON_ACCENT);
-			draw_text(uifont(), UI_SIZE, ex + 10 + sw, l.btn_y + (FIELD_H - lh()) / 2, fs.typed + strlen(stem), C_TEXT);
+		/* (moved left, so the caret shows in a long name; back once it fits) */
+		char before[512];
+		snprintf(before, sizeof before, "%.*s", (int)files_at(), fs.typed);
+		double cx = tw(before), whole = tw(fs.typed), inner = ew - 22;
+		if (cx - fs.scroll > inner)
+			fs.scroll = cx - inner;
+		if (cx < fs.scroll)
+			fs.scroll = cx;
+		if (whole - fs.scroll < inner)
+			fs.scroll = whole - inner;
+		if (fs.scroll < 0)
+			fs.scroll = 0;
+		double tx = ex + 10 - fs.scroll, ty = l.btn_y + (FIELD_H - lh()) / 2;
+		clip((int)ex + 3, (int)l.btn_y + 2, (int)ew - 6, FIELD_H - 4);
+		draw_text(uifont(), UI_SIZE, tx, ty, fs.typed, C_TEXT);
+		size_t a, b;
+		if (files_sel(&a, &b)) {
+			/* (what's chosen: typing takes its place) */
+			char pre[512], mid[512];
+			snprintf(pre, sizeof pre, "%.*s", (int)a, fs.typed);
+			snprintf(mid, sizeof mid, "%.*s", (int)(b - a), fs.typed + a);
+			double sx = tx + tw(pre), sw = tw(mid);
+			fill_round(sx - 1, l.btn_y + 6, sw + 2, FIELD_H - 12, 3, C_ACCENT);
+			draw_text(uifont(), UI_SIZE, sx, ty, mid, C_ON_ACCENT);
 		} else {
-			draw_text(uifont(), UI_SIZE, ex + 10, l.btn_y + (FIELD_H - lh()) / 2, fs.typed, C_TEXT);
-			char before[512];
-			snprintf(before, sizeof before, "%.*s", (int)files_at(), fs.typed);
-			double cx = ex + 10 + tw(before) + 1;
-			if (cx < ex + ew - 6)
-				fill_rect(cx, l.btn_y + 8, 1.5, FIELD_H - 16, C_TEXT);
+			fill_rect(tx + cx, l.btn_y + 8, 1.5, FIELD_H - 16, C_TEXT);
 		}
+		unclip();
 		nx = ex + ew + 12;
 	}
 	if (fs.said[0])
@@ -675,6 +774,30 @@ static void files_draw(int64_t win)
 static void files_click(int64_t win, double mx, double my, int clicks_now)
 {
 	FilesLayout l = files_layout(win);
+	if (fs.saving && my >= l.btn_y && my < l.btn_y + FIELD_H) {
+		double ex, ew;
+		files_name_box(&l, &ex, &ew);
+		if (mx >= ex && mx < ex + ew) {
+			/* (the caret where it's clicked; Shift: what's chosen to there; a
+			 * double click: all before the extension, a triple: all of it) */
+			size_t at = files_name_hit(&l, mx);
+			if (clicks_now >= 3) {
+				fs.anchor = 0;
+				fs.at = (int)strlen(fs.typed);
+			} else if (clicks_now == 2) {
+				fs.anchor = 0;
+				fs.at = (int)files_stem(fs.typed);
+			} else {
+				if (!(SDL_GetModState() & SDL_KMOD_SHIFT))
+					fs.anchor = (int)at;
+				else if (fs.anchor < 0)
+					fs.anchor = (int)files_at();
+				fs.at = (int)at;
+				fs.name_drag = 1;
+			}
+			return;
+		}
+	}
 	if (my >= l.btn_y && my < l.btn_y + FIELD_H) {
 		if (mx >= l.cancel_x && mx < l.cancel_x + l.btn_w) {
 			files_close();
@@ -700,7 +823,7 @@ static void files_click(int64_t win, double mx, double my, int clicks_now)
 		fs.said[0] = '\0';
 		FileRow *r = &fs.rows[fs.shown[i]];
 		if (fs.saving && !r->dir)
-			snprintf(fs.typed, sizeof fs.typed, "%s", r->name);
+			files_name_set(r->name, 0);
 		if (clicks_now >= 2) {
 			char path[8192];
 			files_path_of(i, path, sizeof path);
@@ -712,6 +835,15 @@ static void files_click(int64_t win, double mx, double my, int clicks_now)
 				files_choose(path);
 		}
 	}
+}
+
+/* the mouse moved, its button held: choosing in the name */
+static void files_drag(int64_t win, double mx)
+{
+	if (!fs.saving || !fs.name_drag)
+		return;
+	FilesLayout l = files_layout(win);
+	fs.at = (int)files_name_hit(&l, mx);
 }
 
 static void files_wheel(double dy)
@@ -736,6 +868,61 @@ static void files_key(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		}
 	} else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) {
 		files_go();
+	} else if (fs.saving && (k == SDLK_HOME || k == SDLK_END || k == SDLK_LEFT || k == SDLK_RIGHT) &&
+		   !(mods & SDL_KMOD_ALT)) {
+		/* (the caret in the name; Shift: choosing as it goes) */
+		size_t at = files_at(), a, b;
+		int had = files_sel(&a, &b);
+		if (mods & SDL_KMOD_SHIFT) {
+			if (fs.anchor < 0)
+				fs.anchor = (int)at;
+		} else {
+			fs.anchor = -1;
+		}
+		if (k == SDLK_HOME)
+			at = 0;
+		else if (k == SDLK_END)
+			at = strlen(fs.typed);
+		else if (had && !(mods & SDL_KMOD_SHIFT))
+			at = k == SDLK_LEFT ? a : b;
+		else
+			at = files_step(at, k == SDLK_RIGHT);
+		fs.at = (int)at;
+	} else if (fs.saving && (mods & SDL_KMOD_CTRL) && k == SDLK_A) {
+		fs.anchor = 0;
+		fs.at = (int)strlen(fs.typed);
+	} else if (fs.saving && (mods & SDL_KMOD_CTRL) && (k == SDLK_C || k == SDLK_X)) {
+		size_t a, b;
+		if (files_sel(&a, &b)) {
+			char mid[512];
+			snprintf(mid, sizeof mid, "%.*s", (int)(b - a), fs.typed + a);
+			SDL_SetClipboardText(mid);
+			if (k == SDLK_X) {
+				files_cut_sel();
+				fs.sure = 0;
+				fs.said[0] = '\0';
+			}
+		}
+	} else if (fs.saving && (mods & SDL_KMOD_CTRL) && k == SDLK_V) {
+		char *t = SDL_HasClipboardText() ? SDL_GetClipboardText() : NULL;
+		if (t) {
+			/* (one line of it: a name has no line ends) */
+			char *e = strpbrk(t, "\r\n");
+			if (e)
+				*e = '\0';
+			files_name_insert(t);
+			SDL_free(t);
+			fs.sure = 0;
+			fs.said[0] = '\0';
+		}
+	} else if (fs.saving && k == SDLK_DELETE) {
+		size_t a, b;
+		if (!files_sel(&a, &b)) {
+			fs.anchor = (int)files_step(files_at(), 1);
+		}
+		files_cut_sel();
+		fs.sure = 0;
+		fs.said[0] = '\0';
 	} else if (k == SDLK_DOWN || k == SDLK_UP || k == SDLK_PAGEDOWN || k == SDLK_PAGEUP || k == SDLK_HOME ||
 		   k == SDLK_END) {
 		int step = k == SDLK_DOWN ? 1 : k == SDLK_UP ? -1 : k == SDLK_PAGEDOWN ? fit : k == SDLK_PAGEUP ? -fit : 0;
@@ -745,42 +932,17 @@ static void files_key(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 		if (fs.picked >= fs.nshown)
 			fs.picked = fs.nshown - 1;
 		if (fs.saving && fs.picked >= 0 && !fs.rows[fs.shown[fs.picked]].dir) {
-			snprintf(fs.typed, sizeof fs.typed, "%s", fs.rows[fs.shown[fs.picked]].name);
-			fs.fresh = 0;
-			fs.at = -1;
+			files_name_set(fs.rows[fs.shown[fs.picked]].name, 0);
 		}
 		fs.sure = 0;
-	} else if (k == SDLK_BACKSPACE && fs.saving && fs.fresh) {
-		files_unfresh("");   /* (the picked part gone: only the extension left) */
-		fs.sure = 0;
-		fs.said[0] = '\0';
 	} else if (k == SDLK_BACKSPACE && fs.saving && fs.typed[0]) {
-		/* (the letter before the caret, of however many bytes) */
-		size_t at = files_at(), from = at;
-		if (from > 0) {
-			from--;
-			while (from > 0 && ((unsigned char)fs.typed[from] & 0xC0) == 0x80)
-				from--;
-			memmove(fs.typed + from, fs.typed + at, strlen(fs.typed + at) + 1);
-			fs.at = (int)from;
-		}
+		/* (what's chosen, or the letter before the caret) */
+		size_t a, b;
+		if (!files_sel(&a, &b))
+			fs.anchor = (int)files_step(files_at(), 0);
+		files_cut_sel();
 		fs.sure = 0;
 		fs.said[0] = '\0';
-	} else if ((k == SDLK_LEFT || k == SDLK_RIGHT) && fs.saving && !(mods & SDL_KMOD_ALT)) {
-		size_t n = strlen(fs.typed), at = files_at();
-		if (fs.fresh) {
-			at = k == SDLK_LEFT ? 0 : files_stem(fs.typed);
-			fs.fresh = 0;
-		} else if (k == SDLK_LEFT && at > 0) {
-			at--;
-			while (at > 0 && ((unsigned char)fs.typed[at] & 0xC0) == 0x80)
-				at--;
-		} else if (k == SDLK_RIGHT && at < n) {
-			at++;
-			while (at < n && ((unsigned char)fs.typed[at] & 0xC0) == 0x80)
-				at++;
-		}
-		fs.at = (int)at;
 	} else if (k == SDLK_BACKSPACE) {
 		size_t n = strlen(fs.typed);
 		if (n == 0) {
@@ -804,21 +966,9 @@ static void files_key(int64_t win, SDL_Keycode k, SDL_Keymod mods)
 
 static void files_text(const char *text)
 {
-	if (fs.saving && fs.fresh) {
-		files_unfresh(text);
-		fs.sure = 0;
-		fs.said[0] = '\0';
-		files_filter();
-		return;
-	}
 	if (fs.saving) {
-		/* (at the caret) */
-		size_t at = files_at(), n = strlen(fs.typed), add = strlen(text);
-		if (n + add < sizeof fs.typed) {
-			memmove(fs.typed + at + add, fs.typed + at, n - at + 1);
-			memcpy(fs.typed + at, text, add);
-			fs.at = (int)(at + add);
-		}
+		/* (at the caret, in place of what's chosen) */
+		files_name_insert(text);
 		fs.sure = 0;
 		fs.said[0] = '\0';
 		files_filter();
