@@ -619,6 +619,8 @@ object look.text_box {
 		bool Choose = K.starts_with "shift+"
 		str Plain = Choose ? K[6 to] : K.copy
 		if Plain == "left" || Plain == "right" || Plain == "home" || Plain == "end" {
+			// (GTK's canvases name the key alone, Shift held or not)
+			Choose = Choose || gui.shift_held
 			if Choose {
 				if Anchor < 0 {
 					Anchor = Caret
@@ -636,6 +638,10 @@ object look.text_box {
 				Caret = step Caret, Plain == "right"
 			}
 			return true
+		}
+		if K.length == 1 && gui.ctrl_held {
+			str Held = "ctrl+" + K.lower
+			return key(Held)
 		}
 		if K == "ctrl+a" {
 			choose_all
