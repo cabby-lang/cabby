@@ -292,6 +292,43 @@ bool messages.mark_read long Thread {
 	return desktop_phone("sms read", Thread.text) == "1"
 }
 
+// A text taken out of the phone's store (its Id), or a whole conversation
+// (delete_thread). Only the phone's default messages app may, as for
+// mark_read: true if it went. Pretend ones: taken out of messages.tsv.
+bool messages.delete long Id {
+	if messages_pretend() {
+		return messages_pretend_remove(0, Id)
+	}
+	return desktop_phone("sms delete", Id.text) == "1"
+}
+
+bool messages.delete_thread long Thread {
+	if messages_pretend() {
+		return messages_pretend_remove(1, Thread)
+	}
+	return desktop_phone("sms delete thread", Thread.text) == "1"
+}
+
+// (pretend ones: the lines whose field (0 the id, 1 the thread) is that, taken out)
+bool messages_pretend_remove int Field, long Value {
+	str Path = messages_folder() + "/messages.tsv"
+	if !files.exists(Path) {
+		return false
+	}
+	list str Out
+	bool Gone = false
+	for Line in files.read(Path).split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 7 && F[Field] == Value.text {
+			Gone = true
+		} else if Line.length > 0 {
+			Out.add Line.copy
+		}
+	}
+	files.write Path, Out.length > 0 ? Out.join("\n") + "\n" : ""
+	return Gone
+}
+
 // Every contact's numbers, A to Z by name (a contact with two numbers,
 // twice)
 list messages.contact messages.contacts {

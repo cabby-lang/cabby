@@ -4842,5 +4842,21 @@ int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 				"(libclang-rt-19-dev for clang 19); on Arch, compiler-rt; a Mac's clang has it\n");
 		return 1;
 	}
+#ifdef __APPLE__
+	/* (on a Mac, signed again, ad hoc, under the program's name: the
+	 * linker's own signature ("linker-signed") gives the keychain nothing
+	 * to know the program by, so a secret it keeps (Cabweb's) was asked
+	 * for at every start, "Always Allow" or not. A signature of its own
+	 * is remembered, till the program's built again) */
+	{
+		const char *base = strrchr(out_name, '/');
+		base = base ? base + 1 : out_name;
+		char ident[512];
+		snprintf(ident, sizeof ident, "org.cabby.%s", base);
+		char *sign[] = { "codesign", "--force", "--sign", "-", "--identifier", ident, out_name, NULL };
+		if (run(sign) != 0)
+			fprintf(stderr, "cabby: couldn't sign %s for the keychain (codesign): it still runs\n", out_name);
+	}
+#endif
 	return 0;
 }

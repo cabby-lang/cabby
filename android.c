@@ -705,6 +705,12 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			break;
 		}
 	}
+	/* (an app that opens pictures: the phone's pictures read where they
+	 * are, Android asking once, so one opened is seen with those beside it) */
+	if (opt->app_opens && strstr(opt->app_opens, "image/") && !opt->app_all_files)
+		fprintf(f, "  <uses-permission android:name=\"android.permission.READ_MEDIA_IMAGES\" />\n"
+			"  <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" "
+			"android:maxSdkVersion=\"32\" />\n");
 	/* --app-sms: the phone's default messages app, if the person makes it
 	 * so: it receives texts first, keeps them, and tells of them */
 	if (opt->app_sms)

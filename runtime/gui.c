@@ -315,7 +315,7 @@ static int nitems;
  * for it (an email address's, a number's), and no corrections, capitals
  * or suggestions where they'd change what's meant; a password's shown as
  * dots, one for each character */
-enum { IN_TEXT, IN_PASSWORD, IN_EMAIL, IN_URL, IN_NUMBER, IN_NAME, IN_PLAIN };
+enum { IN_TEXT, IN_PASSWORD, IN_EMAIL, IN_URL, IN_NUMBER, IN_NAME, IN_PLAIN, IN_SENTENCES };
 
 static int is_password(const Item *it) { return it->kind == K_ENTRY && it->input == IN_PASSWORD; }
 
@@ -334,6 +334,12 @@ static int android_input_type(const Item *it)
 		return NUMBER;
 	if (it->kind == K_WINDOW || (it->kind == K_CANVAS && it->input == IN_TEXT))
 		return TEXT | NO_SUGGESTIONS;
+	/* (a box drawn on a canvas: a capital where a sentence or a name
+	 * starts, still with no suggestions, which a canvas can't follow) */
+	if (it->kind == K_CANVAS && it->input == IN_SENTENCES)
+		return TEXT | CAP_SENTENCES | NO_SUGGESTIONS;
+	if (it->kind == K_CANVAS && it->input == IN_NAME)
+		return TEXT | CAP_WORDS | NO_SUGGESTIONS;
 	if (it->kind == K_TEXT_AREA)
 		return TEXT | CAP_SENTENCES | AUTO_CORRECT | MULTI_LINE;
 	switch (it->input) {
@@ -343,6 +349,7 @@ static int android_input_type(const Item *it)
 	case IN_NUMBER: return NUMBER;
 	case IN_NAME: return TEXT | PERSON | CAP_WORDS;
 	case IN_PLAIN: return TEXT | NO_SUGGESTIONS;
+	case IN_SENTENCES: return TEXT | CAP_SENTENCES | AUTO_CORRECT;
 	default: return TEXT | CAP_SENTENCES | AUTO_CORRECT;
 	}
 }
@@ -1663,13 +1670,13 @@ void cby_gui_canvas_set_input(int64_t id, const char *kind)
 
 static void set_input_of(Item *it, int64_t id, const char *kind)
 {
-	static const char *const names[] = { "text", "password", "email", "url", "number", "name", "plain" };
+	static const char *const names[] = { "text", "password", "email", "url", "number", "name", "plain", "sentences" };
 	int k = -1;
 	for (int i = 0; i < (int)(sizeof names / sizeof *names); i++)
 		if (strcmp(kind, names[i]) == 0)
 			k = i;
 	if (k < 0)
-		fail("a text box is for \"text\", \"password\", \"email\", \"url\", \"number\", \"name\" or \"plain\": not \"%s\"", kind);
+		fail("a text box is for \"text\", \"password\", \"email\", \"url\", \"number\", \"name\", \"plain\" or \"sentences\": not \"%s\"", kind);
 	if (it->input == k)
 		return;
 	it->input = k;
