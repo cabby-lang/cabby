@@ -74,6 +74,104 @@ Each is the look's color by name (`"@card"` and the like), so `C.set_color CARD`
 | `void look.write_centered gui.canvas &C, double X, double Y, const str &Text` | Text with its middle at `X`. |
 | `str look.fitted gui.canvas &C, const str &Text, double Width` | Text cut short with "…" to fit `Width`, in the font set now (never inside a letter). |
 
+## A box typed into, on a canvas
+
+`look.text_box` is a box typed into that a program draws on its own
+canvas (an address bar, a search, a name being changed), working as a
+text box does: the caret put where it's clicked; the words chosen by
+dragging across them, or with Shift and the arrows, Home and End; a
+double click choosing all of them; Ctrl+A, Ctrl+C, Ctrl+X and Ctrl+V;
+what's typed taking the place of what's chosen; and its words moved
+along to keep the caret in sight when they're longer than the box. Every
+Cabby app's boxes use it, so they all work the same way. The program
+draws the box round it, and hands it the canvas's clicks, moves, releases
+and keys:
+
+| | |
+|---|---|
+| `str Text`, `long Caret`, `long Anchor` | its words; where what's typed goes, a byte of them; the other end of what's chosen (-1, or `Caret`: nothing) |
+| `bool Secret` | a password's: drawn as dots, and not copied |
+| `double Size` | the font's size in pixels, as the program set it (14 to begin with): the caret's height |
+| `void set const str &Words` | its words, the caret at their end |
+| `void choose_all` | all of it chosen: a box opened to be typed over |
+| `str chosen_text const` | what's chosen (`""`: nothing) |
+| `void insert const str &Words` | words put in at the caret, in place of what's chosen |
+| `void draw gui.canvas &C, double X, double Y, double Width, double Height, bool Focused` | its words, in the canvas's font and color as they're set, at `X`, `Y`, in `Width` by `Height` (in its middle, up and down); lit where chosen, and with a caret, while `Focused`. Only in `on_draw`. |
+| `bool press double X, double Y, int Clicks` | a click on the canvas there: whether it was in the box. The caret's put there (with Shift held: what's chosen goes to there); 2 clicks: all of it chosen. |
+| `bool drag double X` | the mouse moved, its button held since a press in it: what's chosen goes to there. Whether it did. |
+| `void release` | the button let go |
+| `bool key const str &Key` | a key, as the canvas's `key` names it: whether it took it (what's typed, the arrows, Home and End, Backspace and Delete, Ctrl+A, C, X, V and Ctrl+Backspace). Enter, Escape, Tab and the rest it leaves to the program. |
+
+<!-- gui: wait 50; press 1 25 40; key x; key end; key shift+left; key shift+left; key Z; key ctrl+a; key ctrl+c; key end; key ctrl+v; close -->
+```cabby
+use gui
+use look
+
+object search : gui.window {
+	gui.canvas C
+	look.text_box Field
+
+	void build {
+		set_size 360, 80
+		C = add_canvas 0, 0
+		C.on_draw draw
+		C.on_click clicked
+		C.on_mouse_move moved
+		C.on_release released
+		C.on_key keyed
+		Field.set "hello world"
+	}
+
+	void draw {
+		C.fill_with "white"
+		C.set_font "Sans 14"
+		C.set_color "black"
+		Field.draw C, 20.0, 25.0, 200.0, 30.0, true
+	}
+
+	void clicked {
+		if Field.press((double)C.mouse_x, (double)C.mouse_y, C.clicks) {
+			C.redraw
+		}
+	}
+
+	void moved {
+		if Field.drag((double)C.mouse_x) {
+			C.redraw
+		}
+	}
+
+	void released {
+		Field.release
+	}
+
+	void keyed {
+		if Field.key C.key {
+			println Field.Text
+			C.redraw
+		}
+	}
+}
+
+int main {
+	search S
+	S.run
+	return 0
+}
+```
+
+```text
+hxello world
+hxello world
+hxello world
+hxello world
+hxello worZ
+hxello worZ
+hxello worZ
+hxello worZ
+hxello worZhxello worZ
+```
+
 ## Time
 
 | | |

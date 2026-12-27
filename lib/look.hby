@@ -351,3 +351,341 @@ long look.now_ms {
 bool look.settled long Since {
 	return look.now_ms - Since >= 150
 }
+
+// ---- a box typed into, drawn on a canvas
+//
+// Its words, the caret, and what's chosen (lit, as a text box's is): the
+// caret put where it's clicked, the words chosen by dragging across them,
+// a double click choosing all of them; the keys a text box takes (Left,
+// Right, Home, End, with Shift choosing as they go; Ctrl+A, Ctrl+C, Ctrl+X
+// and Ctrl+V; Backspace and Delete), what's typed taking the place of
+// what's chosen; moved along to keep the caret in sight when the words
+// are longer than the box. The program draws the box round it; `draw`
+// draws what's in it, in the canvas's font and color as they're set.
+object look.text_box {
+	str Text
+	long Caret                 // where what's typed goes, a byte of Text
+	long Anchor = -1           // the other end of what's chosen (-1, or Caret: nothing)
+	double Shift               // how far the words are moved left, so the caret shows
+	bool Secret                // a password's: drawn as dots
+	bool Choosing              // the mouse's button held, choosing (press, then drag)
+	double Size = 14.0         // the font's size, in pixels, as the program set it (for the caret's height)
+	double X                   // where its words were last drawn: their left, top, width and height
+	double Y
+	double W
+	double H
+	list long Bytes            // each place between letters, and how far in it was drawn
+	list double Xs
+
+	// its words, the caret at their end (nothing chosen)
+	void set const str &Words {
+		Text = Words.copy
+		Caret = Text.length
+		Anchor = -1
+	}
+
+	// all of it chosen (as a box opened to be typed over)
+	void choose_all {
+		Anchor = 0
+		Caret = Text.length
+	}
+
+	// whether some of it is chosen, and from where to where
+	bool chosen long &From, long &To const {
+		long A = Anchor < 0 || Anchor > Text.length ? Caret : Anchor
+		From = A < Caret ? A : Caret
+		To = A < Caret ? Caret : A
+		return From < To
+	}
+
+	// what's chosen ("": nothing)
+	str chosen_text const {
+		long A = 0
+		long B = 0
+		if !chosen(A, B) {
+			return ""
+		}
+		return Text[A to B - 1]
+	}
+
+	// what it shows: its words, or a dot for each letter of a password's
+	str shown const {
+		if !Secret {
+			return Text.copy
+		}
+		str Dots = ""
+		for i in Text.length {
+			if ((int)Text[i] & 192) != 128 {
+				Dots = Dots + "•"
+			}
+		}
+		return Dots
+	}
+
+	// a place in what's shown, for one in Text (a password's dots are three bytes each)
+	long shown_at long Byte const {
+		if !Secret {
+			return Byte
+		}
+		long N = 0
+		for i in Byte {
+			if ((int)Text[i] & 192) != 128 {
+				N += 3
+			}
+		}
+		return N
+	}
+
+	// the place next to Byte, a whole letter before or after it
+	long step long Byte, bool Forward const {
+		long At = Byte
+		if Forward {
+			if At < Text.length {
+				At += 1
+			}
+			while At < Text.length && ((int)Text[At] & 192) == 128 {
+				At += 1
+			}
+		} else {
+			if At > 0 {
+				At -= 1
+			}
+			while At > 0 && ((int)Text[At] & 192) == 128 {
+				At -= 1
+			}
+		}
+		return At
+	}
+
+	// what's chosen taken out (the caret where it was)
+	void cut_chosen {
+		long A = 0
+		long B = 0
+		if chosen A, B {
+			Text = Text[to A - 1] + Text[B to]
+			Caret = A
+		}
+		Anchor = -1
+	}
+
+	// words put in at the caret, in place of what's chosen
+	void insert const str &Words {
+		cut_chosen
+		Text = Text[to Caret - 1] + Words + Text[Caret to]
+		Caret += Words.length
+	}
+
+	// drawn in the canvas's font and color now, at X, Y, in Width by
+	// Height (the words in its middle, up and down), lit where chosen and
+	// with a caret when it has the keys; only in on_draw
+	void draw gui.canvas &C, double Left, double Top, double Width, double Height, bool Focused {
+		X = Left
+		Y = Top
+		W = Width
+		H = Height
+		str Words = shown
+		Bytes.clear
+		Xs.clear
+		long Was = -1
+		for i in Text.length + 1 {
+			if i == Text.length || ((int)Text[i] & 192) != 128 {
+				long In = shown_at i
+				if In != Was {
+					str Before = Words[to In - 1]
+					Bytes.add i
+					Xs.add C.text_width(Before)
+					Was = In
+				}
+			}
+		}
+		double Whole = Xs[Xs.length - 1]
+		double Cx = x_of Caret
+		if Cx - Shift > Width - 2.0 {
+			Shift = Cx - Width + 2.0
+		}
+		if Cx < Shift {
+			Shift = Cx
+		}
+		if Whole - Shift < Width - 2.0 {
+			Shift = Whole - Width + 2.0
+		}
+		if Shift < 0.0 {
+			Shift = 0.0
+		}
+		double Lh = Size * 1.25
+		double Ty = Top + (Height - Lh) / 2.0
+		C.clip Left - 2.0, Top, Width + 4.0, Height
+		C.write Left - Shift, Ty, Words
+		long A = 0
+		long B = 0
+		if Focused && chosen(A, B) {
+			double Sx = Left - Shift + x_of(A)
+			double Sw = x_of(B) - x_of(A)
+			C.set_color ACCENT
+			C.fill_round_rectangle Sx - 1.0, Ty - 1.0, Sw + 2.0, Lh + 2.0, 3.0
+			C.set_color ON_ACCENT
+			long Sa = shown_at A
+			long Sb = shown_at B
+			str Mid = Words[Sa to Sb - 1]
+			C.write Sx, Ty, Mid
+		} else if Focused {
+			C.set_color ACCENT
+			C.fill_rectangle Left - Shift + Cx, Ty, 2.0, Lh
+		}
+		C.unclip
+	}
+
+	// how far in a byte of Text was drawn
+	double x_of long Byte const {
+		for i in Bytes.length {
+			if Bytes[i] >= Byte {
+				return Xs[i]
+			}
+		}
+		return Xs.length > 0 ? Xs[Xs.length - 1] : 0.0
+	}
+
+	// the place between letters nearest Mx, in the canvas
+	long at_x double Mx const {
+		double Want = Mx - X + Shift
+		long Best = Text.length
+		double BestD = 1000000.0
+		for i in Bytes.length {
+			double D = Xs[i] - Want
+			if D < 0.0 {
+				D = -D
+			}
+			if D < BestD {
+				BestD = D
+				Best = Bytes[i]
+			}
+		}
+		return Best
+	}
+
+	// whether Mx, My is in it, as it was last drawn
+	bool over double Mx, double My const {
+		return Mx >= X - 4.0 && Mx <= X + W + 4.0 && My >= Y && My <= Y + H
+	}
+
+	// a press in it (a canvas's click): the caret there (Shift held: what's
+	// chosen, to there); Clicks 2: all of it chosen. Whether it was in it.
+	bool press double Mx, double My, int Clicks {
+		if !over(Mx, My) {
+			return false
+		}
+		long At = at_x Mx
+		if Clicks >= 2 {
+			choose_all
+			return true
+		}
+		if gui.shift_held {
+			if Anchor < 0 {
+				Anchor = Caret
+			}
+		} else {
+			Anchor = At
+		}
+		Caret = At
+		Choosing = true
+		return true
+	}
+
+	// the mouse moved, its button held since a press in it (on_mouse_move): chosen to there
+	bool drag double Mx {
+		if !Choosing {
+			return false
+		}
+		if !gui.mouse_held {
+			Choosing = false
+			return false
+		}
+		Caret = at_x Mx
+		return true
+	}
+
+	// the button let go (on_release)
+	void release {
+		Choosing = false
+	}
+
+	// a key (the canvas's key): whether it took it. What's typed goes in,
+	// in place of what's chosen; Enter, Escape, Tab and the rest it leaves
+	// to the program.
+	bool key const str &K {
+		long A = 0
+		long B = 0
+		bool Some = chosen A, B
+		bool Choose = K.starts_with "shift+"
+		str Plain = Choose ? K[6 to] : K.copy
+		if Plain == "left" || Plain == "right" || Plain == "home" || Plain == "end" {
+			if Choose {
+				if Anchor < 0 {
+					Anchor = Caret
+				}
+			} else {
+				Anchor = -1
+			}
+			if Plain == "home" {
+				Caret = 0
+			} else if Plain == "end" {
+				Caret = Text.length
+			} else if Some && !Choose {
+				Caret = Plain == "left" ? A : B
+			} else {
+				Caret = step Caret, Plain == "right"
+			}
+			return true
+		}
+		if K == "ctrl+a" {
+			choose_all
+			return true
+		}
+		if K == "ctrl+c" || K == "ctrl+x" {
+			if Some && !Secret {
+				gui.set_clipboard chosen_text
+				if K == "ctrl+x" {
+					cut_chosen
+				}
+			}
+			return true
+		}
+		if K == "ctrl+v" {
+			str Got = gui.clipboard
+			long Eol = Got.find "\n"
+			if Eol >= 0 {
+				Got = Got[to Eol - 1]
+			}
+			insert Got.replace("\r", "")
+			return true
+		}
+		if K == "backspace" || K == "delete" {
+			if !Some {
+				Anchor = step Caret, K == "delete"
+			}
+			cut_chosen
+			return true
+		}
+		if K == "ctrl+backspace" {
+			// (the word before the caret)
+			if !Some {
+				long At = Caret
+				while At > 0 && Text[At - 1] == ' ' {
+					At -= 1
+				}
+				while At > 0 && Text[At - 1] != ' ' {
+					At -= 1
+				}
+				Anchor = At
+			}
+			cut_chosen
+			return true
+		}
+		// (a character typed: one byte, or a letter of more)
+		if K.length == 1 || (K.length > 1 && ((int)K[0] & 255) >= 128) {
+			insert K
+			return true
+		}
+		return false
+	}
+}
