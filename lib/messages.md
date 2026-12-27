@@ -30,6 +30,7 @@ file). Texts sent are added to `messages.tsv`.
 | `messages.search Words` | The messages with those words in them, newest first (200 at most). |
 | `messages.send Number, Words` | A text sent: `true` if it went. A long one goes as several parts, joined again on the other phone. |
 | `messages.mark_read Thread` | A conversation's texts marked read: only the phone's default messages app may (an app made with `--app-sms`, chosen as the default with `desktop.ask_default "sms"`). `true` if they were. |
+| `messages.delete Id`, `messages.delete_thread Thread` | A text taken out of the phone's store, or a whole conversation: only the phone's default messages app may. `true` if it went. |
 | `messages.contacts` | Every contact's numbers, A to Z: a `messages.contact` each, with `Name`, `Number` and `Photo`. |
 | `messages.changes` | A number that changes whenever a text comes, goes or changes: look at it now and then, to know when to read them again. |
 
@@ -56,7 +57,7 @@ An app made with `cabby -c --android --app-sms` can be the phone's default messa
 
 - **Texts come to it first.** The runtime keeps each one in the phone's store, where `messages.conversations` reads it. It shows a notification of who it's from and what it says, and tapping the notification opens the app.
 - **Texts it sends** are kept in the store as sent. Android does that only for other apps.
-- **`messages.mark_read`** marks a conversation's texts read. Only the default may.
+- **`messages.mark_read`** marks a conversation's texts read, and **`messages.delete`** and **`delete_thread`** take a text or a conversation away. Only the default may.
 - **Other apps can hand it a text to write.** An `sms:` or `smsto:` address arrives as its first argument (or by `desktop.next_opened`).
 - **"Respond with a message"** to a call turned down is sent by it.
 

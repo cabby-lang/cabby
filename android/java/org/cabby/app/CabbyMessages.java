@@ -53,6 +53,8 @@ class CabbyMessages {
 		case "sms send": return send(a, arg);
 		case "sms contacts": return contacts(a);
 		case "sms read": return markRead(a, arg);
+		case "sms delete": return delete(a, "_id = ?", arg);
+		case "sms delete thread": return delete(a, "thread_id = ?", arg);
 		}
 		return "";
 	}
@@ -267,6 +269,22 @@ class CabbyMessages {
 			return pkg != null && pkg.equals(c.getPackageName());
 		} catch (Exception e) {
 			return false;
+		}
+	}
+
+	// a text, or a conversation's, taken out of the phone's store (only the
+	// default messages app may)
+	private static String delete(Context c, String where, String id) {
+		if (!isDefault(c))
+			return "";
+		try {
+			int n = c.getContentResolver().delete(SMS, where, new String[] { id });
+			if (n > 0)
+				changes++;
+			return n > 0 ? "1" : "";
+		} catch (Exception e) {
+			android.util.Log.i("cabby", "couldn't delete: " + e);
+			return "";
 		}
 	}
 

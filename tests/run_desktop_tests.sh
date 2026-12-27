@@ -466,8 +466,10 @@ sent true changed true
 found 1 0
 new true 3
 contacts 2 Anna Smith
+deleted true 1
 read true
-unread now 0"
+unread now 0
+thread gone true 2"
 
 echo "desktop and power ($MODE): $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

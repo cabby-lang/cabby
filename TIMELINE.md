@@ -248,6 +248,7 @@ a section of their own.
 | 1.118.0 | 27 December | the messages library (a phone's texts); the phone's notifications; words shared between the Cabby apps; Android's picker to save; Home pressed on a home screen; a fling told (flinging, pan_speed, stop_fling) |
 | 1.119.0 | 27 December | desktop.share: a file handed to Android's share sheet (opened, on a computer); the phone's default apps (desktop.is_default, ask_default, --app-browser, --app-sms: texts received, kept and told of; messages.mark_read); a Mac's computer password checked on a thread (a forked child crashed) |
 | 1.119.1 | 27 December | fixes (#209): a phone's apps (desktop.apps) given at once when none has changed, not each looked up again; on a phone, a picture wanted small (images.load_near, CabRider's thumbnails) read by Android at a fraction of its size, and HEIC and WebP read |
+| 1.120.0 | 27 December | a phone's keyboard with capitals for a canvas (set_input "sentences", "name"); emoji drawn on a phone; a picture opened from another Cabby app seen in its own folder; messages.delete and delete_thread; a Mac's programs signed ad hoc, so the keychain remembers them |
 
 ---
 
@@ -3919,6 +3920,22 @@ its own: it was checked in a child forked from the program, which a Mac
 program with threads can't use its frameworks in, so the child crashed
 (macOS said the program had quit, though its window was still there) and
 the right password was taken as wrong (Cabweb's Passwords page).
+
+*Version 1.120.0.* For CabChord, CabMessage, Cabview and Cabweb (#210):
+a box drawn on a canvas can ask a phone's keyboard for a capital where a
+sentence starts (`set_input "sentences"`) or at each word (`"name"`),
+still with no suggestions; emoji drawn on a phone, from Android's own
+colour font (its pictures, NotoColorEmojiLegacy on Android 13 and after,
+or a Samsung's); a file opened from another Cabby app (CabRider's) given
+as its own path when the app may read it there, so Cabview goes through
+the pictures beside it, and an app that opens pictures asks once to read
+the phone's pictures; each opening's copies kept in a folder of their own,
+those before let go (Cabview had gone through every picture opened
+before, from other folders); `messages.delete` and `delete_thread`, for
+the default messages app; and on a Mac, a program built is signed again,
+ad hoc, under its name: the linker's own signature gave the keychain
+nothing to remember it by, so Cabweb's secrets were asked for at every
+start, "Always Allow" or not.
 
 ## Along the way (dates not recorded)
 

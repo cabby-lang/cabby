@@ -364,7 +364,12 @@ static int find_emoji_font(void)
 	static const char *const places[] = {
 		"/System/Library/Fonts/Apple Color Emoji.ttc", "/usr/share/fonts/noto/NotoColorEmoji.ttf",
 		"/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf", "/usr/share/fonts/google-noto-emoji/NotoColorEmoji.ttf",
-		"/usr/share/fonts/noto-emoji/NotoColorEmoji.ttf", "/usr/share/fonts/TTF/NotoColorEmoji.ttf", NULL };
+		"/usr/share/fonts/noto-emoji/NotoColorEmoji.ttf", "/usr/share/fonts/TTF/NotoColorEmoji.ttf",
+		/* (a phone's: Android 13 on has its pictures in the Legacy one,
+		 * the other drawn as shapes in colour, COLRv1, which isn't read
+		 * here; a Samsung's own) */
+		"/system/fonts/NotoColorEmojiLegacy.ttf", "/system/fonts/NotoColorEmoji.ttf",
+		"/system/fonts/SamsungColorEmoji.ttf", "/system/fonts/NotoColorEmojiFlags.ttf", NULL };
 	for (int i = 0; emoji_font < 0 && places[i]; i++)
 		if (file_exists(places[i]))
 			emoji_font = open_color_font(places[i]);

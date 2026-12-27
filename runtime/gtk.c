@@ -538,7 +538,7 @@ void cby_gtk_entry_set_input(int64_t id, const char *kind)
 {
 	Item *it = item(id, K_ENTRY);
 	static const struct { const char *name; int purpose; } kinds[] = {
-		{ "text", 0 }, { "password", 8 }, { "email", 6 }, { "url", 5 }, { "number", 3 }, { "name", 7 }, { "plain", 0 },
+		{ "text", 0 }, { "password", 8 }, { "email", 6 }, { "url", 5 }, { "number", 3 }, { "name", 7 }, { "plain", 0 }, { "sentences", 0 },
 	};
 	for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++)
 		if (strcmp(kind, kinds[i].name) == 0) {
@@ -546,7 +546,7 @@ void cby_gtk_entry_set_input(int64_t id, const char *kind)
 			gtk_entry_set_input_purpose((GtkEntry *)it->w, kinds[i].purpose);
 			return;
 		}
-	fail("a text box is for \"text\", \"password\", \"email\", \"url\", \"number\", \"name\" or \"plain\": not \"%s\"", kind);
+	fail("a text box is for \"text\", \"password\", \"email\", \"url\", \"number\", \"name\", \"plain\" or \"sentences\": not \"%s\"", kind);
 }
 
 static int64_t add_box(int64_t box, GtkOrientation o)

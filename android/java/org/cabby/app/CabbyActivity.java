@@ -79,9 +79,18 @@ public class CabbyActivity extends SDLActivity {
 		}
 		if (uris.isEmpty())
 			return null;
-		// (a share's own folder, so two files of the same name from one
-		// share don't take each other's place)
-		File dir = new File(new File(getCacheDir(), "opened"), uris.size() > 1 ? "shared-" + System.currentTimeMillis() : "");
+		// (each opening's own folder, and those before it let go: a viewer
+		// going through the pictures beside one opened saw those opened
+		// before it, from other folders; and a share's two files of the
+		// same name don't take each other's place)
+		File top = new File(getCacheDir(), "opened");
+		String mine = "o-" + System.currentTimeMillis();
+		File[] old = top.listFiles();
+		if (old != null)
+			for (File o : old)
+				if (!o.getName().equals(mine))
+					removeAll(o);
+		File dir = new File(top, mine);
 		java.util.ArrayList<String> out = new java.util.ArrayList<>();
 		for (Uri uri : uris) {
 			String path = copied(uri, dir);
@@ -137,9 +146,26 @@ public class CabbyActivity extends SDLActivity {
 
 	// one opened or shared: a file's path, a web address, or a content://
 	// file copied into dir (null if it couldn't be)
+	private static void removeAll(File f) {
+		File[] in = f.listFiles();
+		if (in != null)
+			for (File c : in)
+				removeAll(c);
+		f.delete();
+	}
+
 	private String copied(Uri uri, File dir) {
 		if ("file".equals(uri.getScheme()))
 			return uri.getPath();
+		// (a file another Cabby app handed over (CabbyFiles: its address is
+		// its path), that this one may read where it is: that path, so a
+		// viewer sees the pictures beside it, in its own folder)
+		if ("content".equals(uri.getScheme()) && uri.getAuthority() != null && uri.getAuthority().endsWith(".cabbyfiles")
+				&& uri.getPath() != null) {
+			File real = new File(uri.getPath());
+			if (real.isFile() && real.canRead())
+				return real.getPath();
+		}
 		// (a web address: itself, as a page on the home screen gives it)
 		if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme()))
 			return uri.toString();
@@ -242,6 +268,7 @@ public class CabbyActivity extends SDLActivity {
 			// (it opens through a content:// address, or not at all)
 		}
 		askForAllFiles();
+		askForPictures();
 		saidWhyItStopped();
 	}
 
@@ -275,6 +302,25 @@ public class CabbyActivity extends SDLActivity {
 				.show();
 		} catch (Exception e) {
 			// (nothing said, then)
+		}
+	}
+
+	// an app that opens pictures (--app-opens image/*): the phone's
+	// pictures readable where they are (Android asks the person once), so
+	// one opened from a file browser is seen in its own folder, with those
+	// beside it
+	private void askForPictures() {
+		try {
+			String want = Build.VERSION.SDK_INT >= 33 ? "android.permission.READ_MEDIA_IMAGES" : "android.permission.READ_EXTERNAL_STORAGE";
+			String[] asked = getPackageManager().getPackageInfo(getPackageName(), android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions;
+			boolean listed = false;
+			if (asked != null)
+				for (String a : asked)
+					listed |= want.equals(a);
+			if (listed && checkSelfPermission(want) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+				requestPermissions(new String[] { want }, 7320);
+		} catch (Exception e) {
+			// (opened pictures are copied in, then)
 		}
 	}
 
