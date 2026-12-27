@@ -45,6 +45,8 @@ class CabbyPhone {
 
 	static String ask(Activity a, String what, String arg) {
 		try {
+			if (what.startsWith("sms "))
+				return CabbyMessages.ask(a, what, arg);
 			switch (what) {
 			case "apps": return apps(a);
 			case "launch": return launch(a, arg);
@@ -57,6 +59,12 @@ class CabbyPhone {
 			case "brightness": return brightness(a, arg);
 			case "wifi": return wifi(a);
 			case "bluetooth": return bluetooth(a);
+			case "notices": return CabbyNotices.list(a);
+			case "notices allowed": return CabbyNotices.allowed(a) ? "1" : "0";
+			case "open notice": return CabbyNotices.open(arg);
+			case "dismiss notice": return CabbyNotices.dismiss(arg);
+			case "publish": return publish(a, arg);
+			case "published": return published(a, arg);
 			case "do not disturb": {
 				NotificationManager nm = (NotificationManager) a.getSystemService(Context.NOTIFICATION_SERVICE);
 				return nm != null && nm.getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL ? "1" : "0";
@@ -178,11 +186,64 @@ class CabbyPhone {
 		}
 		case "wallpaper": return start(a, Intent.createChooser(new Intent(Intent.ACTION_SET_WALLPAPER), "Wallpaper"));
 		case "home": return start(a, new Intent(Settings.ACTION_HOME_SETTINGS));
+		case "notification access": {
+			if (Build.VERSION.SDK_INT >= 30) {
+				Intent i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+				i.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+					new ComponentName(a, CabbyNotices.class).flattenToString());
+				if (start(a, i).length() > 0)
+					return "1";
+			}
+			return start(a, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+		}
 		case "apps": return start(a, new Intent(Settings.ACTION_APPLICATION_SETTINGS));
 		case "brightness": return start(a, new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
 			Uri.parse("package:" + a.getPackageName())));
 		default: return start(a, new Intent(Settings.ACTION_SETTINGS));
 		}
+	}
+
+	// ---- a few words shared with the other Cabby apps: "NAME<TAB>text" to
+	// publish ("" text: no longer); "APP<TAB>NAME" to read another's
+	// (CabbyShared answers it)
+
+	private static String publish(Activity a, String arg) throws Exception {
+		// (the app's own name first: on a phone, its own folder's)
+		int first = arg.indexOf('\t');
+		arg = first < 0 ? "" : arg.substring(first + 1);
+		int tab = arg.indexOf('\t');
+		String name = tab < 0 ? arg : arg.substring(0, tab);
+		String text = tab < 0 ? "" : arg.substring(tab + 1);
+		if (name.isEmpty() || name.contains("/") || name.startsWith("."))
+			return "";
+		File dir = new File(a.getFilesDir(), "cabby-shared");
+		dir.mkdirs();
+		File f = new File(dir, name);
+		if (text.isEmpty()) {
+			f.delete();
+			return "1";
+		}
+		File tmp = new File(dir, "." + name + ".new");
+		FileOutputStream o = new FileOutputStream(tmp);
+		o.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+		o.close();
+		return tmp.renameTo(f) ? "1" : "";
+	}
+
+	private static String published(Activity a, String arg) {
+		int tab = arg.indexOf('\t');
+		if (tab < 0)
+			return "";
+		String app = arg.substring(0, tab);
+		if (!app.contains("."))
+			app = "org.cabby." + app;
+		Uri u = Uri.parse("content://" + app + ".cabbyshared/" + Uri.encode(arg.substring(tab + 1)));
+		try (android.database.Cursor c = a.getContentResolver().query(u, null, null, null, null)) {
+			if (c != null && c.moveToFirst())
+				return c.getString(0);
+		} catch (Exception e) {
+		}
+		return "";
 	}
 
 	// ---- the torch: "on", "off", or "" to ask ("1" on, "0" off, "" none)

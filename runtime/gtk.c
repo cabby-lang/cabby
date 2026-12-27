@@ -1452,6 +1452,9 @@ void cby_gtk_canvas_on_pinch(int64_t id, void *obj, void *fn) { (void)obj; (void
 void cby_gtk_canvas_on_hold(int64_t id, void *obj, void *fn) { (void)obj; (void)fn; item(id, K_CANVAS); }
 double cby_gtk_canvas_pan_dx(int64_t id) { item(id, K_CANVAS); return 0; }
 double cby_gtk_canvas_pan_dy(int64_t id) { item(id, K_CANVAS); return 0; }
+int cby_gtk_canvas_flinging(int64_t id) { item(id, K_CANVAS); return 0; }
+double cby_gtk_canvas_pan_speed(int64_t id, int y) { (void)y; item(id, K_CANVAS); return 0; }
+void cby_gtk_canvas_stop_fling(int64_t id) { item(id, K_CANVAS); }
 double cby_gtk_canvas_pinch_scale(int64_t id) { item(id, K_CANVAS); return 1; }
 double cby_gtk_canvas_pinch_x(int64_t id) { item(id, K_CANVAS); return 0; }
 double cby_gtk_canvas_pinch_y(int64_t id) { item(id, K_CANVAS); return 0; }

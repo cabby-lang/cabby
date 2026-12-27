@@ -681,7 +681,7 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	for (int i = 0; i < S->prog->files.len && !lists_apps; i++) {
 		const char *src = S->prog->files.items[i].src;
 		const char *path = S->prog->files.items[i].path;
-		if (src && path && !strstr(path, ".hby") && strstr(src, "desktop.apps"))
+		if (src && path && !strstr(path, ".hby") && (strstr(src, "desktop.apps") || strstr(src, "desktop.published")))
 			lists_apps = true;
 	}
 	/* (any app that lists them, desktop.apps: it sees them all) */
@@ -692,6 +692,19 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			"      <category android:name=\"android.intent.category.LAUNCHER\" />\n"
 			"    </intent>\n"
 			"  </queries>\n");
+	/* (the phone's texts, the messages library: read and sent, once the
+	 * person allows it, and the contacts' names and photos) */
+	for (int i = 0; i < S->prog->files.len; i++) {
+		const char *src = S->prog->files.items[i].src;
+		const char *path = S->prog->files.items[i].path;
+		if (src && path && !strstr(path, ".hby") && strstr(src, "use messages")) {
+			fprintf(f, "  <uses-feature android:name=\"android.hardware.telephony\" android:required=\"false\" />\n"
+				"  <uses-permission android:name=\"android.permission.READ_SMS\" />\n"
+				"  <uses-permission android:name=\"android.permission.SEND_SMS\" />\n"
+				"  <uses-permission android:name=\"android.permission.READ_CONTACTS\" />\n");
+			break;
+		}
+	}
 	if (opt->app_home)
 		fprintf(f, "  <uses-permission android:name=\"android.permission.REQUEST_DELETE_PACKAGES\" />\n"
 			"  <uses-permission android:name=\"android.permission.EXPAND_STATUS_BAR\" />\n"
@@ -792,6 +805,31 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	 * which no other app reaches but by an address it's given) */
 	fprintf(f, "    <provider android:name=\"org.cabby.app.CabbyFiles\" android:authorities=\"%s.cabbyfiles\"\n"
 		"        android:exported=\"false\" android:grantUriPermissions=\"true\" />\n", id);
+	/* (the phone's notifications, for a home screen: CabbyNotices, once
+	 * the person's given it notification access; and a few words shared
+	 * with the other Cabby apps, desktop.publish: CabbyShared, which
+	 * answers only apps signed with the same key) */
+	{
+		bool notices = opt->app_home, shares = false;
+		for (int i = 0; i < S->prog->files.len; i++) {
+			const char *src = S->prog->files.items[i].src;
+			const char *path = S->prog->files.items[i].path;
+			if (!src || !path || strstr(path, ".hby"))
+				continue;
+			notices |= strstr(src, "desktop.notices") != NULL;
+			shares |= strstr(src, "desktop.publish") != NULL;
+		}
+		if (notices)
+			fprintf(f, "    <service android:name=\"org.cabby.app.CabbyNotices\" android:exported=\"true\"\n"
+				"        android:permission=\"android.permission.BIND_NOTIFICATION_LISTENER_SERVICE\">\n"
+				"      <intent-filter>\n"
+				"        <action android:name=\"android.service.notification.NotificationListenerService\" />\n"
+				"      </intent-filter>\n"
+				"    </service>\n");
+		if (shares)
+			fprintf(f, "    <provider android:name=\"org.cabby.app.CabbyShared\" android:authorities=\"%s.cabbyshared\"\n"
+				"        android:exported=\"true\" />\n", id);
+	}
 	/* (an alarm going off: rung by CabbyAlarm, as a notification that opens the app) */
 	if (alarms_used)
 		fprintf(f, "    <receiver android:name=\"org.cabby.app.CabbyAlarm\" android:exported=\"false\" />\n");

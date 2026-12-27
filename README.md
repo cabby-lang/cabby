@@ -1301,6 +1301,11 @@ what's said as text, by Whisper (whisper.cpp) on the computer itself. And
 `lib/brightness.md`, `lib/printing.md`, `lib/speech.md` and
 `lib/system.md`.
 
+**A phone's texts.** `use messages` reads an Android phone's text
+messages (its conversations, their messages, those found by their words)
+and sends texts, with the contacts' names and photos, once the person
+allows it (`messages.ask`). The reference is `lib/messages.md`.
+
 **HTML and XML.** `use html` and `use xml` read and build trees of
 elements. `html.read Text` reads a web page as browsers do, forgiving
 mistakes; `xml.read Text` is strict, and a mistake is a panic with its

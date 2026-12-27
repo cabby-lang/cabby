@@ -245,6 +245,7 @@ a section of their own.
 | 1.115.0 | 26 December | a Mac's Keychain as the keyring; filled paths keep their holes; Caps Lock's sign on passwords; a phone's typing into a canvas as the text it makes; files opened on a phone with their kind (an .apk to the installer); Debian's package numbered by its newest commit's time |
 | 1.116.0 | 26 December | a mailbox's failures reported, not a panic (report_failures); apps in Android's Share list (--app-shared), several files at once; Open and Save under Cabpatch: CabRider's chooser; on a phone, the login check asks the phone's own lock |
 | 1.117.0 | 26 December | a home screen: desktop.apps (icons and all), launch, app info, uninstall, Android's panels, the torch, the volume and the brightness on a phone; --app-home; a phone's status bar and buttons kept clear of; Android's own picker for a file to open; a Mac's page password box typed into once |
+| 1.118.0 | 27 December | the messages library (a phone's texts); the phone's notifications; words shared between the Cabby apps; Android's picker to save; Home pressed on a home screen; a fling told (flinging, pan_speed, stop_fling) |
 
 ---
 
@@ -3881,6 +3882,21 @@ on a phone, is chosen in Android's own picker, which reaches all of the
 phone's files (Cabweb's imports saw only its own folder); and on a Mac,
 a page's password box had every letter typed twice (SDL's typing was on
 as well as the page's).
+
+*Version 1.118.0.* For CabMessage and Cabpatch Home (#207): `use
+messages` reads a phone's texts (its conversations, their messages, those
+found by their words), sends them, and gives the contacts' names and
+photos; `desktop.notices` are the phone's notifications, opened and
+cleared, once the person gives the app notification access;
+`desktop.publish` and `desktop.published` share a few words between the
+Cabby apps (CabLife's next event, for Home's clock); `ask_save_file` on a
+phone is Android's own picker, and what's written is written back to the
+place chosen (to a file opened with it, too); and Home pressed while a home
+screen shows is the `"home"` key; and a canvas's `flinging`, `pan_speed_x`
+and `pan_speed_y`, and `stop_fling`, so a page can snap into place as the
+finger lifts, not after the fling's slow end; and on a phone, a program's own
+page given to a view before it had its size (Cabweb's History, Sync and
+Downloads, in a new tab) is given again once it has, not shown zoomed in.
 
 ## Along the way (dates not recorded)
 

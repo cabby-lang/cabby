@@ -1,0 +1,285 @@
+// messages.hby -- the phone's text messages: its conversations, their
+// messages, the ones found by their words, a text sent, and the contacts'
+// names and photos (CabMessage's).
+//
+// On an Android phone they're the phone's own: any app may read them and
+// send texts once the person allows it (messages.ask). The phone's default
+// messages app still receives them first and saves them; texts sent here
+// are saved by Android too. Picture messages (MMS) and Google's chat
+// features (RCS) aren't reached.
+//
+// On a computer there are none, but a test's (or a try's) pretend ones:
+// $CABBY_MESSAGES names a folder with messages.tsv (a line each:
+// id, thread, number, words, when, 1 if mine, 1 if read, between tabs)
+// and contacts.tsv (name, number, photo); texts sent are added to
+// messages.tsv.
+
+use desktop
+use files
+use shell
+use time
+
+// a conversation: its thread, the other person's number, their name and
+// photo as their contact has them ("" if none), its last words and when,
+// how many have come unread, and whether the last was mine
+struct messages.conversation {
+	long Thread
+	str Number
+	str Name
+	str Photo
+	str Last
+	long When
+	int Unread
+	bool LastMine
+}
+
+// one message: its id and thread, the other person's number, its words,
+// when (seconds since 1970), whether it's mine, whether it's been read,
+// and how it went ("received", "sent", "sending", "failed")
+struct messages.message {
+	long Id
+	long Thread
+	str Number
+	str Words
+	long When
+	bool Mine
+	bool Read
+	str How
+}
+
+struct messages.contact {
+	str Name
+	str Number
+	str Photo
+}
+
+bool messages_pretend {
+	return shell.has("CABBY_MESSAGES") && shell.get("CABBY_MESSAGES").length > 0
+}
+
+str messages_folder {
+	return shell.get "CABBY_MESSAGES"
+}
+
+// (a line's words: what stood for a line's end (\\x1e), a line's end again)
+str messages_words const str &Field {
+	return Field.replace "\x1e", "\n"
+}
+
+list messages.message messages_from const str &Text {
+	list messages.message Out
+	for Line in Text.split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 7 {
+			messages.message M
+			M.Id = F[0].is_int ? F[0].to_int : 0
+			M.Thread = F[1].is_int ? F[1].to_int : 0
+			M.Number = F[2].copy
+			M.Words = messages_words F[3]
+			M.When = F[4].is_int ? F[4].to_int : 0
+			M.Mine = F[5] == "1"
+			M.Read = F[6] == "1"
+			M.How = F.length >= 8 ? F[7].copy : (M.Mine ? "sent" : "received")
+			Out.add M
+		}
+	}
+	return Out
+}
+
+list messages.message messages_pretend_all {
+	list messages.message None
+	str Path = messages_folder() + "/messages.tsv"
+	if !files.exists(Path) {
+		return None
+	}
+	return messages_from files.read(Path)
+}
+
+list messages.contact messages_pretend_contacts {
+	list messages.contact Out
+	str Path = messages_folder() + "/contacts.tsv"
+	if !files.exists(Path) {
+		return Out
+	}
+	for Line in files.read(Path).split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 2 {
+			messages.contact C
+			C.Name = F[0].copy
+			C.Number = F[1].copy
+			C.Photo = F.length >= 3 ? F[2].copy : ""
+			Out.add C
+		}
+	}
+	return Out
+}
+
+// Whether the app may read and send texts and read contacts
+bool messages.allowed {
+	if messages_pretend() {
+		return true
+	}
+	return desktop_phone("sms allowed", "") == "1"
+}
+
+// The person asked to allow it (Android's own question); true if it
+// already is. Ask again (messages.allowed) once they've answered.
+bool messages.ask {
+	if messages_pretend() {
+		return true
+	}
+	return desktop_phone("sms ask", "") == "1"
+}
+
+// A number that changes whenever a text comes, goes or changes: looked at
+// now and then, to know when to read them again
+long messages.changes {
+	if messages_pretend() {
+		str Path = messages_folder() + "/messages.tsv"
+		return files.exists(Path) ? (long)files.read(Path).length : 0
+	}
+	str N = desktop_phone "sms changed", ""
+	return N.is_int ? N.to_int : 0
+}
+
+// The conversations, the newest first
+list messages.conversation messages.conversations {
+	list messages.conversation Out
+	if messages_pretend() {
+		list messages.message All = messages_pretend_all()
+		list messages.contact People = messages_pretend_contacts()
+		// (the newest of each thread, and how many came unread)
+		for M in All {
+			int At = -1
+			for i in Out.length {
+				if Out[i].Thread == M.Thread {
+					At = (int)i
+				}
+			}
+			if At < 0 {
+				messages.conversation C
+				C.Thread = M.Thread
+				C.Number = M.Number.copy
+				for P in People {
+					if P.Number == M.Number {
+						C.Name = P.Name.copy
+						C.Photo = P.Photo.copy
+					}
+				}
+				Out.add C
+				At = (int)Out.length - 1
+			}
+			if M.When >= Out[At].When {
+				Out[At].When = M.When
+				Out[At].Last = M.Words.copy
+				Out[At].LastMine = M.Mine
+			}
+			if !M.Mine && !M.Read {
+				Out[At].Unread++
+			}
+		}
+		for i in Out.length {
+			long J = (long)i
+			while J > 0 && Out[J - 1].When < Out[J].When {
+				messages.conversation T = Out[J].copy
+				Out[J] = Out[J - 1].copy
+				Out[J - 1] = T.copy
+				J--
+			}
+		}
+		return Out
+	}
+	for Line in desktop_phone("sms conversations", "").split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 8 {
+			messages.conversation C
+			C.Thread = F[0].is_int ? F[0].to_int : 0
+			C.Number = F[1].copy
+			C.Name = F[2].copy
+			C.Photo = F[3].copy
+			C.Last = messages_words F[4]
+			C.When = F[5].is_int ? F[5].to_int : 0
+			C.Unread = F[6].is_int ? (int)F[6].to_int : 0
+			C.LastMine = F[7] == "1"
+			Out.add C
+		}
+	}
+	return Out
+}
+
+// A conversation's messages, the oldest first
+list messages.message messages.in_thread long Thread {
+	if messages_pretend() {
+		list messages.message Out
+		for M in messages_pretend_all() {
+			if M.Thread == Thread {
+				Out.add M.copy
+			}
+		}
+		return Out
+	}
+	return messages_from desktop_phone("sms thread", Thread.text)
+}
+
+// The messages with these words in them, the newest first (200 at most)
+list messages.message messages.search const str &Words {
+	if messages_pretend() {
+		list messages.message Out
+		list messages.message All = messages_pretend_all()
+		long i = (long)All.length - 1
+		while i >= 0 {
+			if Words.length > 0 && All[i].Words.lower.contains(Words.lower) {
+				Out.add All[i].copy
+			}
+			i--
+		}
+		return Out
+	}
+	return messages_from desktop_phone("sms search", Words)
+}
+
+// A text sent to a number: true if it went (several parts, if it's long)
+bool messages.send const str &Number, const str &Words {
+	if Number.length == 0 || Words.length == 0 {
+		return false
+	}
+	str Flat = Words.replace "\n", "\x1e"
+	if messages_pretend() {
+		// (its thread: the number's, or a new one)
+		long Thread = 0
+		long Most = 0
+		long Id = 0
+		for M in messages_pretend_all() {
+			Most = M.Thread > Most ? M.Thread : Most
+			Id = M.Id > Id ? M.Id : Id
+			if M.Number == Number {
+				Thread = M.Thread
+			}
+		}
+		Thread = Thread == 0 ? Most + 1 : Thread
+		long Now = shell.has("CABBY_MESSAGES_NOW") ? shell.get("CABBY_MESSAGES_NOW").to_int : (long)time.now / 1000000000
+		files.append messages_folder() + "/messages.tsv", (Id + 1).text + "\t" + Thread.text + "\t" + Number + "\t" + Flat.replace("\t", " ") + "\t" + Now.text + "\t1\t1\n"
+		return true
+	}
+	return desktop_phone("sms send", Number + "\t" + Flat.replace("\t", " ")) == "1"
+}
+
+// Every contact's numbers, A to Z by name (a contact with two numbers,
+// twice)
+list messages.contact messages.contacts {
+	if messages_pretend() {
+		return messages_pretend_contacts()
+	}
+	list messages.contact Out
+	for Line in desktop_phone("sms contacts", "").split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 3 {
+			messages.contact C
+			C.Name = F[0].copy
+			C.Number = F[1].copy
+			C.Photo = F[2].copy
+			Out.add C
+		}
+	}
+	return Out
+}

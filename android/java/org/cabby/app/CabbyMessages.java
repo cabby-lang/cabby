@@ -1,0 +1,247 @@
+package org.cabby.app;
+
+// The phone's text messages (the messages library): its conversations, a
+// conversation's messages, those found by their words, a text sent, and
+// the contacts' names and photos. Asked by a word through
+// CabbyActivity.cabbyPhone, answered in lines of fields between tabs.
+//
+// Any app may read the phone's texts and send them once the person allows
+// it (READ_SMS, SEND_SMS, READ_CONTACTS); only the phone's default
+// messages app receives them first and saves them, so this one reads them
+// from the phone's own store, and its own sent texts are saved there by
+// Android.
+
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.database.ContentObserver;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.ContactsContract;
+import android.telephony.SmsManager;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+
+class CabbyMessages {
+	private static final Uri SMS = Uri.parse("content://sms");
+	private static final String[] NEEDS = { "android.permission.READ_SMS", "android.permission.SEND_SMS",
+		"android.permission.READ_CONTACTS" };
+	private static volatile long changes;
+	private static boolean watching;
+	// (a number's contact: "name<TAB>photo", looked up once)
+	private static final HashMap<String, String> known = new HashMap<>();
+
+	static String ask(Activity a, String what, String arg) {
+		switch (what) {
+		case "sms allowed": return allowed(a) ? "1" : "0";
+		case "sms ask": return askFor(a);
+		case "sms changed": watch(a); return String.valueOf(changes);
+		case "sms conversations": return allowed(a) ? conversations(a) : "";
+		case "sms thread": return allowed(a) ? thread(a, arg) : "";
+		case "sms search": return allowed(a) ? search(a, arg) : "";
+		case "sms send": return send(a, arg);
+		case "sms contacts": return contacts(a);
+		}
+		return "";
+	}
+
+	private static boolean allowed(Context c) {
+		for (String p : NEEDS)
+			if (c.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED)
+				return false;
+		return true;
+	}
+
+	private static String askFor(final Activity a) {
+		if (allowed(a))
+			return "1";
+		a.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				a.requestPermissions(NEEDS, 7300);
+			}
+		});
+		return "0";
+	}
+
+	// (the store watched: a number that goes up when a text comes or goes)
+	private static void watch(Activity a) {
+		if (watching || !allowed(a))
+			return;
+		watching = true;
+		a.getContentResolver().registerContentObserver(SMS, true, new ContentObserver(new Handler(Looper.getMainLooper())) {
+			@Override
+			public void onChange(boolean self) {
+				changes++;
+			}
+		});
+	}
+
+	private static String clean(String s) {
+		return s == null ? "" : s.replace('\t', ' ').replace('\n', '\u001e').replace('\r', ' ');
+	}
+
+	// a number's contact: its name ("" if none) and its photo, as a PNG in
+	// the cache ("" if none)
+	private static String contact(Context c, String number) {
+		if (number == null || number.isEmpty())
+			return "\t";
+		String had = known.get(number);
+		if (had != null)
+			return had;
+		String name = "", photo = "";
+		if (c.checkSelfPermission("android.permission.READ_CONTACTS") == PackageManager.PERMISSION_GRANTED) {
+			Uri u = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number));
+			try (Cursor k = c.getContentResolver().query(u, new String[] { ContactsContract.PhoneLookup.DISPLAY_NAME,
+					ContactsContract.PhoneLookup._ID }, null, null, null)) {
+				if (k != null && k.moveToFirst()) {
+					name = clean(k.getString(0));
+					photo = photo(c, k.getLong(1));
+				}
+			} catch (Exception e) {
+			}
+		}
+		String out = name + "\t" + photo;
+		known.put(number, out);
+		return out;
+	}
+
+	private static String photo(Context c, long id) {
+		File dir = new File(c.getCacheDir(), "contact-photos");
+		dir.mkdirs();
+		File f = new File(dir, id + ".png");
+		if (f.exists())
+			return f.getPath();
+		Uri person = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, String.valueOf(id));
+		try (InputStream in = ContactsContract.Contacts.openContactPhotoInputStream(c.getContentResolver(), person, true)) {
+			if (in == null)
+				return "";
+			Bitmap b = BitmapFactory.decodeStream(in);
+			if (b == null)
+				return "";
+			try (FileOutputStream o = new FileOutputStream(f)) {
+				b.compress(Bitmap.CompressFormat.PNG, 100, o);
+			}
+			return f.getPath();
+		} catch (Exception e) {
+			return "";
+		}
+	}
+
+	// "thread<TAB>number<TAB>name<TAB>photo<TAB>last words<TAB>when<TAB>unread
+	// <TAB>1 if the last was mine", newest first
+	private static String conversations(Context c) {
+		ContentResolver r = c.getContentResolver();
+		HashMap<Long, int[]> unread = new HashMap<>();
+		try (Cursor k = r.query(SMS, new String[] { "thread_id" }, "read = 0 AND type = 1", null, null)) {
+			while (k != null && k.moveToNext()) {
+				int[] n = unread.get(k.getLong(0));
+				if (n == null)
+					unread.put(k.getLong(0), n = new int[1]);
+				n[0]++;
+			}
+		} catch (Exception e) {
+		}
+		StringBuilder out = new StringBuilder();
+		HashSet<Long> seen = new HashSet<>();
+		try (Cursor k = r.query(SMS, new String[] { "thread_id", "address", "body", "date", "type" }, null, null, "date DESC")) {
+			while (k != null && k.moveToNext()) {
+				long t = k.getLong(0);
+				if (!seen.add(t))
+					continue;
+				String number = k.getString(1);
+				int[] n = unread.get(t);
+				out.append(t).append('\t').append(clean(number)).append('\t').append(contact(c, number)).append('\t')
+					.append(clean(k.getString(2))).append('\t').append(k.getLong(3) / 1000).append('\t')
+					.append(n == null ? 0 : n[0]).append('\t').append(k.getInt(4) == 1 ? "0" : "1").append('\n');
+			}
+		} catch (Exception e) {
+			return "";
+		}
+		return out.toString();
+	}
+
+	// a message's line: "id<TAB>thread<TAB>number<TAB>words<TAB>when<TAB>1 if
+	// mine<TAB>1 if read<TAB>how it went: received, sent, sending, failed"
+	private static void line(StringBuilder out, Cursor k) {
+		int type = k.getInt(5);
+		String how = type == 1 ? "received" : type == 2 ? "sent" : type == 5 ? "failed" : (type == 4 || type == 6) ? "sending" : "sent";
+		out.append(k.getLong(0)).append('\t').append(k.getLong(1)).append('\t').append(clean(k.getString(2))).append('\t')
+			.append(clean(k.getString(3))).append('\t').append(k.getLong(4) / 1000).append('\t')
+			.append(type == 1 ? "0" : "1").append('\t').append(k.getInt(6) == 1 ? "1" : "0").append('\t').append(how).append('\n');
+	}
+
+	private static final String[] COLUMNS = { "_id", "thread_id", "address", "body", "date", "type", "read" };
+
+	private static String thread(Context c, String arg) {
+		StringBuilder out = new StringBuilder();
+		try (Cursor k = c.getContentResolver().query(SMS, COLUMNS, "thread_id = ?", new String[] { arg }, "date ASC")) {
+			while (k != null && k.moveToNext())
+				line(out, k);
+		} catch (Exception e) {
+			return "";
+		}
+		return out.toString();
+	}
+
+	private static String search(Context c, String words) {
+		if (words.trim().isEmpty())
+			return "";
+		StringBuilder out = new StringBuilder();
+		String like = "%" + words.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+		try (Cursor k = c.getContentResolver().query(SMS, COLUMNS, "body LIKE ? ESCAPE '\\'", new String[] { like }, "date DESC LIMIT 200")) {
+			while (k != null && k.moveToNext())
+				line(out, k);
+		} catch (Exception e) {
+			return "";
+		}
+		return out.toString();
+	}
+
+	// "number<TAB>words": sent (as several parts, if it's long)
+	private static String send(Context c, String arg) {
+		int tab = arg.indexOf('\t');
+		if (tab <= 0 || c.checkSelfPermission("android.permission.SEND_SMS") != PackageManager.PERMISSION_GRANTED)
+			return "";
+		String number = arg.substring(0, tab);
+		String words = arg.substring(tab + 1).replace('\u001e', '\n');
+		try {
+			SmsManager sms = Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
+			ArrayList<String> parts = sms.divideMessage(words);
+			sms.sendMultipartTextMessage(number, null, parts, null, null);
+			changes++;
+			return "1";
+		} catch (Exception e) {
+			android.util.Log.i("cabby", "couldn't send: " + e);
+			return "";
+		}
+	}
+
+	// "name<TAB>number<TAB>photo", A to Z, a line for each number
+	private static String contacts(Context c) {
+		if (c.checkSelfPermission("android.permission.READ_CONTACTS") != PackageManager.PERMISSION_GRANTED)
+			return "";
+		StringBuilder out = new StringBuilder();
+		try (Cursor k = c.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+				new String[] { ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER,
+					ContactsContract.CommonDataKinds.Phone.CONTACT_ID },
+				null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
+			while (k != null && k.moveToNext())
+				out.append(clean(k.getString(0))).append('\t').append(clean(k.getString(1))).append('\t')
+					.append(photo(c, k.getLong(2))).append('\n');
+		} catch (Exception e) {
+			return "";
+		}
+		return out.toString();
+	}
+}

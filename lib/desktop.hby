@@ -308,3 +308,78 @@ bool desktop.do_not_disturb {
 	return desktop_phone("do not disturb", "") == "1"
 }
 
+// ---- the phone's notifications (a home screen's)
+
+// one: its key (to open or clear it by), the app's id and name, its
+// title and words, when it came (seconds since 1970), and whether it can
+// be cleared
+struct desktop.notice {
+	str Key
+	str App
+	str AppName
+	str Title
+	str Text
+	long When
+	bool Clearable
+}
+
+// Whether the app may see the phone's notifications: the person gives it
+// "notification access" in Android's settings (desktop.open_system
+// "notification access" shows the page). An app sees them only if it's
+// made with --app-home, or uses desktop.notices. (A computer: false.)
+bool desktop.notices_allowed {
+	return desktop_phone("notices allowed", "") == "1"
+}
+
+// The phone's notifications, newest first
+list desktop.notice desktop.notices {
+	list desktop.notice Out
+	for Line in desktop_phone("notices", "").split "\n" {
+		list str F = Line.split "\t"
+		if F.length >= 7 {
+			desktop.notice N
+			N.Key = F[0].copy
+			N.App = F[1].copy
+			N.AppName = F[2].copy
+			N.Title = F[3].copy
+			N.Text = F[4].copy
+			N.When = F[5].is_int ? F[5].to_int : 0
+			N.Clearable = F[6] == "1"
+			Out.add N
+		}
+	}
+	return Out
+}
+
+// A notification tapped: what it opens, opened (true if it was)
+bool desktop.open_notice const str &Key {
+	return desktop_phone("open notice", Key) == "1"
+}
+
+// A notification cleared
+bool desktop.dismiss_notice const str &Key {
+	return Key.length > 0 && desktop_phone("dismiss notice", Key) == "1"
+}
+
+// Every notification that can be, cleared
+bool desktop.dismiss_notices {
+	return desktop_phone("dismiss notice", "") == "1"
+}
+
+// ---- a few words shared between the Cabby apps
+
+// Shared, for the other Cabby apps to read: a few words by a name (CabLife's
+// next event, as "next"). App is this app's own short name ("cablife"). On
+// a phone only apps signed with the same key can read them (the Cabby apps
+// built on the same computer); on a computer they're in
+// ~/.local/share/cabby/shared/APP/NAME. Empty words: no longer shared.
+bool desktop.publish const str &App, const str &Name, const str &Words {
+	return desktop_phone("publish", App + "\t" + Name + "\t" + Words) == "1"
+}
+
+// What another Cabby app shared by that name ("" if nothing): App is its
+// short name ("cablife") or its id ("org.cabby.cablife")
+str desktop.published const str &App, const str &Name {
+	return desktop_phone "published", App + "\t" + Name
+}
+

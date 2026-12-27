@@ -73,6 +73,10 @@ class CabbyWeb {
 		GeolocationPermissions.Callback pendingPlace;
 		String pendingOrigin;
 		String lastUrl = "";
+		// (a program's own page given before the view had its size: given
+		// again once it has it, as a page made at no width is shown zoomed
+		// in, far too big)
+		String earlyHtml, earlyBase;
 
 		Page(int id) {
 			this.id = id;
@@ -169,6 +173,11 @@ class CabbyWeb {
 			// program tells its own pages' messages from a site's)
 			w.loadDataWithBaseURL(b.isEmpty() ? "about:blank" : b, withShim(a), "text/html", "utf-8",
 					      b.isEmpty() ? "about:blank" : b);
+			if (w.getWidth() == 0) {
+				p.earlyHtml = a;
+				p.earlyBase = b;
+			} else
+				p.earlyHtml = null;
 			break;
 		case "back":
 			w.goBack();
@@ -268,6 +277,22 @@ class CabbyWeb {
 		p.crashed = false;
 		final WebView w = given != null ? given : new WebView(activity);
 		p.w = w;
+		w.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+			@Override
+			public void onLayoutChange(View v, int l, int t, int r, int b2, int ol, int ot, int or, int ob) {
+				if (r - l > 0 && p.earlyHtml != null) {
+					String html = p.earlyHtml, base = p.earlyBase;
+					p.earlyHtml = null;
+					w.post(new Runnable() {
+						@Override
+						public void run() {
+							w.loadDataWithBaseURL(base.isEmpty() ? "about:blank" : base, withShim(html), "text/html", "utf-8",
+									      base.isEmpty() ? "about:blank" : base);
+						}
+					});
+				}
+			}
+		});
 		WebSettings s = w.getSettings();
 		s.setJavaScriptEnabled(true);
 		s.setDomStorageEnabled(true);

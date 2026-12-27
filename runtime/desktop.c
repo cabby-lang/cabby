@@ -2835,6 +2835,62 @@ static char *computer_apps(void)
 	return out;
 }
 
+/* a few words shared between the Cabby apps (desktop.publish): on a
+ * computer, files in ~/.local/share/cabby/shared/APP/NAME. publishing:
+ * "APP<TAB>NAME<TAB>text" ("" text: gone); else "APP<TAB>NAME", read */
+static char *computer_shared(int publishing, const char *arg)
+{
+	char app[256], name[256];
+	const char *t1 = strchr(arg, '\t');
+	if (!t1)
+		return strdup("");
+	snprintf(app, sizeof app, "%.*s", (int)(t1 - arg), arg);
+	const char *t2 = strchr(t1 + 1, '\t');
+	snprintf(name, sizeof name, "%.*s", (int)(t2 ? t2 - t1 - 1 : (long)strlen(t1 + 1)), t1 + 1);
+	/* (an app's id, org.cabby.cablife: its last part) */
+	const char *dot = strrchr(app, '.');
+	if (dot)
+		memmove(app, dot + 1, strlen(dot + 1) + 1);
+	if (!app[0] || !name[0] || strchr(app, '/') || strchr(name, '/') || app[0] == '.' || name[0] == '.')
+		return strdup("");
+	char dirs[8192];
+	data_dirs(dirs, sizeof dirs);
+	char path[8192];
+	snprintf(path, sizeof path, "%.*s/cabby/shared/%s", (int)strcspn(dirs, ":"), dirs, app);
+	if (publishing) {
+		const char *text = t2 ? t2 + 1 : "";
+		char file[8400];
+		snprintf(file, sizeof file, "%s/%s", path, name);
+		if (!*text)
+			return strdup(unlink(file) == 0 || errno == ENOENT ? "1" : "");
+		for (char *c = path + 1; *c; c++)
+			if (*c == '/') {
+				*c = 0;
+				mkdir(path, 0700);
+				*c = '/';
+			}
+		mkdir(path, 0700);
+		char tmp[8500];
+		snprintf(tmp, sizeof tmp, "%s/.%s.new", path, name);
+		FILE *f = fopen(tmp, "w");
+		if (!f)
+			return strdup("");
+		fputs(text, f);
+		fclose(f);
+		return strdup(rename(tmp, file) == 0 ? "1" : "");
+	}
+	char file[8400];
+	snprintf(file, sizeof file, "%s/%s", path, name);
+	FILE *f = fopen(file, "r");
+	if (!f)
+		return strdup("");
+	char *out = malloc(65537);
+	size_t n = fread(out, 1, 65536, f);
+	out[n] = 0;
+	fclose(f);
+	return out;
+}
+
 /* an app opened by its .desktop file's Exec (its %f, %u and the rest left
  * out), on its own, not waited for */
 static int computer_launch(const char *id)
@@ -2923,6 +2979,46 @@ int64_t cby_desktop_phone(const char *what, const char *arg)
 		return give_text(computer_apps());
 	if (strcmp(what, "launch") == 0)
 		return give_copy(arg && computer_launch(arg) ? "1" : "");
+	if (strcmp(what, "publish") == 0 || strcmp(what, "published") == 0)
+		return give_text(computer_shared(what[7] == 0, arg ? arg : ""));
+	/* (notices: a computer has none, but a test's pretend ones, from
+	 * $CABBY_NOTICES, a file of them as a phone gives them; what's done
+	 * with one, added to $CABBY_NOTICES.done) */
+	const char *pretend = getenv("CABBY_NOTICES");
+	if (pretend && *pretend) {
+		if (strcmp(what, "notices") == 0) {
+			FILE *f = fopen(pretend, "r");
+			if (!f)
+				return give_copy("");
+			char *all = NULL;
+			size_t cap = 0, len = 0;
+			char buf[4096];
+			size_t n;
+			while ((n = fread(buf, 1, sizeof buf, f)) > 0) {
+				all = realloc(all, cap = len + n + 1);
+				memcpy(all + len, buf, n);
+				len += n;
+			}
+			fclose(f);
+			if (!all)
+				return give_copy("");
+			all[len] = 0;
+			(void)cap;
+			return give_text(all);
+		}
+		if (strcmp(what, "notices allowed") == 0)
+			return give_copy("1");
+		if (strcmp(what, "open notice") == 0 || strcmp(what, "dismiss notice") == 0) {
+			char done[4096];
+			snprintf(done, sizeof done, "%s.done", pretend);
+			FILE *f = fopen(done, "a");
+			if (f) {
+				fprintf(f, "%s %s\n", what[0] == 'o' ? "opened" : "dismissed", arg && *arg ? arg : "all");
+				fclose(f);
+			}
+			return give_copy("1");
+		}
+	}
 	return give_copy("");
 #endif
 }

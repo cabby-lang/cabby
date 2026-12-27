@@ -119,6 +119,30 @@ and the rest is the phone's alone (false, or nothing, there).
 | `desktop.bluetooth` | `"on"` or `"off"` (`""` where it can't be told). |
 | `desktop.do_not_disturb` | Whether it's on. Android lets only its own page change it. |
 
+| `desktop.notices_allowed` | Whether the app may see the phone's notifications: the person gives it notification access (`desktop.open_system "notification access"` shows the page). Apps made with `--app-home`, or that use `desktop.notices`, can ask for it. |
+| `desktop.notices` | The phone's notifications, newest first: a `desktop.notice` each, with `Key`, `App` (its id), `AppName`, `Title`, `Text`, `When` (seconds since 1970) and `Clearable`. |
+| `desktop.open_notice Key` | What it opens, opened (as if it were tapped in Android's own shade). |
+| `desktop.dismiss_notice Key`, `desktop.dismiss_notices` | One cleared, or every one that can be. |
+
+On a computer there are no notices; a test can pretend, with
+`$CABBY_NOTICES` naming a file of them, a line each as a phone gives them
+(key, app id, app name, title, words, when and `1` if it can be cleared,
+between tabs), and what's done with them added to that file's `.done`.
+
+When Home is pressed while a home screen is showing, the program gets the
+`"home"` key, to go back to its first page.
+
+## A few words shared between the Cabby apps
+
+`desktop.publish App, Name, Words` shares a few words by a name, for the
+other Cabby apps to read with `desktop.published App, Name` (`""` if
+there's nothing). CabLife shares its next event as `"next"`, and Cabpatch
+Home shows it on its clock. App is the sharing app's short name
+(`"cablife"`; `"org.cabby.cablife"` also reads). On a phone, only apps
+signed with the same key can read them: the Cabby apps built on the same
+computer. On a computer they're files in `~/.local/share/cabby/shared/APP/`.
+Empty words: no longer shared.
+
 The screen's brightness is the [brightness](brightness.md) library's: on a
 phone, `brightness.set` works once the person has let the app change system
 settings (the first time, Android's page for that is shown instead).
