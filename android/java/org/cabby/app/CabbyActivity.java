@@ -449,6 +449,43 @@ public class CabbyActivity extends SDLActivity {
 		}
 	}
 
+	// a picture read by Android (images, on a phone): at a fraction of its
+	// size when a little one's wanted (want 0, 0: whole), as [width,
+	// height, then each pixel as ARGB]; null if it can't be read
+	public static int[] cabbyDecodeImage(String path, int wantW, int wantH) {
+		try {
+			android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+			o.inJustDecodeBounds = true;
+			android.graphics.BitmapFactory.decodeFile(path, o);
+			if (o.outWidth <= 0 || o.outHeight <= 0)
+				return null;
+			int sample = 1;
+			if (wantW > 0 && wantH > 0)
+				while (o.outWidth / (sample * 2) >= wantW && o.outHeight / (sample * 2) >= wantH)
+					sample *= 2;
+			android.graphics.BitmapFactory.Options r = new android.graphics.BitmapFactory.Options();
+			r.inSampleSize = sample;
+			r.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+			android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeFile(path, r);
+			if (b == null)
+				return null;
+			int w = b.getWidth(), h = b.getHeight();
+			if ((long) w * h > 40000000L) {
+				b.recycle();
+				return null;
+			}
+			int[] out = new int[w * h + 2];
+			out[0] = w;
+			out[1] = h;
+			b.getPixels(out, 2, w, 0, 0, w, h);
+			b.recycle();
+			return out;
+		} catch (Throwable e) {
+			android.util.Log.i("cabby", "can't read the picture " + path + ": " + e);
+			return null;
+		}
+	}
+
 	public static int cabbyPdfOpen(String path) { return CabbyPdf.open(path); }
 	public static String cabbyPdfProblem() { return CabbyPdf.problem; }
 	public static void cabbyPdfClose(int id) { CabbyPdf.close(id); }

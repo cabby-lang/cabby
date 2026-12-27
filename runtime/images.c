@@ -243,14 +243,87 @@ static Picture *read_jpeg(const char *path, int want_w, int want_h)
 /* its pixels, read (an SVG drawn as big as fits in Want_w by Want_h, or at
  * its own size for 0, 0; a JPEG read as small as it can be and still be
  * as big as that): NULL if it can't be read */
+#ifdef __ANDROID__
+/* On a phone, a picture read by Android itself (BitmapFactory, through
+ * CabbyActivity.cabbyDecodeImage): a camera's photo read at a fraction of
+ * its size when only a little one's wanted (a thumbnail: quick, and not
+ * the hundreds of megabytes a whole 50-megapixel photo takes), and the
+ * kinds stb_image can't read (HEIC, WebP). NULL if it can't be. */
+#include <jni.h>
+
+static Picture *read_android(const char *path, int want_w, int want_h)
+{
+	void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+	JNIEnv *(*env_of)(void) = sdl ? (JNIEnv * (*)(void)) dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
+	jobject (*activity_of)(void) = sdl ? (jobject(*)(void))dlsym(sdl, "SDL_GetAndroidActivity") : NULL;
+	JNIEnv *env = env_of ? env_of() : NULL;
+	jobject act = env && activity_of ? activity_of() : NULL;
+	if (!act)
+		return NULL;
+	jclass cls = (*env)->GetObjectClass(env, act);
+	jmethodID m = (*env)->GetStaticMethodID(env, cls, "cabbyDecodeImage", "(Ljava/lang/String;II)[I");
+	Picture *p = NULL;
+	if (m) {
+		jstring jp = (*env)->NewStringUTF(env, path);
+		jintArray px = (jintArray)(*env)->CallStaticObjectMethod(env, cls, m, jp, (jint)want_w, (jint)want_h);
+		if (!(*env)->ExceptionCheck(env) && px) {
+			jsize n = (*env)->GetArrayLength(env, px);
+			jint *a = n >= 2 ? (*env)->GetIntArrayElements(env, px, NULL) : NULL;
+			if (a) {
+				int w = a[0], h = a[1];
+				if (w > 0 && h > 0 && (jsize)((size_t)w * (size_t)h + 2) == n) {
+					p = make(w, h);
+					for (size_t i = 0; i < (size_t)w * (size_t)h; i++) {
+						uint32_t v = (uint32_t)a[i + 2];   /* (ARGB) */
+						p->px[i * 4] = (uint8_t)(v >> 16);
+						p->px[i * 4 + 1] = (uint8_t)(v >> 8);
+						p->px[i * 4 + 2] = (uint8_t)v;
+						p->px[i * 4 + 3] = (uint8_t)(v >> 24);
+					}
+				}
+				(*env)->ReleaseIntArrayElements(env, px, a, JNI_ABORT);
+			}
+		}
+		if ((*env)->ExceptionCheck(env))
+			(*env)->ExceptionClear(env);
+		if (px)
+			(*env)->DeleteLocalRef(env, px);
+		(*env)->DeleteLocalRef(env, jp);
+	} else if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, act);
+	return p;
+}
+
+static bool small_wanted(const char *path, int want_w, int want_h)
+{
+	(void)path;
+	return want_w > 0 && want_h > 0;
+}
+#endif
+
 static Picture *read_picture(const char *path, int want_w, int want_h)
 {
+#ifdef __ANDROID__
+	/* (a little one wanted: Android's, read at a fraction of its size) */
+	if (small_wanted(path, want_w, want_h)) {
+		Picture *a = read_android(path, want_w, want_h);
+		if (a)
+			return a;
+	}
+#endif
 	Picture *j = read_jpeg(path, want_w, want_h);
 	if (j)
 		return j;
 	int w, h, n;
 	unsigned char *rgba = stbi_load(path, &w, &h, &n, 4);
 	unsigned char *svg = rgba ? NULL : svg_pixels(path, want_w, want_h, &w, &h);
+#ifdef __ANDROID__
+	/* (a kind stb_image can't read, HEIC or WebP: Android's) */
+	if (!rgba && !svg)
+		return read_android(path, want_w, want_h);
+#endif
 	if (!rgba && !svg)
 		return NULL;
 	Picture *p = calloc(1, sizeof *p);
