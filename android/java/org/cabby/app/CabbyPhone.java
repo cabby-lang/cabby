@@ -146,8 +146,33 @@ class CabbyPhone {
 	// a line each, the icons drawn once into PNGs in the cache (again when
 	// the app's updated)
 
+	// (the last list, and Android's count of package changes then: asked
+	// again with nothing installed, updated or taken off since, the same
+	// list at once, not every app's name and icon looked up again, which
+	// took a home screen half a second)
+	private static String appsKept;
+	private static int appsSequence = -1;
+
 	private static String apps(Activity a) {
 		PackageManager pm = a.getPackageManager();
+		if (appsKept != null && Build.VERSION.SDK_INT >= 26 && appsSequence >= 0) {
+			try {
+				android.content.pm.ChangedPackages changed = pm.getChangedPackages(appsSequence);
+				if (changed == null)
+					return appsKept;
+			} catch (Exception e) {
+				// (looked up again)
+			}
+		}
+		int sequence = -1;
+		if (Build.VERSION.SDK_INT >= 26) {
+			try {
+				android.content.pm.ChangedPackages now = pm.getChangedPackages(0);
+				sequence = now == null ? 0 : now.getSequenceNumber();
+			} catch (Exception e) {
+				sequence = -1;
+			}
+		}
 		Intent main = new Intent(Intent.ACTION_MAIN);
 		main.addCategory(Intent.CATEGORY_LAUNCHER);
 		List<ResolveInfo> found = pm.queryIntentActivities(main, 0);
@@ -191,7 +216,9 @@ class CabbyPhone {
 				continue;
 			out.append(name).append('\t').append(id).append('\t').append(icon == null ? "" : icon.getPath()).append('\n');
 		}
-		return out.toString();
+		appsKept = out.toString();
+		appsSequence = sequence;
+		return appsKept;
 	}
 
 	private static String launch(Activity a, String id) {
