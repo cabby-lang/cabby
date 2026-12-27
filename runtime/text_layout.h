@@ -742,6 +742,16 @@ static void shape_run(Layout *L, const char *text, int len, const uint32_t *cs, 
 {
 	Font *f = &fonts[font];
 	float k = f->color ? (float)(size / f->units) : text_scale(font, size);
+	if (b - a == 1 && cs[a] == '\t' && !f->color) {
+		/* a tab: a space's glyph, four spaces wide (a code's indenting;
+		 * the font's own glyph for it is often a box) */
+		int g = stbtt_FindGlyphIndex(&f->info, ' ');
+		int aw, lsb;
+		stbtt_GetGlyphHMetrics(&f->info, g, &aw, &lsb);
+		layout_place(L, font, g, *x, 0, 4 * aw * k, at[a], rtl);
+		*x += 4 * aw * k;
+		return;
+	}
 	if (hb_load() && f->data && f->len) {
 		void *buf = hb.buffer;
 		hb.buffer_clear_contents(buf);
@@ -881,7 +891,8 @@ static void layout_text(int font, double size, const char *text, int len, Layout
 	int *ra = malloc(sizeof *ra * (size_t)(n + 1)), *rb = malloc(sizeof *rb * (size_t)(n + 1));
 	for (int i = 0; i < n;) {
 		int j = i + 1;
-		while (j < n && fo[j] == fo[i] && lv[j] == lv[i])
+		/* (a tab a run of its own: drawn as room, four spaces wide) */
+		while (j < n && fo[j] == fo[i] && lv[j] == lv[i] && cs[i] != '\t' && cs[j] != '\t')
 			j++;
 		ra[nruns] = i;
 		rb[nruns++] = j;

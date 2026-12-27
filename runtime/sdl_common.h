@@ -997,6 +997,13 @@ static double text_width_n(int font, double size, const char *text, int n)
 	int last_font = -1;
 	while (*p && (!end || p < end)) {
 		uint32_t c = next_char(&p);
+		if (c == '\t') {
+			int sa, sl;
+			stbtt_GetCodepointHMetrics(&fonts[font].info, ' ', &sa, &sl);
+			w += 4 * sa * text_scale(font, size);
+			last = 0;
+			continue;
+		}
 		int fo = font_with(font, c);
 		Font *f = &fonts[fo];
 		float scale = text_scale(fo, size);
@@ -1045,6 +1052,14 @@ static void draw_text_n(int font, double size, double x, double y, const char *t
 	int last_font = -1;
 	while (*p && (!end || p < end)) {
 		uint32_t ch = next_char(&p);
+		if (ch == '\t') {
+			/* (a tab: room, four spaces wide; the font's glyph is often a box) */
+			int sa, sl;
+			stbtt_GetCodepointHMetrics(&fonts[font].info, ' ', &sa, &sl);
+			px += 4 * sa * text_scale(font, size);
+			last = 0;
+			continue;
+		}
 		int fo = font_with(font, ch);   /* (another font, for a character this one lacks) */
 		f = &fonts[fo];
 		float scale = text_scale(fo, size);

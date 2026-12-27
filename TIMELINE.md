@@ -249,7 +249,7 @@ a section of their own.
 | 1.119.0 | 27 December | desktop.share: a file handed to Android's share sheet (opened, on a computer); the phone's default apps (desktop.is_default, ask_default, --app-browser, --app-sms: texts received, kept and told of; messages.mark_read); a Mac's computer password checked on a thread (a forked child crashed) |
 | 1.119.1 | 27 December | fixes (#209): a phone's apps (desktop.apps) given at once when none has changed, not each looked up again; on a phone, a picture wanted small (images.load_near, CabRider's thumbnails) read by Android at a fraction of its size, and HEIC and WebP read |
 | 1.120.0 | 27 December | a phone's keyboard with capitals for a canvas (set_input "sentences", "name"); emoji drawn on a phone; a picture opened from another Cabby app seen in its own folder; messages.delete and delete_thread; a Mac's programs signed ad hoc, so the keychain remembers them |
-| 1.121.0 | 27 December | look.text_box: a box typed into on a canvas that works as a text box does (clicked, dragged across, Shift and the arrows, Ctrl+A, C, X, V), for every app's boxes; the save dialog's name box the same; a floating canvas's on_click_away; a text area's set_cursor, cursor and focus |
+| 1.121.0 | 27 December | look.text_box: a box typed into on a canvas that works as a text box does (clicked, dragged across, Shift and the arrows, Ctrl+A, C, X, V), for every app's boxes; the save dialog's name box the same; a floating canvas's on_click_away; a text area's set_cursor, cursor and focus; a tab drawn as four spaces' room (it was a box) |
 
 ---
 
@@ -3951,8 +3951,10 @@ anywhere else in it (`on_click_away`), a web page under it too, so a
 menu's card is put away (on a Mac the page under it is a picture while it
 shows, so Cabweb's menus stayed); and a text area's `set_cursor`,
 `cursor` and `focus`, to go to a line (the Development Center's handlers).
-A script's `drag` with four numbers and `double` with two are the
-window's own again (they were taken as a canvas's).
+A tab in text is drawn as four spaces' room, as code is indented: it
+was the font's own glyph for it, often a box. A script's `drag` with four
+numbers and `double` with two are the window's own again (they were
+taken as a canvas's).
 
 ## Along the way (dates not recorded)
 
