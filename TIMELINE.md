@@ -251,7 +251,7 @@ a section of their own.
 | 1.120.0 | 27 December | a phone's keyboard with capitals for a canvas (set_input "sentences", "name"); emoji drawn on a phone; a picture opened from another Cabby app seen in its own folder; messages.delete and delete_thread; a Mac's programs signed ad hoc, so the keychain remembers them |
 | 1.121.0 | 27 December | look.text_box: a box typed into on a canvas that works as a text box does (clicked, dragged across, Shift and the arrows, Ctrl+A, C, X, V), for every app's boxes; the save dialog's name box the same; a floating canvas's on_click_away; a text area's set_cursor, cursor and focus; a tab drawn as four spaces' room (it was a box) |
 | 1.122.0 | 28 December | gtklook: the look library for a GTK program (Cabweb's boxes); look.text_box's Shift and Ctrl seen as held, as GTK's canvases name keys; on a phone, a picture opened lends those beside it, and a Cabby app keeps them with it; the calls library (CabCall's) |
-| 1.123.0 | 28 December | a phone's keyboard's letters into a canvas as they're typed (not a word at a time); its keyboard back when a box is tapped after the phone's locked; look.text_box over several lines (Wrap: a tap puts the caret there, Up and Down a line); a messages app's conversations read quickly; a file browser no longer asks to install apps (Play Protect blocked it): an .apk opens in the phone's Files app |
+| 1.123.0 | 28 December | a phone's keyboard's letters into a canvas as they're typed (not a word at a time); its keyboard back when a box is tapped after the phone's locked; look.text_box over several lines (Wrap: a tap puts the caret there, Up and Down a line); a messages app's conversations read quickly; a file browser no longer asks to install apps (Play Protect blocked it): an .apk opens in the phone's Files app; a phone's calls read quickly (each number looked up once) |
 
 ---
 
@@ -3988,7 +3988,9 @@ newest text) rather than every text there is, so they're read quickly
 however many there are. And a file browser (`--app-all-files`) no longer
 asks to install apps: Play Protect blocked CabRider for it, with no way
 past. An `.apk` tapped in one opens its folder in the phone's own Files
-app, where a tap installs it.
+app, where a tap installs it. A phone's calls (`calls.recent`) look each
+number's contact up once, not once for each call, and a contact's photo
+is only read when it has one, so CabCall opens quickly.
 
 ## Along the way (dates not recorded)
 

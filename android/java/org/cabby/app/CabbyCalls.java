@@ -109,11 +109,17 @@ class CabbyCalls {
 				new String[] { CallLog.Calls.NUMBER, CallLog.Calls.TYPE, CallLog.Calls.DATE, CallLog.Calls.DURATION },
 				null, null, CallLog.Calls.DATE + " DESC")) {
 			int i = 0;
+			// (each number looked up once, not for each of its calls: the
+			// same few numbers fill most of a phone's calls)
+			java.util.HashMap<String, String[]> known = new java.util.HashMap<>();
 			while (k != null && k.moveToNext() && i++ < n) {
 				String number = clean(k.getString(0));
-				String who = CabbyMessages.nameOf(c, number);
-				String name = who.equals(number) ? "" : clean(who);
-				out.append(number).append('\t').append(name).append('\t').append(photoOf(c, number)).append('\t')
+				String[] who = known.get(number);
+				if (who == null) {
+					who = whoIs(c, number);
+					known.put(number, who);
+				}
+				out.append(number).append('\t').append(who[0]).append('\t').append(who[1]).append('\t')
 					.append(kindOf(k.getInt(1))).append('\t').append(k.getLong(2) / 1000).append('\t')
 					.append(k.getLong(3)).append('\n');
 			}
@@ -124,17 +130,20 @@ class CabbyCalls {
 		return out.toString();
 	}
 
-	// a number's contact's photo ("" if none)
-	private static String photoOf(Context c, String number) {
+	// a number's contact's name and photo ({"", ""} if none), in one
+	// lookup; the photo read only if the contact has one
+	private static String[] whoIs(Context c, String number) {
+		String[] none = { "", "" };
 		if (number.isEmpty() || c.checkSelfPermission("android.permission.READ_CONTACTS") != PackageManager.PERMISSION_GRANTED)
-			return "";
+			return none;
 		Uri u = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number));
-		try (Cursor k = c.getContentResolver().query(u, new String[] { ContactsContract.PhoneLookup._ID }, null, null, null)) {
+		try (Cursor k = c.getContentResolver().query(u, new String[] { ContactsContract.PhoneLookup._ID,
+				ContactsContract.PhoneLookup.DISPLAY_NAME, ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI }, null, null, null)) {
 			if (k != null && k.moveToFirst())
-				return CabbyMessages.photo(c, k.getLong(0));
+				return new String[] { clean(k.getString(1)), k.getString(2) != null ? CabbyMessages.photo(c, k.getLong(0)) : "" };
 		} catch (Exception e) {
 		}
-		return "";
+		return none;
 	}
 
 	// "id<TAB>name<TAB>number<TAB>label<TAB>photo<TAB>1 if starred", A to Z,
@@ -146,13 +155,14 @@ class CabbyCalls {
 		try (Cursor k = c.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
 				new String[] { ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
 					ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.TYPE,
-					ContactsContract.CommonDataKinds.Phone.LABEL, ContactsContract.CommonDataKinds.Phone.STARRED },
+					ContactsContract.CommonDataKinds.Phone.LABEL, ContactsContract.CommonDataKinds.Phone.STARRED,
+					ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI },
 				null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
 			while (k != null && k.moveToNext()) {
 				long id = k.getLong(0);
 				CharSequence label = ContactsContract.CommonDataKinds.Phone.getTypeLabel(c.getResources(), k.getInt(3), k.getString(4));
 				out.append(id).append('\t').append(clean(k.getString(1))).append('\t').append(clean(k.getString(2))).append('\t')
-					.append(clean(label == null ? "" : label.toString())).append('\t').append(CabbyMessages.photo(c, id)).append('\t')
+					.append(clean(label == null ? "" : label.toString())).append('\t').append(k.getString(6) != null ? CabbyMessages.photo(c, id) : "").append('\t')
 					.append(k.getInt(5) != 0 ? "1" : "0").append('\n');
 			}
 		} catch (Exception e) {
