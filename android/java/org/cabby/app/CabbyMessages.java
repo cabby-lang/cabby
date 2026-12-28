@@ -156,6 +156,12 @@ class CabbyMessages {
 			}
 		} catch (Exception e) {
 		}
+		// (each conversation's newest text, as the phone keeps them: quick,
+		// however many texts there are; else every text, newest first, the
+		// first of each conversation kept: slow with thousands)
+		String quick = newest(c, unread);
+		if (quick != null)
+			return quick;
 		StringBuilder out = new StringBuilder();
 		HashSet<Long> seen = new HashSet<>();
 		try (Cursor k = r.query(SMS, new String[] { "thread_id", "address", "body", "date", "type" }, null, null, "date DESC")) {
@@ -171,6 +177,35 @@ class CabbyMessages {
 			}
 		} catch (Exception e) {
 			return "";
+		}
+		return out.toString();
+	}
+
+	// the conversations from the phone's own list of them (each one's newest
+	// message), texts only; null if the phone can't give it
+	private static String newest(Context c, HashMap<Long, int[]> unread) {
+		StringBuilder out = new StringBuilder();
+		try (Cursor k = c.getContentResolver().query(Uri.parse("content://mms-sms/conversations"),
+				new String[] { "thread_id", "address", "body", "date", "type" }, null, null, "date DESC")) {
+			if (k == null)
+				return null;
+			while (k.moveToNext()) {
+				String number = k.getString(1);
+				if (number == null || number.isEmpty())
+					continue;
+				long t = k.getLong(0);
+				long when = k.getLong(3);
+				// (a picture message's date is in seconds, a text's in ms)
+				if (when > 0 && when < 100000000000L)
+					when *= 1000;
+				int[] n = unread.get(t);
+				out.append(t).append('\t').append(clean(number)).append('\t').append(contact(c, number)).append('\t')
+					.append(clean(k.getString(2))).append('\t').append(when / 1000).append('\t')
+					.append(n == null ? 0 : n[0]).append('\t').append(k.getInt(4) == 1 ? "0" : "1").append('\n');
+			}
+		} catch (Exception e) {
+			android.util.Log.i("cabby", "the phone's list of conversations: " + e);
+			return null;
 		}
 		return out.toString();
 	}

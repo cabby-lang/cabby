@@ -3213,14 +3213,23 @@ void cby_gui_canvas_fresh_typing(int64_t id)
 		fresh_typing(android_input_type(it));
 }
 
+/* (a phone's keyboard, typing into a canvas: the word it's making, sent as
+ * it's made, so its letters show at once, not when the word's done) */
+static char *canvas_sent;
+
 /* a canvas being typed into (a browser's address bar drawn on it), or not:
  * while it has the keys a phone shows its keyboard, as for a text box */
 void cby_gui_canvas_set_typing(int64_t id, int on)
 {
 	Item *it = item(id, K_CANVAS);
-	if (it->typing == !!on)
+	/* (asked again while it's being typed into: on a phone, its keyboard
+	 * shown again, as a tap on a box does; after the phone's been locked
+	 * and unlocked, Android has put it away, and nothing else brings it back) */
+	if (it->typing == !!on && !on)
 		return;
 	it->typing = !!on;
+	free(canvas_sent);
+	canvas_sent = NULL;
 #ifdef __ANDROID__
 	Item *w = &items[it->win - 1];
 	if (w->sw && w->focus == id) {
@@ -5888,6 +5897,45 @@ static int phone_canvas_typing(int64_t win)
 #endif
 }
 
+static void canvas_send(int64_t win, const char *one)
+{
+	Item *w = &items[win - 1];
+	int64_t id = w->focus;
+	if (id && usable(id) && items[id - 1].keyed.fn)
+		canvas_key(id, one);
+	else if (w->keyed.fn) {
+		snprintf(w->key, sizeof w->key, "%s", one);
+		call(w->keyed, win);
+	}
+}
+
+/* what's been sent of the word, made into Now: the letters after where they
+ * part taken back (Backspace), and the rest sent (Now NULL: it's done) */
+static void canvas_word(int64_t win, const char *now)
+{
+	const char *was = canvas_sent ? canvas_sent : "";
+	const char *to = now ? now : "";
+	size_t same = 0;
+	while (was[same] && was[same] == to[same])
+		same++;
+	while (same > 0 && ((unsigned char)was[same] & 0xC0) == 0x80)
+		same--;   /* (a whole letter: not half of one) */
+	for (const char *c = was + same; *c; c++)
+		if (((unsigned char)*c & 0xC0) != 0x80)
+			canvas_send(win, "backspace");
+	for (const char *c = to + same; *c;) {
+		int n = 1;
+		while (c[n] && ((unsigned char)c[n] & 0xC0) == 0x80)
+			n++;
+		char one[8];
+		snprintf(one, sizeof one, "%.*s", n, c);
+		c += n;
+		canvas_send(win, one);
+	}
+	free(canvas_sent);
+	canvas_sent = now && now[0] ? strdup(now) : NULL;
+}
+
 static void text_typed(int64_t win, const char *text)
 {
 	if (items[win - 1].dialog == D_PRINT) {
@@ -5928,21 +5976,11 @@ static void text_typed(int64_t win, const char *text)
 	Item *w = &items[win - 1];
 	if (phone_canvas_typing(win) && !w->texted.fn) {
 		/* (a phone's keyboard, typing into a canvas: each character the
-		 * text made, as a key by its name, as a computer's keys come) */
-		for (const char *c = text; *c;) {
-			int n = 1;
-			while (c[n] && ((unsigned char)c[n] & 0xC0) == 0x80)
-				n++;
-			char one[8];
-			snprintf(one, sizeof one, "%.*s", n, c);
-			c += n;
-			if (items[id - 1].keyed.fn)
-				canvas_key(id, one);
-			else if (w->keyed.fn) {
-				snprintf(w->key, sizeof w->key, "%s", one);
-				call(w->keyed, win);
-			}
-		}
+		 * text made, as a key by its name, as a computer's keys come; the
+		 * word it was making, sent already, made into what it chose) */
+		canvas_word(win, text);
+		free(canvas_sent);
+		canvas_sent = NULL;
 		return;
 	}
 	if (w->texted.fn && !(id && usable(id) && (items[id - 1].kind == K_ENTRY || items[id - 1].kind == K_TEXT_AREA))) {
@@ -6787,6 +6825,11 @@ static void handle(SDL_Event *e)
 		text_typed(win, e->text.text);
 		break;
 	case SDL_EVENT_TEXT_EDITING:
+		if (phone_canvas_typing(win) && !items[win - 1].texted.fn) {
+			/* (into a canvas: sent as it's made, its letters showing at once) */
+			canvas_word(win, e->edit.text);
+			break;
+		}
 		composing_now(win, e->edit.text, e->edit.start);
 		break;
 	case SDL_EVENT_MOUSE_BUTTON_DOWN:

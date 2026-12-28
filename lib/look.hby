@@ -376,6 +376,10 @@ object look.text_box {
 	double H
 	list long Bytes            // each place between letters, and how far in it was drawn
 	list double Xs
+	bool Wrap                  // its words over several lines (a message being written), not one moved along
+	list int Rows              // (Wrap) the line each place was drawn on
+	int First                  // (Wrap) the first line shown, when there are more than fit
+	str Ink = "@text"         // (Wrap) the colour its words are drawn in
 
 	// its words, the caret at their end (nothing chosen)
 	void set const str &Words {
@@ -479,6 +483,10 @@ object look.text_box {
 	// Height (the words in its middle, up and down), lit where chosen and
 	// with a caret when it has the keys; only in on_draw
 	void draw gui.canvas &C, double Left, double Top, double Width, double Height, bool Focused {
+		if Wrap {
+			draw_wrapped C, Left, Top, Width, Height, Focused
+			return
+		}
 		X = Left
 		Y = Top
 		W = Width
@@ -535,6 +543,224 @@ object look.text_box {
 		C.unclip
 	}
 
+	// (Wrap) its words laid out in lines Width wide: Bytes, Xs and Rows
+	// (a line breaks after a space, or anywhere in a word too long for
+	// one, and at a line end typed); only in on_draw. How many lines.
+	int lay_out gui.canvas &C, double Width {
+		Bytes.clear
+		Xs.clear
+		Rows.clear
+		int Row = 0
+		long LineStart = 0
+		long LastSpace = -1
+		long i = 0
+		Bytes.add 0
+		Xs.add 0.0
+		Rows.add 0
+		while i < Text.length {
+			long Next = step i, true
+			if Text[i] == '\n' {
+				Row++
+				LineStart = Next
+				LastSpace = -1
+				Bytes.add Next
+				Xs.add 0.0
+				Rows.add Row
+				i = Next
+				continue
+			}
+			str Line = Text[LineStart to Next - 1]
+			double Wd = C.text_width Line
+			if Wd > Width && Next - LineStart > 1 {
+				// (too wide: broken after its last space, or here; the
+				// places from there on, onto the next line)
+				long Break = LastSpace > LineStart ? LastSpace : i
+				while Bytes.length > 0 && Bytes[Bytes.length - 1] >= Break {
+					long Gone = Bytes.length - 1
+					Bytes.remove_at Gone
+					Xs.remove_at Gone
+					Rows.remove_at Gone
+				}
+				// (the line's end, where it broke, kept on it)
+				str Ending = Text[LineStart to Break - 1]
+				Bytes.add Break
+				Xs.add C.text_width(Ending)
+				Rows.add Row
+				Row++
+				LineStart = Break
+				LastSpace = -1
+				Bytes.add Break
+				Xs.add 0.0
+				Rows.add Row
+				long k = Break
+				while k < i {
+					long Kn = step k, true
+					str Part = Text[LineStart to Kn - 1]
+					Bytes.add Kn
+					Xs.add C.text_width(Part)
+					Rows.add Row
+					k = Kn
+				}
+				continue
+			}
+			if Text[i] == ' ' {
+				LastSpace = Next
+			}
+			Bytes.add Next
+			Xs.add Wd
+			Rows.add Row
+			i = Next
+		}
+		return Row + 1
+	}
+
+	// (Wrap) how many lines its words take, Width wide; only in on_draw
+	int rows_for gui.canvas &C, double Width {
+		return lay_out C, Width
+	}
+
+	// (Wrap) the entry for a place: on the line after a break (the start of
+	// the next line), unless it's the end of its words
+	long entry_of long Byte const {
+		long Best = -1
+		for i in Bytes.length {
+			if Bytes[i] == Byte {
+				Best = (long)i
+			}
+		}
+		if Best < 0 {
+			for i in Bytes.length {
+				if Bytes[i] <= Byte {
+					Best = (long)i
+				}
+			}
+		}
+		return Best < 0 ? 0 : Best
+	}
+
+	// (Wrap) its words over lines, from the top, Height deep, in Ink; a
+	// line more shown as the caret goes past the foot
+	void draw_wrapped gui.canvas &C, double Left, double Up, double Width, double Height, bool Focused {
+		X = Left
+		Y = Up
+		W = Width
+		H = Height
+		int Lines = lay_out C, Width
+		double Lh = Size * 1.35
+		int Fit = (int)(Height / Lh)
+		Fit = Fit < 1 ? 1 : Fit
+		long Ce = entry_of Caret
+		int Cr = Rows[Ce]
+		if Cr < First {
+			First = Cr
+		}
+		if Cr >= First + Fit {
+			First = Cr - Fit + 1
+		}
+		if First > Lines - Fit {
+			First = Lines - Fit
+		}
+		if First < 0 {
+			First = 0
+		}
+		long A = 0
+		long B = 0
+		bool Some = Focused && chosen(A, B)
+		C.clip Left - 2.0, Up, Width + 4.0, Height
+		// each line's words, and the chosen part of it lit
+		long From = 0
+		for e in Bytes.length + 1 {
+			bool Ends = e == Bytes.length || (e > 0 && Rows[e] != Rows[e - 1])
+			if !Ends {
+				continue
+			}
+			long Last = e - 1
+			int Row = Rows[From]
+			double Ly = Up + (double)(Row - First) * Lh
+			if Row >= First && Row < First + Fit {
+				long Sb = Bytes[From]
+				long Eb = Bytes[Last]
+				C.set_color Ink
+				if Eb > Sb {
+					str Line = Text[Sb to Eb - 1].replace "\n", ""
+					C.write Left, Ly, Line
+				}
+				if Some && A < Eb && B > Sb {
+					long Ca = A > Sb ? A : Sb
+					long Cb = B < Eb ? B : Eb
+					double Sx = Left + Xs[entry_in(Ca, From, Last)]
+					double Ex = Left + Xs[entry_in(Cb, From, Last)]
+					C.set_color ACCENT
+					C.fill_round_rectangle Sx - 1.0, Ly - 1.0, Ex - Sx + 2.0, Lh, 3.0
+					C.set_color ON_ACCENT
+					str Mid = Text[Ca to Cb - 1].replace "\n", ""
+					C.write Sx, Ly, Mid
+				}
+			}
+			From = e
+		}
+		if Focused && !Some && Cr >= First && Cr < First + Fit {
+			C.set_color ACCENT
+			C.fill_rectangle Left + Xs[Ce], Up + (double)(Cr - First) * Lh, 2.0, Size * 1.25
+		}
+		C.set_color Ink
+		C.unclip
+	}
+
+	// (Wrap) the entry for a place, among those of one line
+	long entry_in long Byte, long From, long Last const {
+		for i in From to Last {
+			if Bytes[i] >= Byte {
+				return i
+			}
+		}
+		return Last
+	}
+
+	// (Wrap) the place nearest X, Y, as drawn
+	long at_xy double Mx, double My const {
+		double Lh = Size * 1.35
+		int Row = (int)((My - Y) / Lh) + First
+		int Most = Rows.length > 0 ? Rows[Rows.length - 1] : 0
+		Row = Row < 0 ? 0 : (Row > Most ? Most : Row)
+		long Best = Text.length
+		double BestD = 1000000.0
+		for i in Bytes.length {
+			if Rows[i] != Row {
+				continue
+			}
+			double D = Xs[i] - (Mx - X)
+			D = D < 0.0 ? -D : D
+			if D < BestD {
+				BestD = D
+				Best = Bytes[i]
+			}
+		}
+		return Best
+	}
+
+	// (Wrap) the place on the line above (Way -1) or below (1) the caret,
+	// as near across as there is; -1: there's no such line
+	long line_beside int Way const {
+		long Ce = entry_of Caret
+		int Row = Rows[Ce] + Way
+		double Want = Xs[Ce]
+		long Best = -1
+		double BestD = 1000000.0
+		for i in Bytes.length {
+			if Rows[i] != Row {
+				continue
+			}
+			double D = Xs[i] - Want
+			D = D < 0.0 ? -D : D
+			if D < BestD {
+				BestD = D
+				Best = Bytes[i]
+			}
+		}
+		return Best
+	}
+
 	// how far in a byte of Text was drawn
 	double x_of long Byte const {
 		for i in Bytes.length {
@@ -574,7 +800,7 @@ object look.text_box {
 		if !over(Mx, My) {
 			return false
 		}
-		long At = at_x Mx
+		long At = Wrap ? at_xy(Mx, My) : at_x(Mx)
 		if Clicks >= 2 {
 			choose_all
 			return true
@@ -601,6 +827,19 @@ object look.text_box {
 			return false
 		}
 		Caret = at_x Mx
+		return true
+	}
+
+	// the same, the mouse at X, Y (a box of several lines, Wrap)
+	bool drag_to double Mx, double My {
+		if !Choosing {
+			return false
+		}
+		if !gui.mouse_held {
+			Choosing = false
+			return false
+		}
+		Caret = Wrap ? at_xy(Mx, My) : at_x(Mx)
 		return true
 	}
 
@@ -641,7 +880,21 @@ object look.text_box {
 		}
 		if K.length == 1 && gui.ctrl_held {
 			str Held = "ctrl+" + K.lower
-			return key(Held)
+			return key Held
+		}
+		if Wrap && Bytes.length > 0 && (Plain == "up" || Plain == "down") {
+			// (a line up or down, as near across as it goes; past the top or
+			// foot, the start or the end)
+			if Choose {
+				if Anchor < 0 {
+					Anchor = Caret
+				}
+			} else {
+				Anchor = -1
+			}
+			long To = line_beside Plain == "up" ? -1 : 1
+			Caret = To >= 0 ? To : (Plain == "up" ? 0 : Text.length)
+			return true
 		}
 		if K == "ctrl+a" {
 			choose_all

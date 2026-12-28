@@ -251,6 +251,7 @@ a section of their own.
 | 1.120.0 | 27 December | a phone's keyboard with capitals for a canvas (set_input "sentences", "name"); emoji drawn on a phone; a picture opened from another Cabby app seen in its own folder; messages.delete and delete_thread; a Mac's programs signed ad hoc, so the keychain remembers them |
 | 1.121.0 | 27 December | look.text_box: a box typed into on a canvas that works as a text box does (clicked, dragged across, Shift and the arrows, Ctrl+A, C, X, V), for every app's boxes; the save dialog's name box the same; a floating canvas's on_click_away; a text area's set_cursor, cursor and focus; a tab drawn as four spaces' room (it was a box) |
 | 1.122.0 | 28 December | gtklook: the look library for a GTK program (Cabweb's boxes); look.text_box's Shift and Ctrl seen as held, as GTK's canvases name keys; on a phone, a picture opened lends those beside it, and a Cabby app keeps them with it; the calls library (CabCall's) |
+| 1.123.0 | 28 December | a phone's keyboard's letters into a canvas as they're typed (not a word at a time); its keyboard back when a box is tapped after the phone's locked; look.text_box over several lines (Wrap: a tap puts the caret there, Up and Down a line); a messages app's conversations read quickly |
 
 ---
 
@@ -3971,6 +3972,20 @@ contacts' numbers with their favourites, a call made through Android's
 own call screen, a contact starred or opened in the phone's editor; an
 app that uses it is offered for `tel:` links and the phone's Call button.
 On a computer, pretend ones ($CABBY_CALLS), for tests.
+
+*Version 1.123.0.* From CabMessage on a phone: what's typed on a phone's
+keyboard into a box an app draws itself came a word at a time, as the
+keyboard finished each one (its "composing" word went nowhere); now its
+letters are sent as they're typed, and the word made into what the
+keyboard chose, if it changes it. After the phone was locked and
+unlocked, a tap on the box no longer brought the keyboard back; now a
+tap asks for it again. `look.text_box` has `Wrap`, for a box of several
+lines (a message being written): its words over lines Width wide, a tap
+putting the caret where it is, Up and Down moving a line, Shift choosing
+across lines, and `rows_for` saying how many lines it takes. A messages
+app's conversations come from the phone's own list of them (each one's
+newest text) rather than every text there is, so they're read quickly
+however many there are.
 
 ## Along the way (dates not recorded)
 
