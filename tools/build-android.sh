@@ -56,6 +56,36 @@ if grep -q "if (SDL_screen_keyboard_shown) {" $KB; then
 	sed -i 's/if (SDL_screen_keyboard_shown) {/if (SDL_screen_keyboard_shown \&\& SDL_TextInputActive(window)) {/' $KB
 	rm -f $W/*/sdl/libSDL3.so
 fi
+# (a keyboard's Delete sent as a key, as some send it (Samsung's, often):
+# the app's box lost a letter, but SDL's copy of what's typed, which the
+# keyboard reads its words from, kept it, so what was typed next was
+# made from words that weren't there ("what daare"). Now taken out of
+# SDL's copy too. Its Java is built each time)
+python3 - $W/SDL/android-project/app/src/main/java/org/libsdl/app/SDLInputConnection.java <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+if "(Cabby)" not in s:
+    old = "    public boolean sendKeyEvent(KeyEvent event) {\n"
+    assert old in s, "SDL's SDLInputConnection.sendKeyEvent wasn't found: SDL has changed"
+    s = s.replace(old, old + """        // (Cabby) a Delete sent as a key: out of the copy of what's typed too
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
+            Editable e = getEditable();
+            if (e != null) {
+                int a = android.text.Selection.getSelectionStart(e);
+                int b = android.text.Selection.getSelectionEnd(e);
+                if (a > b) { int t = a; a = b; b = t; }
+                if (a >= 0 && a == b && a > 0)
+                    a = e.toString().offsetByCodePoints(b, -1);
+                if (a >= 0 && a < b)
+                    e.delete(a, b);
+                BaseInputConnection.removeComposingSpans(e);
+                mCommittedText = e.toString();
+            }
+        }
+""", 1)
+    open(p, "w").write(s)
+PY
 if [ ! -d $W/openssl ]; then
 	git -c advice.detachedHead=false clone -q --depth 1 --branch "$OPENSSL_TAG" https://github.com/openssl/openssl.git $W/openssl
 fi
