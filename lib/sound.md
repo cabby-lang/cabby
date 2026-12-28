@@ -219,7 +219,7 @@ Take.save "take-1.wav"
 | `bool recording const` | Whether it's recording now: not stopped, or paused. |
 | `double seconds const` | How long it is. |
 | `double level const` | How loud it's coming in now, from 0 to 1 (the loudest moment of the last tenth of a second): for a meter. 1 is as loud as it can be; near it, the input is too loud. |
-| `double pitch` | The note coming in now, in Hz (`110.0`: a guitar's A string), as a tuner hears it: the last twelfth of a second. `0.0` if there's none (quiet, or noise with no note). Asked often (twenty times a second), it follows what's played. |
+| `double pitch` | The note coming in now, in Hz (`110.0`: a guitar's A string), as a tuner hears it: the last twelfth of a second (a low note's last sixteen waves, up to a third of a second), to a cent or so. `0.0` if there's none (quiet, or noise with no note). Asked often (twenty times a second), it follows what's played. |
 | `double clarity const` | How clearly the last `pitch` was heard, 0 to 1: a ringing string is over 0.9; a voice or a breath, less. A tuner's needle holds still below about 0.8. |
 | `void keep_only double Seconds` | Keeps only the last `Seconds`, letting go of the rest as it comes: a recording listened to and not kept, as a tuner's is, can run for hours. |
 | `void play const` | Plays it, as `sound.play` plays a file. |
