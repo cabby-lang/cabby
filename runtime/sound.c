@@ -2725,13 +2725,14 @@ double cby_sound_recording_level(int64_t id)
 
 #define PITCH_DOWN 4
 #define PITCH_N 1024   /* frames, at RATE / PITCH_DOWN: 85 ms */
+#define PITCH_LONGEST 16384   /* frames, at RATE: the most it's looked at again over, a third of a second */
 
 void cby_sound_recording_keep_only(int64_t id, double seconds)
 {
 	Recording *r = recording(id);
 	r->keep = seconds > 0 ? (uint64_t)(seconds * RATE) : 0;
-	if (r->keep && r->keep < (uint64_t)PITCH_N * PITCH_DOWN)
-		r->keep = (uint64_t)PITCH_N * PITCH_DOWN;
+	if (r->keep && r->keep < (uint64_t)PITCH_LONGEST)
+		r->keep = (uint64_t)PITCH_LONGEST;
 }
 
 double cby_sound_recording_pitch(int64_t id)
@@ -2805,12 +2806,65 @@ double cby_sound_recording_pitch(int64_t id)
 			best = cand[i];
 	if (best < 1 || highest < 0.5)
 		return 0;
-	/* (between the lags: the peak of the parabola through it and its neighbours) */
-	double a = nsdf[best - 1], b = nsdf[best], c = best + 1 < lags ? nsdf[best + 1] : b;
+	r->clarity = nsdf[best];
+	/* found at a quarter of the rate, where one lag is a big step (half
+	 * a semitone, at a guitar's top E): looked for again at the whole
+	 * rate, close to it, and between those lags the peak of the parabola
+	 * through the highest and its neighbours. At a quarter of the rate
+	 * the parabola's guess moved by several cents as the string rang, and
+	 * a tuner's needle with it */
+	/* (and over sixteen of its waves, for a low note: a twelfth of a
+	 * second is only seven of a guitar's low E's, and its guess moved
+	 * by several cents from one to the next; as much as there is, and
+	 * at most a third of a second) */
+	static double y[PITCH_LONGEST];
+	int n = PITCH_N * PITCH_DOWN;
+	if (16 * best * PITCH_DOWN > n)
+		n = 16 * best * PITCH_DOWN;
+	if (n > PITCH_LONGEST)
+		n = PITCH_LONGEST;
+	if ((uint64_t)n > end)
+		n = (int)end;
+	double ym = 0;
+	for (int i = 0; i < n; i++) {
+		const float *f = r->pcm + (end - (uint64_t)n + (uint64_t)i) * (size_t)ch;
+		double v = 0;
+		for (int k = 0; k < ch; k++)
+			v += f[k];
+		y[i] = v / ch;
+		ym += y[i];
+	}
+	ym /= n;
+	for (int i = 0; i < n; i++)
+		y[i] -= ym;
+	int lo = best * PITCH_DOWN - PITCH_DOWN - 1, hi = best * PITCH_DOWN + PITCH_DOWN + 1;
+	if (lo < 2)
+		lo = 2;
+	if (hi > n / 2)
+		hi = n / 2;
+	double fine[2 * PITCH_DOWN + 3];
+	int top = -1;
+	for (int t2 = lo; t2 <= hi; t2++) {
+		double ac = 0, m = 0;
+		for (int i = 0; i + t2 < n; i++) {
+			ac += y[i] * y[i + t2];
+			m += y[i] * y[i] + y[i + t2] * y[i + t2];
+		}
+		fine[t2 - lo] = m > 0 ? 2 * ac / m : 0;
+		if (top < 0 || fine[t2 - lo] > fine[top - lo])
+			top = t2;
+	}
+	if (top <= lo || top >= hi) {
+		/* (its peak at the edge: the coarse one, between its lags) */
+		double a = nsdf[best - 1], b = nsdf[best], c = best + 1 < lags ? nsdf[best + 1] : b;
+		double d = a - 2 * b + c;
+		double shift = d != 0 ? 0.5 * (a - c) / d : 0;
+		return (double)RATE / PITCH_DOWN / (best + shift);
+	}
+	double a = fine[top - 1 - lo], b = fine[top - lo], c = fine[top + 1 - lo];
 	double d = a - 2 * b + c;
 	double shift = d != 0 ? 0.5 * (a - c) / d : 0;
-	r->clarity = b;
-	return (double)RATE / PITCH_DOWN / (best + shift);
+	return (double)RATE / (top + shift);
 }
 
 double cby_sound_recording_clarity(int64_t id)
