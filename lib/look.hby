@@ -379,6 +379,7 @@ object look.text_box {
 	bool Wrap                  // its words over several lines (a message being written), not one moved along
 	list int Rows              // (Wrap) the line each place was drawn on
 	int First                  // (Wrap) the first line shown, when there are more than fit
+	int Showing              // (with Wrap) how many of its lines show, as last drawn
 	str Ink = "@text"         // (Wrap) the colour its words are drawn in
 
 	// its words, the caret at their end (nothing chosen)
@@ -647,7 +648,9 @@ object look.text_box {
 		H = Height
 		int Lines = lay_out C, Width
 		double Lh = Size * 1.35
-		int Fit = (int)(Height / Lh)
+		// (a hair's leeway: two lines' height, worked out as the box's less
+		// its margins, came to 1.9999 lines, and only one showed)
+		int Fit = (int)(Height / Lh + 0.01)
 		Fit = Fit < 1 ? 1 : Fit
 		long Ce = entry_of Caret
 		int Cr = Rows[Ce]
@@ -663,6 +666,7 @@ object look.text_box {
 		if First < 0 {
 			First = 0
 		}
+		Showing = Lines - First < Fit ? Lines - First : Fit
 		long A = 0
 		long B = 0
 		bool Some = Focused && chosen(A, B)

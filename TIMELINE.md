@@ -252,7 +252,7 @@ a section of their own.
 | 1.121.0 | 27 December | look.text_box: a box typed into on a canvas that works as a text box does (clicked, dragged across, Shift and the arrows, Ctrl+A, C, X, V), for every app's boxes; the save dialog's name box the same; a floating canvas's on_click_away; a text area's set_cursor, cursor and focus; a tab drawn as four spaces' room (it was a box) |
 | 1.122.0 | 28 December | gtklook: the look library for a GTK program (Cabweb's boxes); look.text_box's Shift and Ctrl seen as held, as GTK's canvases name keys; on a phone, a picture opened lends those beside it, and a Cabby app keeps them with it; the calls library (CabCall's) |
 | 1.123.0 | 28 December | a phone's keyboard's letters into a canvas as they're typed (not a word at a time); its keyboard back when a box is tapped after the phone's locked; look.text_box over several lines (Wrap: a tap puts the caret there, Up and Down a line); a messages app's conversations read quickly; a file browser no longer asks to install apps (Play Protect blocked it): an .apk opens in the phone's Files app; a phone's calls read quickly (each number looked up once) |
-| 1.123.1 | 28 December | an Android app asks for the microphone only if it records (sound.record), not whenever it plays sound; a picture handed over with those beside it starts the app at once, the others copied in behind it; the phone's keyboard no longer comes back with an app (a home screen) that isn't being typed into; what's typed after Delete no longer garbled (Delete sent as a key taken out of the keyboard's copy too; a tap restarts the keyboard); a messages app's contacts quickly |
+| 1.123.1 | 28 December | an Android app asks for the microphone only if it records (sound.record), not whenever it plays sound; a picture handed over with those beside it starts the app at once, the others copied in behind it; the phone's keyboard no longer comes back with an app (a home screen) that isn't being typed into; what's typed after Delete no longer garbled (Delete sent as a key taken out of the keyboard's copy too; a tap restarts the keyboard); a messages app's contacts quickly; a text box of several lines shows all of a two-line message |
 
 ---
 
@@ -4012,6 +4012,9 @@ keyboard makes its words from. SDL's Java is now built to take it out of
 its copy too; and a tap on a canvas being typed into starts the keyboard
 again, as the caret may have been put elsewhere. And a messages app's
 contacts (CabMessage's +) read a photo only for those that have one.
+`look.text_box` with `Wrap` showed one line too few when its height came
+a hair short of a whole number of lines (CabMessage's message at two
+lines hid its first); it now allows for that.
 
 ## Along the way (dates not recorded)
 
