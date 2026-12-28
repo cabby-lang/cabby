@@ -372,8 +372,11 @@ cabby-lang, in one look, most on the desktop and Android alike.
   which can be the phone's own messages app), CabCall (calls, with
   Android's own call screen), CabInstall (installs an .apk from
   CabRider), and CabRider's network drives, photos fetched on demand.
-- [ ] CabMessage and CabCall on the desktop too: a phone's texts and
-  calls seen, answered and started from the computer.
+- [x] CabMessage and CabCall on the desktop too (29 December, 1.127.0):
+  the phone linked over the Wi-Fi with a code, no server between; its
+  texts read, sent and told of, its calls and contacts, a call started
+  on it, and who's ringing it shown. CabRider's Trash emptied, and
+  Cabpatch Home's dock arranged, the same day.
 - [ ] Cabpatch Home's own view of recent apps (parked, to think about).
 - [ ] A digital assistant app.
 - [ ] A Latin conversation companion that keeps track of what you know
