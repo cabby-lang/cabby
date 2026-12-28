@@ -618,7 +618,15 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 				camera = true;
 			if (nm && strcmp(nm, "guiweb") == 0)
 				pages = true;
-			if (nm && strcmp(nm, "sound") == 0)
+		}
+		/* (the microphone only for a program that records, in its own
+		 * files: one that only plays sound (CabRider's previews) asks for
+		 * nothing, and Play Protect frowns on an app from outside the Play
+		 * Store with the microphone and every file) */
+		for (int i = 0; i < S->prog->files.len && !sound; i++) {
+			const char *src = S->prog->files.items[i].src;
+			const char *path = S->prog->files.items[i].path;
+			if (src && path && !strstr(path, ".hby") && strstr(src, "sound.record"))
 				sound = true;
 		}
 		if (camera || pages)

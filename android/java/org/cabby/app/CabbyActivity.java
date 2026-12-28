@@ -105,11 +105,30 @@ public class CabbyActivity extends SDLActivity {
 		android.content.ClipData clip = intent.getClipData();
 		if (Intent.ACTION_VIEW.equals(intent.getAction()) && clip != null && clip.getItemCount() > 1 &&
 		    out.size() == 1 && out.get(0).startsWith(dir.getPath() + "/")) {
+			// (after it, not before: the program starts with the one opened,
+			// and those beside it come in behind it, nearest first, each
+			// whole as it appears (copied into a hidden folder, then moved in))
+			final java.util.ArrayList<Uri> rest = new java.util.ArrayList<>();
 			for (int k = 0; k < clip.getItemCount(); k++) {
 				Uri u = clip.getItemAt(k).getUri();
 				if (u != null && !u.equals(intent.getData()))
-					copied(u, dir);
+					rest.add(u);
 			}
+			final File into = dir;
+			new Thread(new Runnable() {
+				public void run() {
+					File coming = new File(into, ".coming");
+					for (Uri u : rest) {
+						String got = copied(u, coming);
+						if (got != null) {
+							File f = new File(got);
+							if (!f.renameTo(new File(into, f.getName())))
+								f.delete();
+						}
+					}
+					removeAll(coming);
+				}
+			}, "cabby-opened").start();
 		}
 		return out.isEmpty() ? null : out.toArray(new String[0]);
 	}

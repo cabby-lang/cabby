@@ -252,6 +252,7 @@ a section of their own.
 | 1.121.0 | 27 December | look.text_box: a box typed into on a canvas that works as a text box does (clicked, dragged across, Shift and the arrows, Ctrl+A, C, X, V), for every app's boxes; the save dialog's name box the same; a floating canvas's on_click_away; a text area's set_cursor, cursor and focus; a tab drawn as four spaces' room (it was a box) |
 | 1.122.0 | 28 December | gtklook: the look library for a GTK program (Cabweb's boxes); look.text_box's Shift and Ctrl seen as held, as GTK's canvases name keys; on a phone, a picture opened lends those beside it, and a Cabby app keeps them with it; the calls library (CabCall's) |
 | 1.123.0 | 28 December | a phone's keyboard's letters into a canvas as they're typed (not a word at a time); its keyboard back when a box is tapped after the phone's locked; look.text_box over several lines (Wrap: a tap puts the caret there, Up and Down a line); a messages app's conversations read quickly; a file browser no longer asks to install apps (Play Protect blocked it): an .apk opens in the phone's Files app; a phone's calls read quickly (each number looked up once) |
+| 1.123.1 | 28 December | an Android app asks for the microphone only if it records (sound.record), not whenever it plays sound; a picture handed over with those beside it starts the app at once, the others copied in behind it; the phone's keyboard no longer comes back with an app (a home screen) that isn't being typed into |
 
 ---
 
@@ -3991,6 +3992,19 @@ past. An `.apk` tapped in one opens its folder in the phone's own Files
 app, where a tap installs it. A phone's calls (`calls.recent`) look each
 number's contact up once, not once for each call, and a contact's photo
 is only read when it has one, so CabCall opens quickly.
+
+*Version 1.123.1.* An Android app asked for the microphone whenever it
+used the sound library, even only to play (CabRider's previews): with
+every file too, an app from outside the Play Store that Play Protect
+frowns on. Now only a program that records (`sound.record`) asks for it.
+And a picture handed to another Cabby app with those beside it (CabRider's
+network drive to CabView) was copied in with all of them, up to 30, before
+the app started; now it starts with the one opened, and the others are
+copied in behind it, nearest first, each appearing whole.
+SDL brought a phone's keyboard back whenever an app came to the front, if
+it had been shown before and Android had put it away (behind another app),
+though nothing was being typed: Cabpatch Home showed it as you went home.
+Now SDL is built to bring it back only when something's being typed into.
 
 ## Along the way (dates not recorded)
 

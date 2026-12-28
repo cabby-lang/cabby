@@ -46,6 +46,16 @@ mkdir -p $W lib/android
 if [ ! -d $W/SDL ]; then
 	git clone -q --depth 1 --branch "$SDL_BRANCH" https://github.com/libsdl-org/SDL.git $W/SDL
 fi
+# (SDL brought the phone's keyboard back whenever the app came back to the
+# front, if it had once been shown, though nothing was being typed: put
+# away by Android as the app went behind another, SDL never heard it go.
+# Now only if something's being typed into. Patched in place; SDL built
+# again if it hadn't been)
+KB=$W/SDL/src/video/android/SDL_androidkeyboard.c
+if grep -q "if (SDL_screen_keyboard_shown) {" $KB; then
+	sed -i 's/if (SDL_screen_keyboard_shown) {/if (SDL_screen_keyboard_shown \&\& SDL_TextInputActive(window)) {/' $KB
+	rm -f $W/*/sdl/libSDL3.so
+fi
 if [ ! -d $W/openssl ]; then
 	git -c advice.detachedHead=false clone -q --depth 1 --branch "$OPENSSL_TAG" https://github.com/openssl/openssl.git $W/openssl
 fi
