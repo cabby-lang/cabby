@@ -68,11 +68,31 @@ public class CabbyFiles extends ContentProvider {
 		return out;
 	}
 
+	private static synchronized void ask(File f) {
+		java.util.List<String> was = CabbyActivity.wanted(f.getParentFile());
+		java.util.ArrayList<String> now = new java.util.ArrayList<>();
+		now.add(f.getName());
+		if (was != null)
+			for (String n : was)
+				if (!n.equals(f.getName()) && now.size() < 30)
+					now.add(n);
+		try {
+			File tmp = new File(f.getParentFile(), ".wanted.new");
+			java.nio.file.Files.write(tmp.toPath(), (String.join("\n", now) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			tmp.renameTo(new File(f.getParentFile(), ".wanted"));
+		} catch (Exception e) {
+		}
+	}
+
 	@Override
 	public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
 		File f = new File(uri.getPath());
-		// (one still coming: waited for, while it's still said to be, for
-		// up to two minutes)
+		// (one still coming: asked for, at the head of the folder's
+		// .wanted (the app fetching them fetches those first, and keeps
+		// those asked for lately), and waited for, while it's still said
+		// to be, for up to two minutes)
+		if (!f.isFile() && coming(f.getParentFile()).contains(f.getName()))
+			ask(f);
 		long until = System.currentTimeMillis() + 120000;
 		while (!f.isFile() && System.currentTimeMillis() < until && coming(f.getParentFile()).contains(f.getName())) {
 			try {

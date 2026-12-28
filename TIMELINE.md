@@ -255,6 +255,7 @@ a section of their own.
 | 1.123.1 | 28 December | an Android app asks for the microphone only if it records (sound.record), not whenever it plays sound; a picture handed over with those beside it starts the app at once, the others copied in behind it; the phone's keyboard no longer comes back with an app (a home screen) that isn't being typed into; what's typed after Delete no longer garbled (Delete sent as a key taken out of the keyboard's copy too; a tap restarts the keyboard); a messages app's contacts quickly; a text box of several lines shows all of a two-line message |
 | 1.124.0 | 28 December | sound's pitch found to a cent or so: looked for again at the whole rate, and over sixteen waves of a low note |
 | 1.125.0 | 28 December | --app-installer (an app that may install an .apk, with no network), desktop.read_package and desktop.install; a file browser's .apk handed to CabInstall, or opened in the phone's Files app (Samsung's My Files too) |
+| 1.126.0 | 29 December | a picture's neighbours on demand: all of them lent (up to 1000), fetched as the viewer wants them (.coming, .wanted), those it's gone past taken away; a phone's symbols (▾ ✓ ⌄) from its own symbol fonts, not boxes; look.text_box's scroll, and a drag past its edge scrolls it |
 | 1.125.1 | 29 December | a phone's apps (desktop.apps) kept in a file: a home screen started again has them at once; a picture lends up to 100 beside it, and those still coming (a folder's .coming) |
 
 ---
@@ -4047,6 +4048,21 @@ and those named in its folder's `.coming`, on their way there: CabRider
 fetches a network drive's photos behind the one opened, so CabView opens
 at once and goes through them all as they come (each read when it's
 come, the other app waiting for it).
+
+*Version 1.126.0.* A picture's neighbours on demand, as a viewer goes
+through them, so a folder of any size can be: all of them lent (up to
+1000), their names in the opened folder's `.coming` so the viewer lists
+them all, and only those it wants now (its `.wanted`: the one it shows
+and those round it) fetched, each whole as it comes, and those it's gone
+past taken away again. Asked for through the lending app's files, one
+not there yet goes to the head of its folder's `.wanted`, for whatever
+fetches them (CabRider, from a network drive) to fetch first.
+On a phone, characters Roboto hasn't (▾, ✓, ⌄...) came out as boxes:
+they're borrowed from the phone's own fonts for them (in /system/fonts:
+its symbols, maths and the rest), as fontconfig finds them on a computer.
+And `look.text_box` with `Wrap` can be scrolled (`scroll`, as a finger
+drawn up it), staying where it's put until the caret moves, and a drag
+past its top or foot scrolls it a line at a time.
 
 ## Along the way (dates not recorded)
 

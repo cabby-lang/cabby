@@ -105,32 +105,97 @@ public class CabbyActivity extends SDLActivity {
 		android.content.ClipData clip = intent.getClipData();
 		if (Intent.ACTION_VIEW.equals(intent.getAction()) && clip != null && clip.getItemCount() > 1 &&
 		    out.size() == 1 && out.get(0).startsWith(dir.getPath() + "/")) {
-			// (after it, not before: the program starts with the one opened,
-			// and those beside it come in behind it, nearest first, each
-			// whole as it appears (copied into a hidden folder, then moved in))
-			final java.util.ArrayList<Uri> rest = new java.util.ArrayList<>();
+			// (on demand, as a viewer goes through them: their names in the
+			// folder's ".coming", so it lists them all at once; those it
+			// wants now (around the one it shows, nearest first) in its
+			// ".wanted", which are fetched, each whole as it appears, and
+			// those it's gone past taken away again. A viewer that doesn't
+			// say: all of them, in order, kept)
+			final java.util.LinkedHashMap<String, Uri> byName = new java.util.LinkedHashMap<>();
+			byName.put(new File(out.get(0)).getName(), intent.getData());
 			for (int k = 0; k < clip.getItemCount(); k++) {
 				Uri u = clip.getItemAt(k).getUri();
-				if (u != null && !u.equals(intent.getData()))
-					rest.add(u);
+				if (u == null || u.equals(intent.getData()))
+					continue;
+				String n = u.getLastPathSegment();
+				if (n != null && !n.startsWith(".") && !byName.containsKey(n))
+					byName.put(n, u);
 			}
 			final File into = dir;
+			try {
+				java.nio.file.Files.write(new File(into, ".coming").toPath(),
+					(String.join("\n", byName.keySet()) + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+			} catch (Exception e) {
+			}
 			new Thread(new Runnable() {
 				public void run() {
-					File coming = new File(into, ".coming");
-					for (Uri u : rest) {
-						String got = copied(u, coming);
-						if (got != null) {
-							File f = new File(got);
-							if (!f.renameTo(new File(into, f.getName())))
-								f.delete();
-						}
-					}
-					removeAll(coming);
+					fetchOnDemand(into, byName);
 				}
 			}, "cabby-opened").start();
 		}
 		return out.isEmpty() ? null : out.toArray(new String[0]);
+	}
+
+	// the names a viewer wants now, in a folder's .wanted (null: it hasn't said)
+	static java.util.List<String> wanted(File folder) {
+		File w = new File(folder, ".wanted");
+		if (!w.isFile())
+			return null;
+		java.util.ArrayList<String> out = new java.util.ArrayList<>();
+		try {
+			for (String line : new String(java.nio.file.Files.readAllBytes(w.toPath()), java.nio.charset.StandardCharsets.UTF_8).split("\n"))
+				if (!line.trim().isEmpty())
+					out.add(line.trim());
+		} catch (Exception e) {
+		}
+		return out;
+	}
+
+	// pictures lent with one opened, fetched into its folder as the viewer
+	// wants them (its .wanted, read again after each), and those it no
+	// longer wants taken away; while the folder's there (a new opening
+	// takes it away)
+	private void fetchOnDemand(File into, java.util.LinkedHashMap<String, Uri> byName) {
+		File parts = new File(into, ".parts");
+		while (into.isDirectory()) {
+			java.util.List<String> want = wanted(into);
+			java.util.List<String> order = want != null ? want : new java.util.ArrayList<>(byName.keySet());
+			String next = null;
+			for (String n : order)
+				if (byName.containsKey(n) && !new File(into, n).isFile()) {
+					next = n;
+					break;
+				}
+			if (want != null) {
+				File[] here = into.listFiles();
+				if (here != null)
+					for (File f : here)
+						if (f.isFile() && !f.getName().startsWith(".") && byName.containsKey(f.getName()) && !want.contains(f.getName()))
+							f.delete();
+			}
+			if (next == null) {
+				if (want == null)
+					break;
+				try {
+					Thread.sleep(250);
+				} catch (InterruptedException e) {
+					break;
+				}
+				continue;
+			}
+			String got = copied(byName.get(next), parts);
+			if (got != null && !got.startsWith(parts.getPath() + "/"))
+				got = null;
+			if (got != null) {
+				File f = new File(got);
+				if (!into.isDirectory() || !f.renameTo(new File(into, next)))
+					f.delete();
+			} else {
+				// (it couldn't be: not asked for again)
+				byName.remove(next);
+			}
+		}
+		removeAll(parts);
 	}
 
 	// a file chosen in Android's own picker (gui's ask_open_file on a
@@ -614,7 +679,7 @@ public class CabbyActivity extends SDLActivity {
 			// (a picture: those beside it in its folder lent too, so a
 			// viewer can go through them: a Cabby app keeps them with it)
 			if (kind != null && kind.startsWith("image/")) {
-				java.util.List<String> near = beside(path, "image/", 100);
+				java.util.List<String> near = beside(path, "image/", 1000);
 				if (!near.isEmpty()) {
 					android.content.ClipData clip = android.content.ClipData.newRawUri("", main);
 					for (String n : near)
