@@ -121,10 +121,57 @@ str phonelink.phone_address {
 	return K.length >= 1 ? K[0].copy : ""
 }
 
-// Whether the phone answers now (on the Wi-Fi, its link on)
+// Whether the phone answers now (on the Wi-Fi, its link on). Not at its
+// address (the Wi-Fi's router gave it another): looked for on the
+// network, and kept at the one it's found at.
 bool phonelink.reachable {
 	str A = phonelink.phone_address
-	return A.length > 0 && networks.can_connect(A, LINK_PORT)
+	if A.length == 0 {
+		return false
+	}
+	if networks.can_connect(A, LINK_PORT) {
+		return true
+	}
+	return phonelink.find_phone().length > 0
+}
+
+// The phone looked for on the network: each address there with something
+// listening where the link does, asked a question locked with the key
+// (only the phone linked can answer it); the one that does kept as its
+// address, and given ("" if none did). Looked for at most once in 20
+// seconds (each look takes a moment), unless Now.
+str phonelink.find_phone {
+	return phonelink_find false
+}
+
+str phonelink.find_phone_now {
+	return phonelink_find true
+}
+
+str phonelink_find bool Now {
+	if !phonelink.linked {
+		return ""
+	}
+	str Mark = link_folder() + "/looked"
+	long Secs = (long)time.now / 1000000000
+	if !Now && files.exists(Mark) {
+		str Was = files.read(Mark).trim
+		if Was.is_int && Secs - Was.to_int < 20 {
+			return ""
+		}
+	}
+	files.write Mark, Secs.text
+	str Old = phonelink.phone_address
+	// (the addresses round this computer's; to test, $CABBY_LINK_NEARBY's,
+	// between spaces)
+	list str Near = shell.has("CABBY_LINK_NEARBY") ? shell.get("CABBY_LINK_NEARBY").split(" ") : networks.nearby_addresses
+	for A in networks.answering(Near, LINK_PORT, time.milliseconds(700)) {
+		if A != Old && phonelink_ask_at(A, "link name", "").length > 0 {
+			files.write link_folder() + "/link", A + "\t" + phonelink.phone_name
+			return A.copy
+		}
+	}
+	return ""
 }
 
 // The phone at Address linked, with the code it shows: "" if it was, or
@@ -191,6 +238,15 @@ void phonelink.forget {
 // phone itself.
 str phonelink.ask const str &What, const str &Arg {
 	str A = phonelink.phone_address
+	if A.length > 0 && !networks.can_connect(A, LINK_PORT) {
+		// (moved: looked for, and asked where it is now)
+		A = phonelink.find_phone()
+	}
+	return phonelink_ask_at(A, What, Arg)
+}
+
+// (What asked of the phone at A: "" if it isn't the phone linked)
+str phonelink_ask_at const str &A, const str &What, const str &Arg {
 	str Key = link_key()
 	if A.length == 0 || Key.length == 0 || !networks.can_connect(A, LINK_PORT) {
 		return ""

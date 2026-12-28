@@ -36,7 +36,8 @@ minutes old is turned away, as is one not locked with the key.
 | `phonelink.join Address, Code` | On a computer: linked to the phone at that address, with the code it shows (spaces in it are fine). `""` if it's linked, or what went wrong, in words. |
 | `phonelink.phone_name` | The phone linked's name (its maker's and model's). |
 | `phonelink.phone_address` | Its address. |
-| `phonelink.reachable` | Whether it answers now (the same Wi-Fi, its link on). |
+| `phonelink.reachable` | Whether it answers now (the same Wi-Fi, its link on). Not at its address (the router gave it another), it's looked for, as `phonelink.find_phone` does. |
+| `phonelink.find_phone` | The phone looked for on the network: each address with something listening where the link does is asked a question locked with the key, which only the phone linked can answer; the one that does is kept as its address, and given (`""` if none did). At most once in 20 seconds (`phonelink.find_phone_now`: now). |
 | `phonelink.forget` | The computer's link forgotten: its key thrown away. |
 | `phonelink.ask What, Arg` | A request to the phone, and its answer (`messages` and `calls` ask with it). |
 | `phonelink.file PhonePath` | A file from the phone (a contact's photo), fetched once and kept in `~/.cache/cabby/link`. |

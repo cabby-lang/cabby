@@ -368,6 +368,7 @@ object look.text_box {
 	long Anchor = -1           // the other end of what's chosen (-1, or Caret: nothing)
 	double Shift               // how far the words are moved left, so the caret shows
 	bool Secret                // a password's: drawn as dots
+	str Dot = "•"              // (each letter's dot: three bytes, as "●" is too)
 	bool Choosing              // the mouse's button held, choosing (press, then drag)
 	double Size = 14.0         // the font's size, in pixels, as the program set it (for the caret's height)
 	double X                   // where its words were last drawn: their left, top, width and height
@@ -424,7 +425,7 @@ object look.text_box {
 		str Dots = ""
 		for i in Text.length {
 			if ((int)Text[i] & 192) != 128 {
-				Dots = Dots + "•"
+				Dots = Dots + Dot
 			}
 		}
 		return Dots
