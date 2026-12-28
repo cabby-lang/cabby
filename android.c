@@ -669,10 +669,11 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	if (opt->app_all_files)
 		fprintf(f, "  <uses-permission android:name=\"android.permission.MANAGE_EXTERNAL_STORAGE\" />\n"
 			"  <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" "
-			"android:maxSdkVersion=\"32\" />\n"
-			/* (an .apk opened from it: Android's package installer, once
-			 * the person allows it in Android's settings) */
-			"  <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n");
+			"android:maxSdkVersion=\"32\" />\n");
+	/* (not REQUEST_INSTALL_PACKAGES, for an .apk opened from it: Play
+	 * Protect blocks an app from outside the Play Store that asks for
+	 * it, with no way past; an .apk is opened in the phone's own Files
+	 * app instead, which installs it) */
 	/* --app-home: a home screen. It sees every app that can be opened
 	 * (Android 11's package visibility: those with a launcher's intent),
 	 * takes one off the phone (asked), pulls the status bar down, and

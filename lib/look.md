@@ -101,6 +101,9 @@ and keys:
 | `bool press double X, double Y, int Clicks` | a click on the canvas there: whether it was in the box. The caret's put there (with Shift held: what's chosen goes to there); 2 clicks: all of it chosen. |
 | `bool drag double X` | the mouse moved, its button held since a press in it: what's chosen goes to there. Whether it did. |
 | `void release` | the button let go |
+| `bool Wrap` | its words over several lines (a message being written), from the top of the box: a tap puts the caret there, Up and Down move a line, Shift chooses across lines; `str Ink` is its words' colour, and a line more shows as the caret goes past the foot |
+| `int rows_for gui.canvas &C, double Width` | (with `Wrap`) how many lines its words take, that wide, in the canvas's font: to size the box. Only in `on_draw`. |
+| `bool drag_to double X, double Y` | as `drag`, for a box of several lines |
 | `bool key const str &Key` | a key, as the canvas's `key` names it: whether it took it (what's typed, the arrows, Home and End, Backspace and Delete, Ctrl+A, C, X, V and Ctrl+Backspace). Enter, Escape, Tab and the rest it leaves to the program. |
 
 <!-- gui: wait 50; press 1 25 40; key x; key end; key shift+left; key shift+left; key Z; key ctrl+a; key ctrl+c; key end; key ctrl+v; close -->
