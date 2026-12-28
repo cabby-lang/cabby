@@ -30,6 +30,7 @@ extern long cby_image_load_fitted str path, long w, long h
 extern long cby_image_load_near str path, long w, long h
 extern long cby_image_file_width str path
 extern long cby_image_file_height str path
+extern long cby_image_exif_thumbnail str path, str out
 extern void cby_image_save long id, str path
 extern long cby_image_copy long id
 extern void cby_image_free long id
@@ -301,6 +302,14 @@ images.picture images.load_near const str &Path, int Width, int Height {
 // A picture file's width and height in pixels, from its first bytes (the
 // rest isn't read, so it's quick however big it is): 0 if it isn't one
 // images can read (an SVG has no size of its own: 0).
+// A photo's own small picture of itself (its EXIF thumbnail: a camera's
+// or a phone's, 160 by 120 or so, a JPEG), written to Out: true if it had
+// one. Only its first half-megabyte is read: a little of a photo on a
+// network drive can be fetched for it, not all of it.
+bool images.exif_thumbnail const str &Path, const str &Out {
+	return cby_image_exif_thumbnail(Path, Out) != 0
+}
+
 int images.file_width const str &Path {
 	return (int)cby_image_file_width(Path)
 }
