@@ -52,6 +52,7 @@ typedef struct CompileOptions {
 	bool app_home;                 /* --app-home: a home screen (Android's launcher), offered when Home's pressed */
 	bool app_browser;              /* --app-browser: a web browser, which can be the phone's default */
 	bool app_sms;                  /* --app-sms: a messages app, which can be the phone's default SMS app */
+	bool app_installer;            /* --app-installer: offered for an .apk, and it may install it (desktop.install) */
 } CompileOptions;
 
 /* Writes the LLVM IR module for the program. */

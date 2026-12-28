@@ -284,6 +284,47 @@ bool desktop.launch const str &Id {
 	return desktop_phone("launch", Id) == "1"
 }
 
+// an app's file (an .apk), as read on a phone: what it is, and whether
+// it's on the phone already
+struct desktop.package_file {
+	str Name                 // its name, as the phone shows it
+	str Id                   // its package ("org.cabby.cabrider")
+	str Version              // its version ("1.2.0")
+	long Number              // its version's number (higher: newer)
+	str Icon                 // its icon, as a PNG file ("" if none)
+	bool Installed           // there's a version of it on the phone
+	str InstalledVersion     // that one's version
+	long InstalledNumber     // and its number
+	str SameSigner           // "yes": signed by the same as the one on the phone (it can go over it); "no": by another (it can't); "": not known
+}
+
+// On a phone, an app's file (an .apk) read: an empty Id if it isn't one.
+// (On a computer, always empty.)
+desktop.package_file desktop.read_package const str &Path {
+	desktop.package_file P
+	list str F = desktop_phone("package file", Path).split "\t"
+	if F.length >= 8 && F[1].length > 0 {
+		P.Name = F[0].copy
+		P.Id = F[1].copy
+		P.Version = F[2].copy
+		P.Number = F[3].to_long
+		P.Icon = F[4].copy
+		P.Installed = F[6].length > 0
+		P.InstalledVersion = F[5].copy
+		P.InstalledNumber = F[6].length > 0 ? F[6].to_long : 0
+		P.SameSigner = F[7] == "1" ? "yes" : (F[7] == "0" ? "no" : "")
+	}
+	return P
+}
+
+// On a phone, an app's file (an .apk) installed: handed to Android's own
+// installer, which asks the person (and, the first time, whether this
+// app may install apps). Only an app made with --app-installer may: true
+// if it was handed over. (On a computer, false.)
+bool desktop.install const str &Path {
+	return desktop_phone("install", Path) == "1"
+}
+
 // On a phone, Android's page for an app (its storage, permissions,
 // notifications, Force stop): true if it was shown. (On a computer, false.)
 bool desktop.app_info const str &Id {

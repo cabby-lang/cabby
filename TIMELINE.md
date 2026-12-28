@@ -254,6 +254,7 @@ a section of their own.
 | 1.123.0 | 28 December | a phone's keyboard's letters into a canvas as they're typed (not a word at a time); its keyboard back when a box is tapped after the phone's locked; look.text_box over several lines (Wrap: a tap puts the caret there, Up and Down a line); a messages app's conversations read quickly; a file browser no longer asks to install apps (Play Protect blocked it): an .apk opens in the phone's Files app; a phone's calls read quickly (each number looked up once) |
 | 1.123.1 | 28 December | an Android app asks for the microphone only if it records (sound.record), not whenever it plays sound; a picture handed over with those beside it starts the app at once, the others copied in behind it; the phone's keyboard no longer comes back with an app (a home screen) that isn't being typed into; what's typed after Delete no longer garbled (Delete sent as a key taken out of the keyboard's copy too; a tap restarts the keyboard); a messages app's contacts quickly; a text box of several lines shows all of a two-line message |
 | 1.124.0 | 28 December | sound's pitch found to a cent or so: looked for again at the whole rate, and over sixteen waves of a low note |
+| 1.125.0 | 28 December | --app-installer (an app that may install an .apk, with no network), desktop.read_package and desktop.install; a file browser's .apk handed to CabInstall, or opened in the phone's Files app (Samsung's My Files too) |
 
 ---
 
@@ -4023,6 +4024,17 @@ where one step is half a semitone at a guitar's top E, and over a twelfth
 of a second, only seven of its low E's waves. Now, found there, it's looked
 for again close by at the whole rate, and over sixteen of a low note's
 waves (up to a third of a second): to a cent or so.
+
+*Version 1.125.0.* Installing an app from CabRider again, safely: CabRider
+may not ask to install apps (Play Protect blocks it), so an app of its own
+does. `--app-installer` makes one: offered for an `.apk`, it may install
+it, and has no network (an app that could fetch one and install it is
+what Play Protect blocks). `desktop.read_package` reads an `.apk` (its
+name, version, icon, whether it's on the phone and signed by the same),
+and `desktop.install` hands it to Android's installer. A file browser's
+`.apk` goes to CabInstall, if it's there, or else its folder opens in the
+phone's Files app: Samsung's My Files now, which it hadn't (only
+Android's own Files, which a Samsung phone doesn't show).
 
 ## Along the way (dates not recorded)
 
