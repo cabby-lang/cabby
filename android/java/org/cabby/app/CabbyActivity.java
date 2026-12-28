@@ -65,7 +65,8 @@ public class CabbyActivity extends SDLActivity {
 		if (copied != null)
 			return new String[] { copied };
 		java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
-		if (Intent.ACTION_VIEW.equals(intent.getAction()) || Intent.ACTION_SENDTO.equals(intent.getAction())) {
+		if (Intent.ACTION_VIEW.equals(intent.getAction()) || Intent.ACTION_SENDTO.equals(intent.getAction()) ||
+		    Intent.ACTION_DIAL.equals(intent.getAction())) {
 			if (intent.getData() != null)
 				uris.add(intent.getData());
 		} else if (Intent.ACTION_SEND.equals(intent.getAction())) {
@@ -96,6 +97,19 @@ public class CabbyActivity extends SDLActivity {
 			String path = copied(uri, dir);
 			if (path != null)
 				out.add(path);
+		}
+		// (a picture opened with those beside it lent too, by another Cabby
+		// app: copied in with it, into its folder, so a viewer goes
+		// through them; not when it's read where it is, its own folder
+		// beside it)
+		android.content.ClipData clip = intent.getClipData();
+		if (Intent.ACTION_VIEW.equals(intent.getAction()) && clip != null && clip.getItemCount() > 1 &&
+		    out.size() == 1 && out.get(0).startsWith(dir.getPath() + "/")) {
+			for (int k = 0; k < clip.getItemCount(); k++) {
+				Uri u = clip.getItemAt(k).getUri();
+				if (u != null && !u.equals(intent.getData()))
+					copied(u, dir);
+			}
 		}
 		return out.isEmpty() ? null : out.toArray(new String[0]);
 	}
@@ -453,12 +467,51 @@ public class CabbyActivity extends SDLActivity {
 	// content:// address it may read (CabbyFiles), with its kind. An .apk:
 	// Android's package installer (once the person's allowed this app to
 	// install apps, which Android asks about). False if no app opens it.
+	// the files of that kind beside one in its folder, by name: up to Most
+	// of them, the nearest first (not it)
+	static java.util.List<String> beside(String path, String kind, int most) {
+		java.util.ArrayList<String> out = new java.util.ArrayList<>();
+		File me = new File(path);
+		File[] all = me.getParentFile() != null ? me.getParentFile().listFiles() : null;
+		if (all == null)
+			return out;
+		java.util.ArrayList<String> names = new java.util.ArrayList<>();
+		for (File f : all) {
+			String k = f.isFile() ? CabbyFiles.kind(f.getPath()) : null;
+			if (k != null && k.startsWith(kind))
+				names.add(f.getName());
+		}
+		java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+		int at = names.indexOf(me.getName());
+		if (at < 0)
+			return out;
+		for (int d = 1; out.size() < most && (at - d >= 0 || at + d < names.size()); d++) {
+			if (at + d < names.size())
+				out.add(new File(me.getParentFile(), names.get(at + d)).getPath());
+			if (at - d >= 0 && out.size() < most)
+				out.add(new File(me.getParentFile(), names.get(at - d)).getPath());
+		}
+		return out;
+	}
+
 	public boolean cabbyOpenFile(String path) {
 		try {
 			String kind = CabbyFiles.kind(path);
 			Intent i = new Intent(Intent.ACTION_VIEW);
-			i.setDataAndType(CabbyFiles.address(this, path), kind != null ? kind : "*/*");
+			Uri main = CabbyFiles.address(this, path);
+			i.setDataAndType(main, kind != null ? kind : "*/*");
 			i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+			// (a picture: those beside it in its folder lent too, so a
+			// viewer can go through them: a Cabby app keeps them with it)
+			if (kind != null && kind.startsWith("image/")) {
+				java.util.List<String> near = beside(path, "image/", 30);
+				if (!near.isEmpty()) {
+					android.content.ClipData clip = android.content.ClipData.newRawUri("", main);
+					for (String n : near)
+						clip.addItem(new android.content.ClipData.Item(CabbyFiles.address(this, n)));
+					i.setClipData(clip);
+				}
+			}
 			android.util.Log.i("cabby", "opening " + path + " as " + kind);
 			startActivity(kind != null ? i : Intent.createChooser(i, null));
 			return true;

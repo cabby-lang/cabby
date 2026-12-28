@@ -138,10 +138,14 @@ lib/gui.link: Makefile
 # the gtk library (`use gtk`): the same objects and methods, drawn by GTK 4.
 # Its header is made from gui's, with gtk. names (always, so `use gtk` can
 # say what's missing when GTK isn't installed)
-gtk: lib/gtk.hby $(GTK_TARGETS)
+gtk: lib/gtk.hby lib/gtklook.hby $(GTK_TARGETS)
 
 lib/gtk.hby: lib/gui.hby
 	sed 's/gui\./gtk./g; s/cby_gui_/cby_gtk_/g; s/use gui$$/use gtk/; s/^\/\/ gtk.hby —/\/\/ gtk.hby (made from gui.hby by the Makefile) —/' lib/gui.hby > $@
+
+# (the look library for a GTK program: its gui. made gtk., as gtk.hby is)
+lib/gtklook.hby: lib/look.hby
+	sed 's/gui\./gtk./g; s/^use gui$$/use gtk/; s/^\/\/ look.hby/\/\/ gtklook.hby (made from look.hby by the Makefile): look.hby/' lib/look.hby > $@
 
 lib/libcabbygtk.so: runtime/gtk.c runtime/gtk_min.h
 	$(CC) -std=c11 -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(GTK_CFLAGS) runtime/gtk.c -o $@ $(GTK_LIBS)
@@ -633,6 +637,6 @@ android: lib/guiweb.hby
 	tools/build-android.sh
 
 clean:
-	rm -rf build build-debug cabby cabby.wasm lib/wasm lib/android lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link lib/libcabbytui.so lib/libcabbytui.a lib/tui.link $(PROC_TARGETS) $(SOUND_TARGETS) lib/libcabbygame.so lib/libcabbygame.a lib/game.link lib/libcabbygtk.so lib/libcabbygtk.a lib/gtk.link lib/gtk.hby lib/libcabbytgame.so lib/libcabbytgame.a lib/tgame.link lib/tgame.hby lib/libcabbysdlgui.so lib/libcabbysdlgui.a lib/sdlgui.link lib/sdlgui.hby lib/libcabbyworld.so lib/libcabbyworld.a lib/world.link lib/libcabbyvideos.so lib/libcabbyvideos.a lib/videos.link lib/libcabbyweb.so lib/libcabbyweb.a lib/web.link lib/libcabbyguiweb.so lib/libcabbyguiweb.a lib/guiweb.link lib/guiweb.hby
+	rm -rf build build-debug cabby cabby.wasm lib/wasm lib/android lib/libcabbyrt.a lib/libcabbygui.so lib/libcabbygui.a lib/gui.link lib/libcabbytui.so lib/libcabbytui.a lib/tui.link $(PROC_TARGETS) $(SOUND_TARGETS) lib/libcabbygame.so lib/libcabbygame.a lib/game.link lib/libcabbygtk.so lib/libcabbygtk.a lib/gtk.link lib/gtk.hby lib/gtklook.hby lib/libcabbytgame.so lib/libcabbytgame.a lib/tgame.link lib/tgame.hby lib/libcabbysdlgui.so lib/libcabbysdlgui.a lib/sdlgui.link lib/sdlgui.hby lib/libcabbyworld.so lib/libcabbyworld.a lib/world.link lib/libcabbyvideos.so lib/libcabbyvideos.a lib/videos.link lib/libcabbyweb.so lib/libcabbyweb.a lib/web.link lib/libcabbyguiweb.so lib/libcabbyguiweb.a lib/guiweb.link lib/guiweb.hby
 
 -include $(wildcard $(BUILD)/*.d $(BUILD)/tools/*.d $(BUILD)/runtime/*.d)

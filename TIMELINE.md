@@ -250,6 +250,7 @@ a section of their own.
 | 1.119.1 | 27 December | fixes (#209): a phone's apps (desktop.apps) given at once when none has changed, not each looked up again; on a phone, a picture wanted small (images.load_near, CabRider's thumbnails) read by Android at a fraction of its size, and HEIC and WebP read |
 | 1.120.0 | 27 December | a phone's keyboard with capitals for a canvas (set_input "sentences", "name"); emoji drawn on a phone; a picture opened from another Cabby app seen in its own folder; messages.delete and delete_thread; a Mac's programs signed ad hoc, so the keychain remembers them |
 | 1.121.0 | 27 December | look.text_box: a box typed into on a canvas that works as a text box does (clicked, dragged across, Shift and the arrows, Ctrl+A, C, X, V), for every app's boxes; the save dialog's name box the same; a floating canvas's on_click_away; a text area's set_cursor, cursor and focus; a tab drawn as four spaces' room (it was a box) |
+| 1.122.0 | 28 December | gtklook: the look library for a GTK program (Cabweb's boxes); look.text_box's Shift and Ctrl seen as held, as GTK's canvases name keys; on a phone, a picture opened lends those beside it, and a Cabby app keeps them with it; the calls library (CabCall's) |
 
 ---
 
@@ -3955,6 +3956,21 @@ A tab in text is drawn as four spaces' room, as code is indented: it
 was the font's own glyph for it, often a box. A script's `drag` with four
 numbers and `double` with two are the window's own again (they were
 taken as a canvas's).
+
+*Version 1.122.0.* For every app's boxes moving onto `look.text_box`:
+`gtklook`, the look library made for a GTK program's canvases (as
+gtk.hby is made from gui.hby), so Cabweb's address bar is the same box;
+and the box takes Shift and Ctrl as held when a canvas names the key
+alone (GTK's say "left" with Shift held, not "shift+left"). On a phone,
+a picture opened (desktop.open) lends the pictures beside it in its
+folder too (up to 30, the nearest first), and a Cabby app opened with
+them copies them in beside it, so a viewer goes through them: CabView,
+opened from CabRider with a network drive's photo, had only that one.
+And `use calls`, for CabCall: a phone's calls (made, taken, missed), its
+contacts' numbers with their favourites, a call made through Android's
+own call screen, a contact starred or opened in the phone's editor; an
+app that uses it is offered for `tel:` links and the phone's Call button.
+On a computer, pretend ones ($CABBY_CALLS), for tests.
 
 ## Along the way (dates not recorded)
 

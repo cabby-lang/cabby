@@ -692,6 +692,7 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			"      <category android:name=\"android.intent.category.LAUNCHER\" />\n"
 			"    </intent>\n"
 			"  </queries>\n");
+	bool uses_contacts = false;
 	/* (the phone's texts, the messages library: read and sent, once the
 	 * person allows it, and the contacts' names and photos) */
 	for (int i = 0; i < S->prog->files.len; i++) {
@@ -700,11 +701,30 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		if (src && path && !strstr(path, ".hby") && strstr(src, "use messages")) {
 			fprintf(f, "  <uses-feature android:name=\"android.hardware.telephony\" android:required=\"false\" />\n"
 				"  <uses-permission android:name=\"android.permission.READ_SMS\" />\n"
-				"  <uses-permission android:name=\"android.permission.SEND_SMS\" />\n"
-				"  <uses-permission android:name=\"android.permission.READ_CONTACTS\" />\n");
+				"  <uses-permission android:name=\"android.permission.SEND_SMS\" />\n");
+			uses_contacts = true;
 			break;
 		}
 	}
+	/* (the phone's calls, the calls library: read and made, once the person
+	 * allows it, the contacts read, and starred; tel: links opened in it) */
+	bool uses_calls = false;
+	for (int i = 0; i < S->prog->files.len; i++) {
+		const char *src = S->prog->files.items[i].src;
+		const char *path = S->prog->files.items[i].path;
+		if (src && path && !strstr(path, ".hby") && strstr(src, "use calls")) {
+			if (!uses_contacts)
+				fprintf(f, "  <uses-feature android:name=\"android.hardware.telephony\" android:required=\"false\" />\n");
+			fprintf(f, "  <uses-permission android:name=\"android.permission.READ_CALL_LOG\" />\n"
+				"  <uses-permission android:name=\"android.permission.CALL_PHONE\" />\n"
+				"  <uses-permission android:name=\"android.permission.WRITE_CONTACTS\" />\n");
+			uses_contacts = true;
+			uses_calls = true;
+			break;
+		}
+	}
+	if (uses_contacts)
+		fprintf(f, "  <uses-permission android:name=\"android.permission.READ_CONTACTS\" />\n");
 	/* (an app that opens pictures: the phone's pictures read where they
 	 * are, Android asking once, so one opened is seen with those beside it) */
 	if (opt->app_opens && strstr(opt->app_opens, "image/") && !opt->app_all_files)
@@ -809,6 +829,21 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			"        <data android:scheme=\"smsto\" />\n"
 			"        <data android:scheme=\"mms\" />\n"
 			"        <data android:scheme=\"mmsto\" />\n"
+			"      </intent-filter>\n");
+	/* (the calls library: a number to call, from another app or a tel:
+	 * link, as its first argument, "tel:..."; and the phone's own Call
+	 * button's dialler, offered) */
+	if (uses_calls)
+		fprintf(f, "      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.DIAL\" />\n"
+			"        <action android:name=\"android.intent.action.VIEW\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
+			"        <category android:name=\"android.intent.category.BROWSABLE\" />\n"
+			"        <data android:scheme=\"tel\" />\n"
+			"      </intent-filter>\n"
+			"      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.DIAL\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
 			"      </intent-filter>\n");
 	/* --app-shared: offered in Android's Share list for those kinds of
 	 * file, one or several at once (each comes to the program as an

@@ -83,7 +83,8 @@ dragging across them, or with Shift and the arrows, Home and End; a
 double click choosing all of them; Ctrl+A, Ctrl+C, Ctrl+X and Ctrl+V;
 what's typed taking the place of what's chosen; and its words moved
 along to keep the caret in sight when they're longer than the box. Every
-Cabby app's boxes use it, so they all work the same way. The program
+Cabby app's boxes use it, so they all work the same way. (A program with
+`use gtk` has `use gtklook`, the same library made for GTK's canvases.) The program
 draws the box round it, and hands it the canvas's clicks, moves, releases
 and keys:
 

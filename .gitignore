@@ -8,6 +8,7 @@
 /lib/libcabby*
 /lib/*.link
 /lib/gtk.hby
+/lib/gtklook.hby
 /lib/guiweb.hby
 /lib/tgame.hby
 /lib/sdlgui.hby

@@ -454,6 +454,18 @@ asked true"
 check "no default apps" "" defaults "browser false sms false home false
 asked false"
 
+# the phone's calls (pretend ones)
+rm -rf "$TMP/calls-store" && cp -r "$DIR/calls" "$TMP/calls-store"
+check "calls" "CABBY_CALLS=$TMP/calls-store" calls "allowed true
+in 0499888777 Jo Lee 120
+missed 0400111222 Mum 0
+placed true
+newest out 0412345678
+changed true
+contacts 2 Mum true
+starred true
+jo true"
+
 # the phone's texts (pretend ones)
 rm -rf "$TMP/texts-store" && cp -r "$DIR/messages" "$TMP/texts-store"
 check "text messages" "CABBY_MESSAGES=$TMP/texts-store" texts "allowed true

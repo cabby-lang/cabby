@@ -1306,6 +1306,12 @@ messages (its conversations, their messages, those found by their words)
 and sends texts, with the contacts' names and photos, once the person
 allows it (`messages.ask`). The reference is `lib/messages.md`.
 
+**A phone's calls.** `use calls` reads an Android phone's calls (made,
+taken and missed) and its contacts with their numbers and favourites,
+makes a call through Android's own call screen, and stars a contact or
+opens it in the phone's editor, once the person allows it (`calls.ask`).
+The reference is `lib/calls.md`.
+
 **HTML and XML.** `use html` and `use xml` read and build trees of
 elements. `html.read Text` reads a web page as browsers do, forgiving
 mistakes; `xml.read Text` is strict, and a mistake is a panic with its
