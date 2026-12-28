@@ -92,6 +92,7 @@ and keys:
 |---|---|
 | `str Text`, `long Caret`, `long Anchor` | its words; where what's typed goes, a byte of them; the other end of what's chosen (-1, or `Caret`: nothing) |
 | `bool Secret` | a password's: drawn as dots, and not copied |
+| `str Dot` | each letter's dot, a password's: `"•"` to begin with (`"●"`, bigger, as Cabgreet's and the lock screen's are) |
 | `double Size` | the font's size in pixels, as the program set it (14 to begin with): the caret's height |
 | `void set const str &Words` | its words, the caret at their end |
 | `void choose_all` | all of it chosen: a box opened to be typed over |
