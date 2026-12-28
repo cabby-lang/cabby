@@ -3183,8 +3183,17 @@ void cby_gui_canvas_on_click_away(int64_t id, void *obj, void *fn) { item(id, K_
 /* the phone's keyboard started again on nothing typed (CabbyActivity's
  * cabbyFreshTyping): its suggestions and corrections are of what's typed
  * from here on, not of a box typed into before */
+static char *canvas_sent;
+
 static void fresh_typing(int android_type)
 {
+	/* (the word the keyboard was making is over: what it sends next is
+	 * new, not a change to that word. Kept, the keyboard's first word after
+	 * its restart was taken as that word changed, and the letters it had
+	 * "lost" were taken back: "Text" chosen, copied, and pasted over came
+	 * out "Tex") */
+	free(canvas_sent);
+	canvas_sent = NULL;
 #ifdef __ANDROID__
 	JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
 	jobject activity = (jobject)SDL_GetAndroidActivity();
@@ -3214,8 +3223,8 @@ void cby_gui_canvas_fresh_typing(int64_t id)
 }
 
 /* (a phone's keyboard, typing into a canvas: the word it's making, sent as
- * it's made, so its letters show at once, not when the word's done) */
-static char *canvas_sent;
+ * it's made, so its letters show at once, not when the word's done:
+ * canvas_sent, above) */
 
 /* a canvas being typed into (a browser's address bar drawn on it), or not:
  * while it has the keys a phone shows its keyboard, as for a text box */
