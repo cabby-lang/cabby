@@ -142,7 +142,8 @@ Either of these:
 - **Sound.** The sound library plays through the phone's own sound
   (AAudio, or OpenSL ES before Android 8.1): sound files, music, notes and MIDI; and records from its
   microphone (Android asks first, as the first recording starts), its
-  pitch heard as a tuner hears it.
+  pitch heard as a tuner hears it. Only a program that records
+  (`sound.record`) asks for the microphone; one that just plays doesn't.
 - **Web pages.** `use web` after `use gui` is the phone's own WebView,
   laid over the window where the page's place is: the same `web.view` as
   on a computer, so Cabweb's code is the same. A view can't be drawn

@@ -6649,6 +6649,18 @@ static void handle(SDL_Event *e)
 			SDL_ConvertEventToRenderCoordinates(r, e);
 		if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_FINGER_DOWN)
 			phone_touched_at = SDL_GetTicks();
+		/* (a canvas being typed into, touched: the caret may be put
+		 * elsewhere in its box, so the keyboard starts again on nothing,
+		 * not adding to the word it thinks it's beside, which it isn't:
+		 * that garbled what was typed next) */
+		if (sw && e->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+			for (int i = 0; i < nitems; i++)
+				if (items[i].kind == K_WINDOW && items[i].sw == sw) {
+					int64_t f = items[i].focus;
+					if (f >= 1 && f <= nitems && items[f - 1].kind == K_CANVAS && items[f - 1].typing)
+						fresh_typing(android_input_type(&items[f - 1]));
+					break;
+				}
 		/* (the screen's size changed, as the keyboard comes and goes: drawn
 		 * again over the whole of it, and again a moment later, once
 		 * Android's surface has its new size; drawn once, at the change,

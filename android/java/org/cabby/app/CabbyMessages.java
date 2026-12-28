@@ -107,10 +107,12 @@ class CabbyMessages {
 		if (c.checkSelfPermission("android.permission.READ_CONTACTS") == PackageManager.PERMISSION_GRANTED) {
 			Uri u = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number));
 			try (Cursor k = c.getContentResolver().query(u, new String[] { ContactsContract.PhoneLookup.DISPLAY_NAME,
-					ContactsContract.PhoneLookup._ID }, null, null, null)) {
+					ContactsContract.PhoneLookup._ID, ContactsContract.PhoneLookup.PHOTO_THUMBNAIL_URI }, null, null, null)) {
 				if (k != null && k.moveToFirst()) {
 					name = clean(k.getString(0));
-					photo = photo(c, k.getLong(1));
+					// (its photo read only if it has one: asked of every
+					// contact, each without one was a slow look for nothing)
+					photo = k.getString(2) != null ? photo(c, k.getLong(1)) : "";
 				}
 			} catch (Exception e) {
 			}
@@ -347,11 +349,11 @@ class CabbyMessages {
 		StringBuilder out = new StringBuilder();
 		try (Cursor k = c.getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
 				new String[] { ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER,
-					ContactsContract.CommonDataKinds.Phone.CONTACT_ID },
+					ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI },
 				null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE NOCASE ASC")) {
 			while (k != null && k.moveToNext())
 				out.append(clean(k.getString(0))).append('\t').append(clean(k.getString(1))).append('\t')
-					.append(photo(c, k.getLong(2))).append('\n');
+					.append(k.getString(3) != null ? photo(c, k.getLong(2)) : "").append('\n');
 		} catch (Exception e) {
 			return "";
 		}
