@@ -494,9 +494,41 @@ public class CabbyActivity extends SDLActivity {
 		return out;
 	}
 
+	// an .apk's folder opened in the phone's own Files app (Android's
+	// DocumentsUI), the .apk tapped there to install it: an app from
+	// outside the Play Store that may install apps itself is blocked by
+	// Play Protect. False if its folder isn't on the phone's storage.
+	boolean filesAppAt(String path) {
+		try {
+			String root = android.os.Environment.getExternalStorageDirectory().getPath();
+			String dir = new File(path).getParent();
+			if (dir == null || !(dir + "/").startsWith(root + "/"))
+				return false;
+			String rel = dir.length() > root.length() ? dir.substring(root.length() + 1) : "";
+			Uri u = android.provider.DocumentsContract.buildDocumentUri(
+				"com.android.externalstorage.documents", "primary:" + rel);
+			Intent i = new Intent(Intent.ACTION_VIEW);
+			i.setDataAndType(u, android.provider.DocumentsContract.Document.MIME_TYPE_DIR);
+			i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+			android.util.Log.i("cabby", "opening " + dir + " in Files, for " + path);
+			startActivity(i);
+			return true;
+		} catch (Exception e) {
+			android.util.Log.i("cabby", "Files won't open " + path + "'s folder: " + e);
+			return false;
+		}
+	}
+
 	public boolean cabbyOpenFile(String path) {
 		try {
 			String kind = CabbyFiles.kind(path);
+			// (an .apk: installed from the phone's Files app, unless this
+			// one may install apps itself)
+			if ("application/vnd.android.package-archive".equals(kind)
+					&& android.os.Build.VERSION.SDK_INT >= 26
+					&& !getPackageManager().canRequestPackageInstalls()
+					&& filesAppAt(path))
+				return true;
 			Intent i = new Intent(Intent.ACTION_VIEW);
 			Uri main = CabbyFiles.address(this, path);
 			i.setDataAndType(main, kind != null ? kind : "*/*");
