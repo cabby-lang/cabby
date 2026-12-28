@@ -15,7 +15,10 @@ phone's default messages app still receives texts first and saves them,
 and Android saves the texts sent here too. Picture messages (MMS) and
 Google's chat features (RCS) aren't reached.
 
-On a computer there are none, but pretend ones, to try a program or test
+On a computer linked to the phone over the Wi-Fi (`lib/phonelink.md`),
+they're the phone's: read and sent through it.
+
+On a computer with none linked there are none, but pretend ones, to try a program or test
 it: `$CABBY_MESSAGES` names a folder with `messages.tsv` (a line for each
 message: id, thread, number, words, when, `1` if it's mine, `1` if it's
 been read, between tabs) and `contacts.tsv` (name, number, a photo's

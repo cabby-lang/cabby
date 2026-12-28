@@ -53,6 +53,7 @@ typedef struct CompileOptions {
 	bool app_browser;              /* --app-browser: a web browser, which can be the phone's default */
 	bool app_sms;                  /* --app-sms: a messages app, which can be the phone's default SMS app */
 	bool app_installer;            /* --app-installer: offered for an .apk, and it may install it (desktop.install) */
+	bool app_link;                 /* --app-link: a computer on the same Wi-Fi reaches its texts and calls (the link library) */
 } CompileOptions;
 
 /* Writes the LLVM IR module for the program. */

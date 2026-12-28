@@ -1312,6 +1312,12 @@ makes a call through Android's own call screen, and stars a contact or
 opens it in the phone's editor, once the person allows it (`calls.ask`).
 The reference is `lib/calls.md`.
 
+**A phone's texts and calls, on a computer.** `use phonelink` links a
+computer to an Android phone on the same Wi-Fi, with a code the phone
+shows; `messages` and `calls` on the computer then reach the phone's.
+Nothing goes through a server, and what goes between them is locked with
+a key only the two have. The reference is `lib/phonelink.md`.
+
 **HTML and XML.** `use html` and `use xml` read and build trees of
 elements. `html.read Text` reads a web page as browsers do, forgiving
 mistakes; `xml.read Text` is strict, and a mistake is a panic with its

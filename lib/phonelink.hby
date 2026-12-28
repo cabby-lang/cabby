@@ -1,0 +1,234 @@
+// phonelink.hby -- a phone and a computer on the same Wi-Fi, linked: the
+// phone's texts and calls, read, sent and made from the computer (the
+// messages and calls libraries use it on a computer, once it's linked:
+// CabMessage and CabCall on the desktop).
+//
+// On the phone, an app made with --app-link (CabMessage) turns it on
+// (phonelink.start): a service of its own, kept in the foreground ("Linked to
+// your computer"), listening on the Wi-Fi. It shows its address and a
+// code (phonelink.new_code, for five minutes), which are typed on the computer
+// (phonelink.join). The phone gives the computer a key, locked with the code;
+// every request after is locked with that key (AES-256-GCM: secrets'),
+// and only the texts', the calls', the contacts' and their photos may be
+// asked for. Nothing goes beyond the Wi-Fi, and nothing through a server.
+//
+// On the computer, the phone's address and name are kept in
+// ~/.config/cabby/link, and its key in the desktop's keyring (or, with
+// none, in ~/.config/cabby/link-key, for the user alone).
+
+use desktop
+use files
+use directories
+use networks
+use secrets
+use shell
+use time
+use gui
+use bytes
+
+const int LINK_PORT = 47913
+
+// the phone's link, as its app sees it
+struct phonelink.status {
+	bool On            // listening
+	str Address        // its address on the Wi-Fi ("192.168.1.23"; "" with no Wi-Fi)
+	str Code           // the code to type on the computer, while linking ("": not linking)
+	str Computer       // the computer linked ("": none yet)
+}
+
+// ---- on the phone
+
+// The link turned on: a computer on the same Wi-Fi may reach the phone's
+// texts and calls (Android asks, the first time, about calls and
+// notifications). True if it was.
+bool phonelink.start {
+	return desktop_phone("link start", "") == "1"
+}
+
+// The link turned off: nothing listens.
+bool phonelink.stop {
+	return desktop_phone("link stop", "") == "1"
+}
+
+// A code to link a computer with, for five minutes (and a computer linked
+// before let go): nine digits, typed on the computer with the address.
+str phonelink.new_code {
+	return desktop_phone "link pair", ""
+}
+
+phonelink.status phonelink.now {
+	phonelink.status S
+	list str F = desktop_phone("link state", "").split "\t"
+	if F.length >= 4 {
+		S.On = F[0] == "on"
+		S.Address = F[1].copy
+		S.Code = F[2].copy
+		S.Computer = F[3].copy
+	}
+	return S
+}
+
+// The computer linked, forgotten: it can't reach the phone again until
+// it's linked anew.
+bool phonelink.forget_computer {
+	return desktop_phone("link forget", "") == "1"
+}
+
+// ---- on the computer
+
+str link_folder {
+	str Config = shell.has("XDG_CONFIG_HOME") ? shell.get("XDG_CONFIG_HOME") : directories.home + "/.config"
+	return Config + "/cabby"
+}
+
+// (address, then the phone's name, a tab between)
+list str link_kept {
+	str Path = link_folder() + "/link"
+	list str None
+	if !files.exists(Path) {
+		return None
+	}
+	return files.read(Path).trim.split "\t"
+}
+
+str link_key {
+	if secrets.can_use_keyring {
+		str K = secrets.from_keyring "cabby-link", "key"
+		if K.length > 0 {
+			return K
+		}
+	}
+	str Path = link_folder() + "/link-key"
+	return files.exists(Path) ? files.read(Path).trim : ""
+}
+
+// Whether a phone's linked to this computer (it may not be in reach)
+bool phonelink.linked {
+	if gui.one_window {
+		return false
+	}
+	return link_kept().length >= 1 && link_key().length > 0
+}
+
+// The phone linked: its name ("Samsung SM-S911B"), and where it is
+str phonelink.phone_name {
+	list str K = link_kept()
+	return K.length >= 2 ? K[1].copy : ""
+}
+
+str phonelink.phone_address {
+	list str K = link_kept()
+	return K.length >= 1 ? K[0].copy : ""
+}
+
+// Whether the phone answers now (on the Wi-Fi, its link on)
+bool phonelink.reachable {
+	str A = phonelink.phone_address
+	return A.length > 0 && networks.can_connect(A, LINK_PORT)
+}
+
+// The phone at Address linked, with the code it shows: "" if it was, or
+// what went wrong, in words to show.
+str phonelink.join const str &Address, const str &Code {
+	str A = Address.trim
+	str C = Code.replace(" ", "").trim
+	if A.length == 0 || C.length == 0 {
+		return "Type the address and the code your phone shows"
+	}
+	if !networks.can_connect(A, LINK_PORT) {
+		return "Your phone isn't answering at " + A + ": is the link on, and both on the same Wi-Fi?"
+	}
+	networks.connection Con = networks.connect A, LINK_PORT
+	str Me = shell.run("hostname 2>/dev/null || true").trim
+	Con.send_line "PAIR " + (Me.length > 0 ? Me : "a computer")
+	if !Con.read_line {
+		Con.close
+		return "Your phone closed the link"
+	}
+	str Said = Con.line.copy
+	Con.close
+	if !Said.starts_with "KEY " {
+		return "Your phone isn't linking: tap Link a computer on it for a new code"
+	}
+	str Locked = Said[4 to]
+	if !secrets.can_unlock(Locked, C) {
+		return "That isn't the code: check it on your phone"
+	}
+	str Key = secrets.unlock Locked, C
+	// (kept: the key in the keyring, or a file of the user's alone)
+	directories.make link_folder()
+	bool Kept = secrets.can_use_keyring && secrets.keep_in_keyring("cabby-link", "key", Key)
+	if !Kept {
+		files.write link_folder() + "/link-key", Key
+		shell.run "chmod 600 '" + link_folder() + "/link-key'"
+	}
+	files.write link_folder() + "/link", A + "\t"
+	// (the first request: the phone takes the key as this computer's, and
+	// says its name)
+	str Name = phonelink.ask "link name", ""
+	if Name.length == 0 {
+		return "Your phone didn't take the link: try a new code"
+	}
+	files.write link_folder() + "/link", A + "\t" + Name
+	return ""
+}
+
+// The phone forgotten here
+void phonelink.forget {
+	if secrets.can_use_keyring {
+		secrets.remove_from_keyring "cabby-link", "key"
+	}
+	list str Kept = {link_folder() + "/link", link_folder() + "/link-key"}
+	for P in Kept {
+		if files.exists P {
+			files.delete P
+		}
+	}
+}
+
+// What the phone answers What (with Arg): "" if it can't be reached, or
+// gives nothing. The messages and calls libraries' questions, as on the
+// phone itself.
+str phonelink.ask const str &What, const str &Arg {
+	str A = phonelink.phone_address
+	str Key = link_key()
+	if A.length == 0 || Key.length == 0 || !networks.can_connect(A, LINK_PORT) {
+		return ""
+	}
+	long Now = (long)time.now / 1000000000
+	str Id = secrets.random_text 8
+	networks.connection Con = networks.connect A, LINK_PORT
+	Con.send_line secrets.lock_with_key(Now.text + "\t" + Id + "\t" + What + "\t" + Arg, Key)
+	str Out = ""
+	if Con.read_line && secrets.can_unlock_with_key(Con.line, Key) {
+		str Got = secrets.unlock_with_key Con.line, Key
+		if Got.starts_with(Id + "\t") {
+			Out = Got[Id.length + 1 to]
+		}
+	}
+	Con.close
+	return Out
+}
+
+// A file of the phone's (a contact's photo, as the messages and calls
+// libraries give it), fetched and kept here: where it is here ("" if it
+// couldn't be). Kept in ~/.cache/cabby/link, by its place on the phone.
+str phonelink.file const str &PhonePath {
+	if PhonePath.length == 0 {
+		return ""
+	}
+	str Cache = (shell.has("XDG_CACHE_HOME") ? shell.get("XDG_CACHE_HOME") : directories.home + "/.cache") + "/cabby/link"
+	str Name = secrets.shared_signature(PhonePath, "link")[0 to 24]
+	str Ending = PhonePath.ends_with(".jpg") ? ".jpg" : ".png"
+	str Here = Cache + "/" + Name + Ending
+	if files.exists Here {
+		return Here
+	}
+	str B64 = phonelink.ask "file", PhonePath
+	if B64.length == 0 {
+		return ""
+	}
+	directories.make Cache
+	files.write_bytes Here, bytes.from_base64(B64)
+	return Here
+}

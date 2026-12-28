@@ -131,6 +131,10 @@ jobs:
           $AAPT dump permissions tests/android/installer.apk | grep REQUEST_INSTALL_PACKAGES
           ! $AAPT dump permissions tests/android/installer.apk | grep INTERNET
           $AAPT dump xmltree --file AndroidManifest.xml tests/android/installer.apk | grep "application/vnd.android.package-archive"
+          # (a link to a computer: its service, kept in the foreground)
+          ./cabby -c tests/android/hello.cby --android --app-link -o tests/android/link.apk
+          $AAPT dump xmltree --file AndroidManifest.xml tests/android/link.apk | grep "org.cabby.app.CabbyLink"
+          $AAPT dump permissions tests/android/link.apk | grep FOREGROUND_SERVICE_REMOTE_MESSAGING
           ./cabby -c tests/android/hello.cby --android --app-all-files -o tests/android/browser.apk
           ! $AAPT dump permissions tests/android/browser.apk | grep REQUEST_INSTALL_PACKAGES
       - name: Let the emulator use KVM

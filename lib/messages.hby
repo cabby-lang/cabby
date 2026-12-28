@@ -21,6 +21,7 @@ use desktop
 use files
 use shell
 use time
+use phonelink
 
 // a conversation: its thread, the other person's number, their name and
 // photo as their contact has them ("" if none), its last words and when,
@@ -54,6 +55,23 @@ struct messages.contact {
 	str Name
 	str Number
 	str Photo
+}
+
+// (a question for the phone: its own, on a phone; on a computer, the
+// phone linked to it, over the Wi-Fi (the phonelink library))
+str messages_phone const str &What, const str &Arg {
+	if !gui.one_window && phonelink.linked {
+		return phonelink.ask(What, Arg)
+	}
+	return desktop_phone(What, Arg)
+}
+
+// (a contact's photo: on a computer, fetched from the phone linked)
+str messages_photo const str &Path {
+	if Path.length > 0 && !gui.one_window && phonelink.linked {
+		return phonelink.file(Path)
+	}
+	return Path.copy
 }
 
 bool messages_pretend {
@@ -122,7 +140,7 @@ bool messages.allowed {
 	if messages_pretend() {
 		return true
 	}
-	return desktop_phone("sms allowed", "") == "1"
+	return messages_phone("sms allowed", "") == "1"
 }
 
 // The person asked to allow it (Android's own question); true if it
@@ -131,7 +149,7 @@ bool messages.ask {
 	if messages_pretend() {
 		return true
 	}
-	return desktop_phone("sms ask", "") == "1"
+	return messages_phone("sms ask", "") == "1"
 }
 
 // A number that changes whenever a text comes, goes or changes: looked at
@@ -141,7 +159,7 @@ long messages.changes {
 		str Path = messages_folder() + "/messages.tsv"
 		return files.exists(Path) ? (long)files.read(Path).length : 0
 	}
-	str N = desktop_phone "sms changed", ""
+	str N = messages_phone "sms changed", ""
 	return N.is_int ? N.to_int : 0
 }
 
@@ -192,14 +210,14 @@ list messages.conversation messages.conversations {
 		}
 		return Out
 	}
-	for Line in desktop_phone("sms conversations", "").split "\n" {
+	for Line in messages_phone("sms conversations", "").split "\n" {
 		list str F = Line.split "\t"
 		if F.length >= 8 {
 			messages.conversation C
 			C.Thread = F[0].is_int ? F[0].to_int : 0
 			C.Number = F[1].copy
 			C.Name = F[2].copy
-			C.Photo = F[3].copy
+			C.Photo = messages_photo(F[3])
 			C.Last = messages_words F[4]
 			C.When = F[5].is_int ? F[5].to_int : 0
 			C.Unread = F[6].is_int ? (int)F[6].to_int : 0
@@ -221,7 +239,7 @@ list messages.message messages.in_thread long Thread {
 		}
 		return Out
 	}
-	return messages_from desktop_phone("sms thread", Thread.text)
+	return messages_from messages_phone("sms thread", Thread.text)
 }
 
 // The messages with these words in them, the newest first (200 at most)
@@ -238,7 +256,7 @@ list messages.message messages.search const str &Words {
 		}
 		return Out
 	}
-	return messages_from desktop_phone("sms search", Words)
+	return messages_from messages_phone("sms search", Words)
 }
 
 // A text sent to a number: true if it went (several parts, if it's long)
@@ -264,7 +282,7 @@ bool messages.send const str &Number, const str &Words {
 		files.append messages_folder() + "/messages.tsv", (Id + 1).text + "\t" + Thread.text + "\t" + Number + "\t" + Flat.replace("\t", " ") + "\t" + Now.text + "\t1\t1\n"
 		return true
 	}
-	return desktop_phone("sms send", Number + "\t" + Flat.replace("\t", " ")) == "1"
+	return messages_phone("sms send", Number + "\t" + Flat.replace("\t", " ")) == "1"
 }
 
 // A conversation's texts marked read. Only the phone's default messages
@@ -289,7 +307,7 @@ bool messages.mark_read long Thread {
 		files.write Path, Out.join("\n") + "\n"
 		return true
 	}
-	return desktop_phone("sms read", Thread.text) == "1"
+	return messages_phone("sms read", Thread.text) == "1"
 }
 
 // A text taken out of the phone's store (its Id), or a whole conversation
@@ -299,14 +317,14 @@ bool messages.delete long Id {
 	if messages_pretend() {
 		return messages_pretend_remove(0, Id)
 	}
-	return desktop_phone("sms delete", Id.text) == "1"
+	return messages_phone("sms delete", Id.text) == "1"
 }
 
 bool messages.delete_thread long Thread {
 	if messages_pretend() {
 		return messages_pretend_remove(1, Thread)
 	}
-	return desktop_phone("sms delete thread", Thread.text) == "1"
+	return messages_phone("sms delete thread", Thread.text) == "1"
 }
 
 // (pretend ones: the lines whose field (0 the id, 1 the thread) is that, taken out)
@@ -336,13 +354,13 @@ list messages.contact messages.contacts {
 		return messages_pretend_contacts()
 	}
 	list messages.contact Out
-	for Line in desktop_phone("sms contacts", "").split "\n" {
+	for Line in messages_phone("sms contacts", "").split "\n" {
 		list str F = Line.split "\t"
 		if F.length >= 3 {
 			messages.contact C
 			C.Name = F[0].copy
 			C.Number = F[1].copy
-			C.Photo = F[2].copy
+			C.Photo = messages_photo(F[2])
 			Out.add C
 		}
 	}

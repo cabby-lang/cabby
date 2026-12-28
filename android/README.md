@@ -186,6 +186,12 @@ Either of these:
   Play Protect blocks an app from outside the Play Store that sees every
   file and may install apps, with no way past, so a file browser doesn't
   ask to.
+- **A computer linked.** An app built with `--app-link` (CabMessage,
+  CabCall) keeps a service in the foreground, with a notification, while
+  its link is on: a computer on the same Wi-Fi reaches the phone's texts,
+  calls and contacts through it (`lib/phonelink.md`). It answers only
+  addresses on the network at home, and only what's locked with the key
+  given to the computer while linking.
 - **An installer.** An app built with `--app-installer` (CabInstall, in
   CabRider's repository) is offered for an `.apk`, which comes to it as
   its first argument; `desktop.read_package` reads it and

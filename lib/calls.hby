@@ -18,6 +18,7 @@ use desktop
 use files
 use shell
 use time
+use phonelink
 
 // a call: the number, its contact's name and photo ("" if none), its kind
 // ("in", "out", "missed", "rejected", "blocked", "voicemail"), when it was
@@ -43,6 +44,23 @@ struct calls.contact {
 	bool Starred
 }
 
+// (a question for the phone: its own, on a phone; on a computer, the
+// phone linked to it, over the Wi-Fi (the phonelink library))
+str calls_phone const str &What, const str &Arg {
+	if !gui.one_window && phonelink.linked {
+		return phonelink.ask(What, Arg)
+	}
+	return desktop_phone(What, Arg)
+}
+
+// (a contact's photo: on a computer, fetched from the phone linked)
+str calls_photo const str &Path {
+	if Path.length > 0 && !gui.one_window && phonelink.linked {
+		return phonelink.file(Path)
+	}
+	return Path.copy
+}
+
 bool calls_pretend {
 	return shell.has("CABBY_CALLS") && shell.get("CABBY_CALLS").length > 0
 }
@@ -61,7 +79,7 @@ list calls.contact calls_contacts_from const str &Text {
 			C.Name = F[1].copy
 			C.Number = F[2].copy
 			C.Label = F.length >= 4 ? F[3].copy : ""
-			C.Photo = F.length >= 5 ? F[4].copy : ""
+			C.Photo = F.length >= 5 ? calls_photo(F[4]) : ""
 			C.Starred = F.length >= 6 && F[5] == "1"
 			Out.add C
 		}
@@ -74,7 +92,7 @@ bool calls.allowed {
 	if calls_pretend  {
 		return true
 	}
-	return desktop_phone("calls allowed", "") == "1"
+	return calls_phone("calls allowed", "") == "1"
 }
 
 // The person asked to allow it (Android's own question); true if it
@@ -83,7 +101,7 @@ bool calls.ask {
 	if calls_pretend  {
 		return true
 	}
-	return desktop_phone("calls ask", "") == "1"
+	return calls_phone("calls ask", "") == "1"
 }
 
 // A number that changes whenever a call's made or taken, or a contact
@@ -98,7 +116,7 @@ long calls.changes {
 		}
 		return N
 	}
-	str N = desktop_phone "calls changed", ""
+	str N = calls_phone "calls changed", ""
 	return N.is_int ? N.to_int : 0
 }
 
@@ -109,7 +127,7 @@ list calls.contact calls.contacts {
 		list calls.contact None
 		return files.exists(Path) ? calls_contacts_from(files.read(Path)) : None
 	}
-	return calls_contacts_from desktop_phone("calls contacts", "")
+	return calls_contacts_from calls_phone("calls contacts", "")
 }
 
 // The calls made and taken, the newest first (Most at most)
@@ -143,13 +161,13 @@ list calls.call calls.recent int Most {
 		}
 		return Out
 	}
-	for Line in desktop_phone("calls recent", Most.text).split "\n" {
+	for Line in calls_phone("calls recent", Most.text).split "\n" {
 		list str F = Line.split "\t"
 		if F.length >= 6 {
 			calls.call C
 			C.Number = F[0].copy
 			C.Name = F[1].copy
-			C.Photo = F[2].copy
+			C.Photo = calls_photo(F[2])
 			C.Kind = F[3].copy
 			C.When = F[4].is_int ? F[4].to_int : 0
 			C.Seconds = F[5].is_int ? F[5].to_int : 0
@@ -168,7 +186,7 @@ bool calls.place const str &Number {
 		files.append calls_folder  + "/calls.tsv", Line
 		return true
 	}
-	return desktop_phone("calls place", Number) == "1"
+	return calls_phone("calls place", Number) == "1"
 }
 
 // A contact made a favourite (starred), or not: true if it was
@@ -197,7 +215,7 @@ bool calls.set_starred long Id, bool On {
 		return Did
 	}
 	str Arg = Id.text + "\t" + (On ? "1" : "0")
-	return desktop_phone("calls star", Arg) == "1"
+	return calls_phone("calls star", Arg) == "1"
 }
 
 // A contact opened in the phone's own editor (its names, numbers and
@@ -207,7 +225,7 @@ bool calls.edit_contact long Id {
 		println "calls: editing contact " + Id.text
 		return true
 	}
-	return desktop_phone("calls edit", Id.text) == "1"
+	return calls_phone("calls edit", Id.text) == "1"
 }
 
 // A new contact begun in the phone's own editor, with this number: true
@@ -217,5 +235,24 @@ bool calls.add_contact const str &Number {
 		println "calls: a new contact for " + Number
 		return true
 	}
-	return desktop_phone("calls add", Number) == "1"
+	return calls_phone("calls add", Number) == "1"
+}
+
+// On a computer linked to the phone (phonelink): the number ringing on
+// the phone now, and its contact's name ("" for each: none ringing), for
+// a card to say who's calling (answered on the phone). On the phone
+// itself, always none: its own call screen shows it.
+list str calls.ringing {
+	list str Out
+	if gui.one_window || !phonelink.linked {
+		return Out
+	}
+	str Said = phonelink.ask "calls ringing", ""
+	if Said.length == 0 {
+		return Out
+	}
+	list str F = Said.split "\t"
+	Out.add F[0].copy
+	Out.add F.length >= 2 ? F[1].copy : ""
+	return Out
 }

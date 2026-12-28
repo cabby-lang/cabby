@@ -255,6 +255,7 @@ a section of their own.
 | 1.123.1 | 28 December | an Android app asks for the microphone only if it records (sound.record), not whenever it plays sound; a picture handed over with those beside it starts the app at once, the others copied in behind it; the phone's keyboard no longer comes back with an app (a home screen) that isn't being typed into; what's typed after Delete no longer garbled (Delete sent as a key taken out of the keyboard's copy too; a tap restarts the keyboard); a messages app's contacts quickly; a text box of several lines shows all of a two-line message |
 | 1.124.0 | 28 December | sound's pitch found to a cent or so: looked for again at the whole rate, and over sixteen waves of a low note |
 | 1.125.0 | 28 December | --app-installer (an app that may install an .apk, with no network), desktop.read_package and desktop.install; a file browser's .apk handed to CabInstall, or opened in the phone's Files app (Samsung's My Files too) |
+| 1.127.0 | 29 December | phonelink and --app-link: a computer linked to a phone on the same Wi-Fi, with a code; messages and calls on the computer reach the phone's texts, calls and contacts; calls.ringing; a phone's keyboard's word forgotten when typing starts afresh (text chosen, copied and pasted over no longer lost a letter) |
 | 1.126.1 | 29 December | images.exif_thumbnail: a photo's own small picture, from its first bytes |
 | 1.126.0 | 29 December | a picture's neighbours on demand: all of them lent (up to 1000), fetched as the viewer wants them (.coming, .wanted), those it's gone past taken away; a phone's symbols (▾ ✓ ⌄) from its own symbol fonts, not boxes; look.text_box's scroll, and a drag past its edge scrolls it |
 | 1.125.1 | 29 December | a phone's apps (desktop.apps) kept in a file: a home screen started again has them at once; a picture lends up to 100 beside it, and those still coming (a folder's .coming) |
@@ -4069,6 +4070,21 @@ past its top or foot scrolls it a line at a time.
 of itself, kept in its EXIF by the camera or phone that took it, from its
 first half-megabyte only: CabRider's thumbnails of a network drive's
 photos fetch that much, not all of each photo.
+
+*Version 1.127.0.* CabMessage and CabCall on a computer: `phonelink`
+links it to an Android phone on the same Wi-Fi. An app built with
+`--app-link` keeps a service on the phone (a notification while it's on)
+that answers only the network at home; the computer types the phone's
+address and a code it shows, and is given a key, locked with the code.
+Every request after that is locked with the key, and turned away if it's
+old. `messages` and `calls` on the computer then reach the phone's texts,
+calls and contacts through it, and `calls.ringing` says who's calling.
+Not through a server: a phone answering only at home keeps it simple,
+and keeps everyone's texts off one.
+Also: text chosen in CabMessage, copied, and pasted over came out a
+letter short. The keyboard's word, sent a letter at a time as it's made,
+was kept when the keyboard was started again, and its next word was taken
+as that one changed: the letters "gone" were taken back.
 
 ## Along the way (dates not recorded)
 
