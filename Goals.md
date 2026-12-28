@@ -243,11 +243,11 @@ newest Cabby and runs its tests).
   - [x] *`cp`, `mv` and `rm`. Done (1.64.0, tutorials 156 to 158).*
   - [ ] *`scp`, copying over SSH: it needs SSH first (a library, or
     `ssh` itself run as a process).*
-- [ ] A terminal emulator: a window that runs a shell (through a
+- [x] A terminal emulator: a window that runs a shell (through a
   pseudo-terminal), with the colors, cursor movement and screen-clearing
   a terminal program expects; in a gui window, and with `use tui` inside
   another terminal too, as `tmux` runs.
-  - [ ] *Cabemu (cabby-lang/cabemu), in cabbar's look: each command a
+  - [x] *Cabemu (cabby-lang/cabemu), in cabbar's look: each command a
     card, the input line apart. Pseudo-terminals (`in_terminal`), text
     typed as text (`on_text`) and the clipboard: 1.86.0.*
   - [ ] The input card kept for a program that marks its prompt (OSC
@@ -255,12 +255,13 @@ newest Cabby and runs its tests).
     shell over ssh whose `.bashrc` has the marks (Cabemu offering the
     line), each line sent to it a command with its own time, the session
     round them. Full-screen programs (vim, top) stay in the output card.
-- [ ] A chord chart generator, written entirely in Cabby: a chord's name
+- [x] A chord chart generator, written entirely in Cabby: a chord's name
   (G, Am7, D/F#, Cadd9...) to its diagram (the strings and frets, the
   fingers, open and muted strings, a barre, the fret it starts at),
   several shapes for each, other tunings and capo; a song's chords as a
   sheet of charts, printed or saved (PDF, PNG, SVG). For music students.
-- [ ] A guitar tuner and a metronome, written entirely in Cabby, on the
+  *CabChord (cabby-lang/cabchord), on the desktop and Android.*
+- [x] A guitar tuner and a metronome, written entirely in Cabby, on the
   desktop and as Android apps, in the suite's look. The tuner: the
   microphone heard, its note and how far off it is (cents), standard
   tuning and others, a string at a time or any note; the needle steady,
@@ -269,14 +270,16 @@ newest Cabby and runs its tests).
   beat; its timing exact (the sound library's own clock, not timers).
   The tuner needs recording sound (the sound library on Linux and a Mac,
   and on Android, below). For music students. The model: Soundcorset's
-  tuner and metronome (Android), Thomas's favourite.
+  tuner and metronome (Android), Thomas's favourite. *CabTune
+  (cabby-lang/cabtune), on the desktop and Android; its needle steadied
+  (Cabby 1.124.0).*
 
 ## Bigger programs in Cabby
 
 In this order: each one shows what Cabby still lacks, and the language
 grows to meet it.
 
-- [ ] Cabpatch (first called Cabman), a tiling window manager for Wayland,
+- [x] Cabpatch (first called Cabman), a tiling window manager for Wayland,
   in its own repository (cabby-lang/cabpatch): light and quick, with
   very simple animations (a window sliding to its place, a fade), but
   everything a tiling window manager needs (tiling, workspaces, floating
@@ -299,11 +302,15 @@ grows to meet it.
     (layer-shell: Waybar, fuzzel).*
   - [x] *Several screens, animations (Cabpatch's own), and rules for
     windows.*
-  - [ ] *cabbar, a bar for it in Cabby, in one look (cabby-lang/cabbar):
+  - [x] *cabbar, a bar for it in Cabby, in one look (cabby-lang/cabbar):
     gui windows as panels (1.82.0), then the bar, launcher, calendar,
     control centre, notifications and keybinding help (popups that grow
     and shrink, sliders dragged: 1.84.0; SVG icons for its launcher, and
-    the Wi-Fi's name without a scan: 1.85.0).*
+    the Wi-Fi's name without a scan: 1.85.0). Since: its workspace
+    carousel (each workspace's snapshot) and an on-screen keyboard (the
+    keyboard still being tried out), screenshots, alarms.*
+  - [x] *Its first run: Minimal or Cabby style, and a short tutorial
+    (a few slides, skippable).*
   - [ ] Accessibility: a desktop a screen reader's user can use, from
     one setting in config.cby (12 December 2026).
     - [x] *`cabpatch.accessibility true`: Orca started, programs asked to
@@ -326,23 +333,52 @@ grows to meet it.
   network drives in one floating card, no close button and no
   preferences. *See-through windows and what its canvas needs (1.83.0);
   its first milestone. Renaming, dragging and drives' passwords to come.*
-  - [ ] *On Android, for SMB drives above all: an `smb` library (libsmb2,
+  - [x] *On Android, for SMB drives above all: an `smb` library (libsmb2,
     a small C SMB client, built in) connecting to them directly, as GIO
     does on Linux; files copied between the phone and a drive both ways,
     with their progress; Android's "All files access".*
-- [ ] A web browser, and a server, both in Cabby: the browser syncs its
+- [x] A web browser, and a server, both in Cabby: the browser syncs its
   settings, bookmarks, history and passwords with the server, on your own
   computer, so every computer has the same.
-  - [ ] *The browser: Cabby's own window, tabs and settings round an
+  - [x] *The browser: Cabby's own window, tabs and settings round an
     engine that draws web pages (WebKitGTK, through `extern`); a page
     drawn by Cabby's own code is far off.*
-  - [ ] *The server: HTTP(S), an account, and the passwords encrypted
+  - [x] *The server: HTTP(S), an account, and the passwords encrypted
     before they leave the browser (a real cryptography library, such as
     libsodium, not one of our own).*
-- [ ] A tiling window manager in a terminal (as `tmux` and `dvtm` are), for
+  - [x] *Cabweb (cabby-lang/cabweb) and cabweb-sync: bookmarks that
+    can be reordered, syncing through your own server (reached anywhere
+    by Tailscale), on Linux, the Mac and Android.*
+  - [ ] Tabs remembered between sessions: Cabweb opening again with
+    the tabs it had.
+- [x] A tiling window manager in a terminal (as `tmux` and `dvtm` are), for
   SSH sessions: panes, each a shell through a pseudo-terminal, sharing
   Cabman's tiling and its settings; the terminal emulator (in "Tools
   written in Cabby") is half of it.
+
+*CabMux (cabby-lang/cabmux), the terminal tiling window manager above,
+got far; to be come back to.*
+
+## The suite: done, and still to come
+
+The programs round Cabpatch, each in its own repository under
+cabby-lang, in one look, most on the desktop and Android alike.
+
+- [x] CabMail (email, staying with the mail provider), CabLife (a
+  calendar, a household's, with alarms), CabView (photos), CabRead
+  (PDFs), CabText (text), CabBus (a DAW), CabStave (sight-reading),
+  CabApp (a software centre), Cabsettings, Cabgreet (a login screen).
+- [x] On Android: Cabpatch Home (the home screen), CabMessage (texts,
+  which can be the phone's own messages app), CabCall (calls, with
+  Android's own call screen), CabInstall (installs an .apk from
+  CabRider), and CabRider's network drives, photos fetched on demand.
+- [ ] CabMessage and CabCall on the desktop too: a phone's texts and
+  calls seen, answered and started from the computer.
+- [ ] Cabpatch Home's own view of recent apps (parked, to think about).
+- [ ] A digital assistant app.
+- [ ] A Latin conversation companion that keeps track of what you know
+  (later Ancient Greek and Old English), to read ancient texts more by
+  feel.
 
 ## Further off
 
