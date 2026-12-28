@@ -255,7 +255,7 @@ a section of their own.
 | 1.123.1 | 28 December | an Android app asks for the microphone only if it records (sound.record), not whenever it plays sound; a picture handed over with those beside it starts the app at once, the others copied in behind it; the phone's keyboard no longer comes back with an app (a home screen) that isn't being typed into; what's typed after Delete no longer garbled (Delete sent as a key taken out of the keyboard's copy too; a tap restarts the keyboard); a messages app's contacts quickly; a text box of several lines shows all of a two-line message |
 | 1.124.0 | 28 December | sound's pitch found to a cent or so: looked for again at the whole rate, and over sixteen waves of a low note |
 | 1.125.0 | 28 December | --app-installer (an app that may install an .apk, with no network), desktop.read_package and desktop.install; a file browser's .apk handed to CabInstall, or opened in the phone's Files app (Samsung's My Files too) |
-| 1.125.1 | 29 December | a phone's apps (desktop.apps) kept in a file: a home screen started again has them at once |
+| 1.125.1 | 29 December | a phone's apps (desktop.apps) kept in a file: a home screen started again has them at once; a picture lends up to 100 beside it, and those still coming (a folder's .coming) |
 
 ---
 
@@ -4042,6 +4042,11 @@ started: Android ends a home screen behind a big app, and started again,
 `desktop.apps` looked every app's name and icon up afresh. The list is
 now kept in a file too, with Android's count of package changes and of
 the phone's starts, and used at once if nothing's changed since.
+And a picture opened lends up to 100 of those beside it (30, before),
+and those named in its folder's `.coming`, on their way there: CabRider
+fetches a network drive's photos behind the one opened, so CabView opens
+at once and goes through them all as they come (each read when it's
+come, the other app waiting for it).
 
 ## Along the way (dates not recorded)
 

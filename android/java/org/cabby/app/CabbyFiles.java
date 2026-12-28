@@ -50,9 +50,37 @@ public class CabbyFiles extends ContentProvider {
 		return k != null ? k : "application/octet-stream";
 	}
 
+	// the names in a folder's ".coming": files on their way there (fetched
+	// by the app), each appearing whole when it's come
+	static java.util.List<String> coming(File folder) {
+		java.util.ArrayList<String> out = new java.util.ArrayList<>();
+		if (folder == null)
+			return out;
+		File list = new File(folder, ".coming");
+		if (!list.isFile())
+			return out;
+		try {
+			for (String line : new String(java.nio.file.Files.readAllBytes(list.toPath()), java.nio.charset.StandardCharsets.UTF_8).split("\n"))
+				if (!line.trim().isEmpty())
+					out.add(line.trim());
+		} catch (Exception e) {
+		}
+		return out;
+	}
+
 	@Override
 	public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
 		File f = new File(uri.getPath());
+		// (one still coming: waited for, while it's still said to be, for
+		// up to two minutes)
+		long until = System.currentTimeMillis() + 120000;
+		while (!f.isFile() && System.currentTimeMillis() < until && coming(f.getParentFile()).contains(f.getName())) {
+			try {
+				Thread.sleep(250);
+			} catch (InterruptedException e) {
+				break;
+			}
+		}
 		if (!f.isFile())
 			throw new FileNotFoundException(uri.getPath());
 		return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
