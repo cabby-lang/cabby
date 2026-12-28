@@ -8,6 +8,7 @@
 #error "define SDL_LIB_NAME before including sdl_common.h"
 #endif
 
+#include <dirent.h>
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdint.h>
@@ -586,6 +587,28 @@ static int borrow_from(uint32_t code)
 			if (fo >= 0 && font_has(fo, code))
 				found = fo;
 		}
+	/* (a phone's: its symbols (▾, ✓, ⌄...), maths and the rest are in
+	 * fonts of their own in /system/fonts, named differently from phone
+	 * to phone; Roboto hasn't them, so they came out as boxes) */
+	static const char *const kinds[] = { "Symbols", "Math", "NotoSans-", "Fallback", "CJK", NULL };
+	for (int k = 0; found < 0 && kinds[k]; k++) {
+		DIR *d = opendir("/system/fonts");
+		if (!d)
+			break;
+		struct dirent *e;
+		while (found < 0 && (e = readdir(d))) {
+			size_t n = strlen(e->d_name);
+			if (!strstr(e->d_name, kinds[k]) || n < 5 || strstr(e->d_name, "Emoji") ||
+			    (strcmp(e->d_name + n - 4, ".ttf") != 0 && strcmp(e->d_name + n - 4, ".otf") != 0))
+				continue;
+			char full[512];
+			snprintf(full, sizeof full, "/system/fonts/%s", e->d_name);
+			int fo = font_from_file(full);
+			if (fo >= 0 && font_has(fo, code))
+				found = fo;
+		}
+		closedir(d);
+	}
 	return found;
 }
 

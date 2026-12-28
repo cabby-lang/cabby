@@ -380,6 +380,9 @@ object look.text_box {
 	list int Rows              // (Wrap) the line each place was drawn on
 	int First                  // (Wrap) the first line shown, when there are more than fit
 	int Showing              // (with Wrap) how many of its lines show, as last drawn
+	long Followed = -1         // (Wrap) the caret, where its line was last kept in sight
+	int AllLines               // (Wrap) how many lines it has, as last drawn
+	long DragScrolledAt        // (Wrap) when a drag past its edge last scrolled it
 	str Ink = "@text"         // (Wrap) the colour its words are drawn in
 
 	// its words, the caret at their end (nothing chosen)
@@ -641,6 +644,20 @@ object look.text_box {
 
 	// (Wrap) its words over lines, from the top, Height deep, in Ink; a
 	// line more shown as the caret goes past the foot
+	// (Wrap) its lines scrolled by N (more than 0: on, to those below), as
+	// a finger drawn up it does: true if they moved
+	bool scroll int N {
+		int Most = AllLines - Showing
+		Most = Most < 0 ? 0 : Most
+		int To = First + N
+		To = To < 0 ? 0 : (To > Most ? Most : To)
+		if To == First {
+			return false
+		}
+		First = To
+		return true
+	}
+
 	void draw_wrapped gui.canvas &C, double Left, double Up, double Width, double Height, bool Focused {
 		X = Left
 		Y = Up
@@ -652,13 +669,18 @@ object look.text_box {
 		// its margins, came to 1.9999 lines, and only one showed)
 		int Fit = (int)(Height / Lh + 0.01)
 		Fit = Fit < 1 ? 1 : Fit
+		// (the caret's line kept in sight as it moves; scrolled by a
+		// finger (scroll), left where it's put until the caret moves)
 		long Ce = entry_of Caret
 		int Cr = Rows[Ce]
-		if Cr < First {
-			First = Cr
-		}
-		if Cr >= First + Fit {
-			First = Cr - Fit + 1
+		if Caret != Followed {
+			Followed = Caret
+			if Cr < First {
+				First = Cr
+			}
+			if Cr >= First + Fit {
+				First = Cr - Fit + 1
+			}
 		}
 		if First > Lines - Fit {
 			First = Lines - Fit
@@ -667,6 +689,7 @@ object look.text_box {
 			First = 0
 		}
 		Showing = Lines - First < Fit ? Lines - First : Fit
+		AllLines = Lines
 		long A = 0
 		long B = 0
 		bool Some = Focused && chosen(A, B)
@@ -842,6 +865,13 @@ object look.text_box {
 		if !gui.mouse_held {
 			Choosing = false
 			return false
+		}
+		// (dragged above its top, or below its foot: its lines scrolled
+		// on, a line at a time, so the caret reaches those out of sight)
+		long Now = gui.now_ms
+		if Wrap && Now - DragScrolledAt > 120 && (My < Y || My > Y + H) {
+			DragScrolledAt = Now
+			scroll My < Y ? -1 : 1
 		}
 		Caret = Wrap ? at_xy(Mx, My) : at_x(Mx)
 		return true

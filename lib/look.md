@@ -104,7 +104,8 @@ and keys:
 | `bool Wrap` | its words over several lines (a message being written), from the top of the box: a tap puts the caret there, Up and Down move a line, Shift chooses across lines; `str Ink` is its words' colour, and a line more shows as the caret goes past the foot |
 | `int Showing` | (with `Wrap`) how many of its lines showed, as it was last drawn |
 | `int rows_for gui.canvas &C, double Width` | (with `Wrap`) how many lines its words take, that wide, in the canvas's font: to size the box. Only in `on_draw`. |
-| `bool drag_to double X, double Y` | as `drag`, for a box of several lines |
+| `bool drag_to double X, double Y` | as `drag`, for a box of several lines: dragged above its top or below its foot, its lines scroll on, a line at a time |
+| `bool scroll int N` | (with `Wrap`) its lines scrolled by `N` (more than 0: to those below), as a finger drawn up it: `true` if they moved. They stay where they're put until the caret moves. |
 | `bool key const str &Key` | a key, as the canvas's `key` names it: whether it took it (what's typed, the arrows, Home and End, Backspace and Delete, Ctrl+A, C, X, V and Ctrl+Backspace). Enter, Escape, Tab and the rest it leaves to the program. |
 
 <!-- gui: wait 50; press 1 25 40; key x; key end; key shift+left; key shift+left; key Z; key ctrl+a; key ctrl+c; key end; key ctrl+v; close -->
