@@ -348,6 +348,79 @@ int64_t cby_image_file_width(const char *path)
 	return stbi_info(path, &w, &h, &n) ? w : 0;
 }
 
+/* A photo's own small picture of itself, kept in its EXIF (a camera's,
+ * a phone's: 160 by 120 or so, a JPEG), written to Out: 1 if it had one.
+ * Only its first bytes are read: for a thumbnail of a photo on a network
+ * drive, a little of it fetched, not all of it. */
+static unsigned exif_u16(const unsigned char *p, int le) { return le ? (unsigned)(p[0] | p[1] << 8) : (unsigned)(p[0] << 8 | p[1]); }
+static unsigned long exif_u32(const unsigned char *p, int le)
+{
+	return le ? (unsigned long)p[0] | (unsigned long)p[1] << 8 | (unsigned long)p[2] << 16 | (unsigned long)p[3] << 24
+		  : (unsigned long)p[0] << 24 | (unsigned long)p[1] << 16 | (unsigned long)p[2] << 8 | (unsigned long)p[3];
+}
+
+int64_t cby_image_exif_thumbnail(const char *path, const char *out)
+{
+	FILE *f = fopen(path, "rb");
+	if (!f)
+		return 0;
+	size_t cap = 1 << 19;
+	unsigned char *b = malloc(cap);
+	size_t n = b ? fread(b, 1, cap, f) : 0;
+	fclose(f);
+	int64_t ok = 0;
+	if (n < 4 || b[0] != 0xff || b[1] != 0xd8)
+		goto done;
+	size_t at = 2;
+	while (at + 4 <= n && b[at] == 0xff) {
+		unsigned m = b[at + 1];
+		size_t len = (size_t)(b[at + 2] << 8 | b[at + 3]);
+		if (m == 0xda || m == 0xd9 || len < 2)
+			break;
+		const unsigned char *d = b + at + 4;
+		size_t dl = len - 2;
+		if (m == 0xe1 && dl > 14 && at + 4 + dl <= n && memcmp(d, "Exif\0\0", 6) == 0) {
+			const unsigned char *t = d + 6;
+			size_t tl = dl - 6;
+			int le = t[0] == 'I';
+			if (tl < 8)
+				break;
+			unsigned long ifd0 = exif_u32(t + 4, le);
+			if (ifd0 + 2 > tl)
+				break;
+			unsigned cnt = exif_u16(t + ifd0, le);
+			unsigned long next = ifd0 + 2 + (unsigned long)cnt * 12;
+			if (next + 4 > tl)
+				break;
+			unsigned long ifd1 = exif_u32(t + next, le);
+			if (!ifd1 || ifd1 + 2 > tl)
+				break;
+			unsigned c1 = exif_u16(t + ifd1, le);
+			unsigned long off = 0, size = 0;
+			for (unsigned i = 0; i < c1 && ifd1 + 2 + (unsigned long)(i + 1) * 12 <= tl; i++) {
+				const unsigned char *e = t + ifd1 + 2 + (size_t)i * 12;
+				unsigned tag = exif_u16(e, le);
+				if (tag == 0x0201)
+					off = exif_u32(e + 8, le);
+				else if (tag == 0x0202)
+					size = exif_u32(e + 8, le);
+			}
+			if (off && size > 4 && off + size <= tl && t[off] == 0xff && t[off + 1] == 0xd8) {
+				FILE *o = fopen(out, "wb");
+				if (o) {
+					ok = fwrite(t + off, 1, size, o) == size;
+					fclose(o);
+				}
+			}
+			break;
+		}
+		at += 2 + len;
+	}
+done:
+	free(b);
+	return ok;
+}
+
 int64_t cby_image_file_height(const char *path)
 {
 	int w, h, n;
