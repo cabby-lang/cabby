@@ -59,6 +59,22 @@ class CabbyMessages {
 		return "";
 	}
 
+	// the same, asked by a computer linked to the phone (CabbyLink): what
+	// it may ask, with no window to ask the person from
+	static String serve(Context c, String what, String arg) {
+		switch (what) {
+		case "sms allowed": return allowed(c) ? "1" : "0";
+		case "sms changed": watch(c); return String.valueOf(changes);
+		case "sms conversations": return allowed(c) ? conversations(c) : "";
+		case "sms thread": return allowed(c) ? thread(c, arg) : "";
+		case "sms search": return allowed(c) ? search(c, arg) : "";
+		case "sms send": return send(c, arg);
+		case "sms contacts": return contacts(c);
+		case "sms read": return markRead(c, arg);
+		}
+		return "";
+	}
+
 	private static boolean allowed(Context c) {
 		for (String p : NEEDS)
 			if (c.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED)
@@ -79,7 +95,7 @@ class CabbyMessages {
 	}
 
 	// (the store watched: a number that goes up when a text comes or goes)
-	private static void watch(Activity a) {
+	private static void watch(Context a) {
 		if (watching || !allowed(a))
 			return;
 		watching = true;

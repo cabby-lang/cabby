@@ -45,6 +45,34 @@ class CabbyCalls {
 		return "";
 	}
 
+	// the same, asked by a computer linked to the phone (CabbyLink)
+	static String serve(Context c, String what, String arg) {
+		switch (what) {
+		case "calls allowed": return allowed(c) ? "1" : "0";
+		case "calls changed": watch(c); return String.valueOf(changes);
+		case "calls recent": return allowed(c) ? recent(c, arg) : "";
+		case "calls contacts": return contacts(c);
+		case "calls place": return placeFrom(c, arg);
+		case "calls star": return star(c, arg);
+		}
+		return "";
+	}
+
+	// a call started from a computer: through Android's own call screen
+	// (TelecomManager), as a service may (it may not open a window)
+	private static String placeFrom(Context c, String number) {
+		try {
+			if (c.checkSelfPermission("android.permission.CALL_PHONE") != PackageManager.PERMISSION_GRANTED)
+				return "";
+			android.telecom.TelecomManager tm = (android.telecom.TelecomManager) c.getSystemService(Context.TELECOM_SERVICE);
+			tm.placeCall(Uri.fromParts("tel", number, null), new android.os.Bundle());
+			return "1";
+		} catch (Exception e) {
+			android.util.Log.i("cabby", "couldn't call: " + e);
+			return "";
+		}
+	}
+
 	private static boolean allowed(Context c) {
 		for (String p : NEEDS)
 			if (c.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED)
@@ -66,7 +94,7 @@ class CabbyCalls {
 
 	// (the calls and the contacts watched: a number that goes up when
 	// either changes)
-	private static void watch(Activity a) {
+	private static void watch(Context a) {
 		if (watching || !allowed(a))
 			return;
 		watching = true;

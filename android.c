@@ -748,6 +748,18 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			break;
 		}
 	}
+	/* --app-link: a computer on the same Wi-Fi reaches its texts and calls
+	 * (CabbyLink, a service kept in the foreground): the calls read and
+	 * made, one ringing told of, the contacts read */
+	if (opt->app_link) {
+		fprintf(f, "  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE\" />\n"
+			"  <uses-permission android:name=\"android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING\" />\n"
+			"  <uses-permission android:name=\"android.permission.READ_PHONE_STATE\" />\n");
+		if (!uses_calls)
+			fprintf(f, "  <uses-permission android:name=\"android.permission.READ_CALL_LOG\" />\n"
+				"  <uses-permission android:name=\"android.permission.CALL_PHONE\" />\n");
+		uses_contacts = true;
+	}
 	if (uses_contacts)
 		fprintf(f, "  <uses-permission android:name=\"android.permission.READ_CONTACTS\" />\n");
 	/* (an app that opens pictures: the phone's pictures read where they
@@ -972,6 +984,10 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	/* (an alarm going off: rung by CabbyAlarm, as a notification that opens the app) */
 	if (alarms_used)
 		fprintf(f, "    <receiver android:name=\"org.cabby.app.CabbyAlarm\" android:exported=\"false\" />\n");
+	/* (--app-link: the link to a computer, a service in the foreground) */
+	if (opt->app_link)
+		fprintf(f, "    <service android:name=\"org.cabby.app.CabbyLink\" android:exported=\"false\"\n"
+			"        android:foregroundServiceType=\"remoteMessaging\" />\n");
 	fprintf(f, "  </application>\n"
 		"</manifest>\n");
 	fclose(f);
