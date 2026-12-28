@@ -181,9 +181,18 @@ Either of these:
   asks the person in its settings as it first starts. Its files are in
   `/storage/emulated/0` (Download, Pictures, DCIM, Music...).
   `desktop.open` gives a file to whichever app the phone opens it with.
-  An `.apk` opens its folder in the phone's own Files app instead, where a
-  tap installs it: Play Protect blocks an app from outside the Play Store
-  that may install apps itself, with no way past, so Cabby doesn't ask.
+  An `.apk` goes to CabInstall instead, if it's on the phone, or else
+  opens its folder in the phone's own Files app, where a tap installs it:
+  Play Protect blocks an app from outside the Play Store that sees every
+  file and may install apps, with no way past, so a file browser doesn't
+  ask to.
+- **An installer.** An app built with `--app-installer` (CabInstall, in
+  CabRider's repository) is offered for an `.apk`, which comes to it as
+  its first argument; `desktop.read_package` reads it and
+  `desktop.install` hands it to Android's installer. It may do that and
+  little else: it has no network (an app that could fetch an app and
+  install it is what Play Protect blocks), and it sees only the file it's
+  handed.
 - **Network drives.** The shares library reaches SMB shares (a NAS,
   Windows, Samba) directly, with libsmb2 built into the app.
 - **Fingers.** A tap is a click. A canvas with `on_pan` scrolls with a

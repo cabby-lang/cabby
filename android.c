@@ -602,11 +602,14 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		"    android:versionCode=\"%ld\" android:versionName=\"%s\" android:installLocation=\"auto\">\n"
 		"  <uses-feature android:glEsVersion=\"0x00020000\" />\n"
 		"  <uses-feature android:name=\"android.hardware.touchscreen\" android:required=\"false\" />\n"
-		"  <uses-permission android:name=\"android.permission.INTERNET\" />\n"
-		"  <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />\n"
 		"  <uses-permission android:name=\"android.permission.VIBRATE\" />\n"
 		"  <uses-permission android:name=\"android.permission.POST_NOTIFICATIONS\" />\n", id, version_code,
 		version_name);
+	/* (the network, for every app but an installer: one that could fetch
+	 * an app and install it is what Play Protect blocks, so it can't) */
+	if (!opt->app_installer)
+		fprintf(f, "  <uses-permission android:name=\"android.permission.INTERNET\" />\n"
+			"  <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />\n");
 	/* what Android asks the person about, only for programs that use it:
 	 * the camera (the camera library, and pages' video calls), the
 	 * microphone and where the phone is (pages'), and saving downloads */
@@ -693,6 +696,19 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		if (src && path && !strstr(path, ".hby") && (strstr(src, "desktop.apps") || strstr(src, "desktop.published")))
 			lists_apps = true;
 	}
+	/* (an .apk opened from it, desktop.open: handed to CabInstall, or
+	 * shown in the phone's own Files app, which it must see to) */
+	fprintf(f, "  <queries>\n"
+		"    <package android:name=\"org.cabby.cabinstall\" />\n"
+		"    <package android:name=\"com.sec.android.app.myfiles\" />\n"
+		"    <package android:name=\"com.google.android.documentsui\" />\n"
+		"    <package android:name=\"com.android.documentsui\" />\n"
+		"    <package android:name=\"com.google.android.apps.nbu.files\" />\n"
+		"  </queries>\n");
+	/* --app-installer: it may install an .apk, Android's own installer
+	 * asking the person (and, the first time, whether this app may) */
+	if (opt->app_installer)
+		fprintf(f, "  <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />\n");
 	/* (any app that lists them, desktop.apps: it sees them all) */
 	if (lists_apps)
 		fprintf(f, "  <queries>\n"
@@ -812,6 +828,16 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		}
 		fprintf(f, "      </intent-filter>\n");
 	}
+	/* --app-installer: offered for an .apk, opened or shared */
+	if (opt->app_installer)
+		fprintf(f, "      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.VIEW\" />\n"
+			"        <action android:name=\"android.intent.action.SEND\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
+			"        <data android:scheme=\"content\" />\n"
+			"        <data android:scheme=\"file\" />\n"
+			"        <data android:mimeType=\"application/vnd.android.package-archive\" />\n"
+			"      </intent-filter>\n");
 	/* --app-browser: a web browser, offered for web addresses, and one the
 	 * phone can make its default (the address: its first argument) */
 	if (opt->app_browser)

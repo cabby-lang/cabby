@@ -125,6 +125,14 @@ jobs:
           # (it only plays: no microphone asked for, nor any file browser's
           # asking to install apps, which Play Protect blocks)
           ! $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2 dump permissions tests/android/tones.apk | grep -E "RECORD_AUDIO|REQUEST_INSTALL_PACKAGES"
+          # (an installer: it may install, and has no network; a file browser may not install)
+          ./cabby -c tests/android/hello.cby --android --app-installer -o tests/android/installer.apk
+          AAPT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/aapt2
+          $AAPT dump permissions tests/android/installer.apk | grep REQUEST_INSTALL_PACKAGES
+          ! $AAPT dump permissions tests/android/installer.apk | grep INTERNET
+          $AAPT dump xmltree --file AndroidManifest.xml tests/android/installer.apk | grep "application/vnd.android.package-archive"
+          ./cabby -c tests/android/hello.cby --android --app-all-files -o tests/android/browser.apk
+          ! $AAPT dump permissions tests/android/browser.apk | grep REQUEST_INSTALL_PACKAGES
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

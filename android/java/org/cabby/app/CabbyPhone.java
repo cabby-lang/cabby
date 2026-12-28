@@ -43,6 +43,95 @@ class CabbyPhone {
 	private static volatile boolean torchOn;
 	private static boolean torchWatched;
 
+	// an app's file (an .apk), read: "name<TAB>id<TAB>version<TAB>its number
+	// <TAB>icon<TAB>the version on the phone<TAB>its number<TAB>signed by the
+	// same (1, 0, or ? if it can't be told)"; "" if it isn't one
+	private static String packageFile(Activity a, String path) {
+		PackageManager pm = a.getPackageManager();
+		int flags = PackageManager.GET_SIGNATURES | (Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : 0);
+		PackageInfo info = pm.getPackageArchiveInfo(path, flags);
+		if (info == null || info.applicationInfo == null)
+			return "";
+		info.applicationInfo.sourceDir = path;
+		info.applicationInfo.publicSourceDir = path;
+		CharSequence label = info.applicationInfo.loadLabel(pm);
+		String name = label == null ? info.packageName : label.toString();
+		long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+		String icon = "";
+		try {
+			File dir = new File(a.getCacheDir(), "package-icons");
+			dir.mkdirs();
+			File f = new File(dir, info.packageName + "-" + code + ".png");
+			if (!f.exists()) {
+				Drawable d = info.applicationInfo.loadIcon(pm);
+				int size = 192;
+				Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+				d.setBounds(0, 0, size, size);
+				d.draw(new Canvas(b));
+				try (FileOutputStream o = new FileOutputStream(f)) {
+					b.compress(Bitmap.CompressFormat.PNG, 100, o);
+				}
+			}
+			icon = f.getPath();
+		} catch (Exception e) {
+		}
+		String had = "", hadCode = "", same = "";
+		try {
+			PackageInfo on = pm.getPackageInfo(info.packageName, flags);
+			had = on.versionName == null ? "" : on.versionName;
+			hadCode = String.valueOf(Build.VERSION.SDK_INT >= 28 ? on.getLongVersionCode() : on.versionCode);
+			java.util.Set<String> mine = signers(info), theirs = signers(on);
+			same = mine.isEmpty() || theirs.isEmpty() ? "?" : (mine.equals(theirs) ? "1" : "0");
+		} catch (PackageManager.NameNotFoundException e) {
+		}
+		return clean(name) + "\t" + info.packageName + "\t" + clean(info.versionName == null ? "" : info.versionName) + "\t" + code
+			+ "\t" + icon + "\t" + clean(had) + "\t" + hadCode + "\t" + same;
+	}
+
+	private static String clean(String s) {
+		return s == null ? "" : s.replace('\t', ' ').replace('\n', ' ').trim();
+	}
+
+	// who signed it: each certificate's SHA-256
+	@SuppressWarnings("deprecation")
+	private static java.util.Set<String> signers(PackageInfo info) {
+		java.util.Set<String> out = new java.util.HashSet<>();
+		android.content.pm.Signature[] sigs = null;
+		if (Build.VERSION.SDK_INT >= 28 && info.signingInfo != null)
+			sigs = info.signingInfo.hasMultipleSigners() ? info.signingInfo.getApkContentsSigners()
+				: info.signingInfo.getSigningCertificateHistory();
+		if (sigs == null || sigs.length == 0)
+			sigs = info.signatures;
+		if (sigs == null)
+			return out;
+		try {
+			java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+			for (android.content.pm.Signature g : sigs) {
+				StringBuilder h = new StringBuilder();
+				for (byte x : md.digest(g.toByteArray()))
+					h.append(String.format("%02x", x));
+				out.add(h.toString());
+			}
+		} catch (Exception e) {
+		}
+		return out;
+	}
+
+	// an .apk handed to Android's own installer, which asks the person
+	// (and, the first time, whether this app may install apps): "1" if it was
+	private static String install(Activity a, String path) {
+		try {
+			Intent i = new Intent(Intent.ACTION_VIEW);
+			i.setDataAndType(CabbyFiles.address(a, path), "application/vnd.android.package-archive");
+			i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+			a.startActivity(i);
+			return "1";
+		} catch (Exception e) {
+			android.util.Log.i("cabby", "couldn't install " + path + ": " + e);
+			return "";
+		}
+	}
+
 	static String ask(Activity a, String what, String arg) {
 		try {
 			if (what.startsWith("sms "))
@@ -67,6 +156,8 @@ class CabbyPhone {
 			case "dismiss notice": return CabbyNotices.dismiss(arg);
 			case "is default": return isDefault(a, arg) ? "1" : "0";
 			case "ask default": return askDefault(a, arg);
+			case "package file": return packageFile(a, arg);
+			case "install": return install(a, arg);
 			case "publish": return publish(a, arg);
 			case "published": return published(a, arg);
 			case "do not disturb": {
