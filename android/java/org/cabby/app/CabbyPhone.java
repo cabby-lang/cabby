@@ -246,8 +246,45 @@ class CabbyPhone {
 	private static String appsKept;
 	private static int appsSequence = -1;
 
+	// (and kept in a file, with that count and the phone's count of its
+	// starts: a home screen started again (Android ends it, behind a big
+	// app) has the list at once, not after every app's looked up, a black
+	// screen meanwhile)
+	private static File appsFile(Activity a) {
+		return new File(a.getCacheDir(), "apps-list");
+	}
+
+	private static int boots(Activity a) {
+		try {
+			return Settings.Global.getInt(a.getContentResolver(), Settings.Global.BOOT_COUNT);
+		} catch (Exception e) {
+			return -1;
+		}
+	}
+
+	private static void appsFromFile(Activity a) {
+		if (appsKept != null || Build.VERSION.SDK_INT < 26)
+			return;
+		try {
+			byte[] all = java.nio.file.Files.readAllBytes(appsFile(a).toPath());
+			String text = new String(all, java.nio.charset.StandardCharsets.UTF_8);
+			int nl = text.indexOf('\n');
+			if (nl < 0)
+				return;
+			String[] head = text.substring(0, nl).split(" ");
+			if (head.length < 2 || Integer.parseInt(head[1]) != boots(a) || boots(a) < 0)
+				return;
+			appsSequence = Integer.parseInt(head[0]);
+			appsKept = text.substring(nl + 1);
+		} catch (Exception e) {
+			appsKept = null;
+			appsSequence = -1;
+		}
+	}
+
 	private static String apps(Activity a) {
 		PackageManager pm = a.getPackageManager();
+		appsFromFile(a);
 		if (appsKept != null && Build.VERSION.SDK_INT >= 26 && appsSequence >= 0) {
 			try {
 				android.content.pm.ChangedPackages changed = pm.getChangedPackages(appsSequence);
@@ -311,6 +348,14 @@ class CabbyPhone {
 		}
 		appsKept = out.toString();
 		appsSequence = sequence;
+		if (sequence >= 0) {
+			try {
+				File tmp = new File(appsFile(a).getPath() + ".new");
+				java.nio.file.Files.write(tmp.toPath(), (sequence + " " + boots(a) + "\n" + appsKept).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+				tmp.renameTo(appsFile(a));
+			} catch (Exception e) {
+			}
+		}
 		return appsKept;
 	}
 

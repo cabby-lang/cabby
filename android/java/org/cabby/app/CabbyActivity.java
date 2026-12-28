@@ -500,6 +500,14 @@ public class CabbyActivity extends SDLActivity {
 			if (k != null && k.startsWith(kind))
 				names.add(f.getName());
 		}
+		// (and those still coming: named in its ".coming", as CabRider
+		// fetches a network drive's photos behind the one opened; each is
+		// lent now, and read as it comes)
+		for (String n : CabbyFiles.coming(me.getParentFile())) {
+			String k = CabbyFiles.kind(n);
+			if (k != null && k.startsWith(kind) && !names.contains(n))
+				names.add(n);
+		}
 		java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
 		int at = names.indexOf(me.getName());
 		if (at < 0)
@@ -606,7 +614,7 @@ public class CabbyActivity extends SDLActivity {
 			// (a picture: those beside it in its folder lent too, so a
 			// viewer can go through them: a Cabby app keeps them with it)
 			if (kind != null && kind.startsWith("image/")) {
-				java.util.List<String> near = beside(path, "image/", 30);
+				java.util.List<String> near = beside(path, "image/", 100);
 				if (!near.isEmpty()) {
 					android.content.ClipData clip = android.content.ClipData.newRawUri("", main);
 					for (String n : near)
