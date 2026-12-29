@@ -1465,6 +1465,15 @@ void draw {
 | `C.part_value Part, Value` | a slider's or progress's value, 0 to 100 |
 | `C.focus_part Part` | the part with the keys (-1: none) |
 | `C.parts` | how many, as last drawn |
+| `C.set_hover On` | whether the part under the mouse is lit (true to begin with); false for a canvas that lights its own |
+
+A part a person presses (a "button", "toggle", "switch", "check",
+"item", "tab", "link" or "menu item") is also lit while the mouse is over
+it: the look's words' colour, faint, drawn over it once the canvas is
+drawn, and drawn again as the mouse moves on to another. So every
+clickable thing a program marks as a part shows it's clickable, the same
+way in every program, with nothing more to write. (Not on a phone: a
+finger doesn't hover.)
 
 A screen reader started after the program finds it when a window's next
 shown.

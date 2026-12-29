@@ -181,6 +181,7 @@ extern int cby_gui_canvas_height long canvas
 extern void cby_gui_canvas_on_draw long canvas, handler h
 extern void cby_gui_canvas_redraw long canvas
 extern long cby_gui_canvas_part long canvas, str role, str name, double x, double y, double w, double h
+extern void cby_gui_canvas_set_hover long canvas, int on
 extern void cby_gui_canvas_part_detail long canvas, long part, str detail
 extern void cby_gui_canvas_part_checked long canvas, long part, int on
 extern void cby_gui_canvas_part_selected long canvas, long part, int on
@@ -516,8 +517,19 @@ object gui.canvas : gui.widget {
 	// each time it's drawn.
 
 	// a part: its number, for the rest (from 0, in the order they're said)
+	//
+	// A part a person presses ("button", "toggle", "switch", "check",
+	// "item", "tab", "link", "menu item") is lit with the mouse over it,
+	// the look's words' colour, faint, over what's drawn there: the same
+	// in every program (on a computer; a finger doesn't hover).
 	int part const str &Role, const str &Name, double X, double Y, double W, double H {
 		return (int)cby_gui_canvas_part(Id, Role, Name, X, Y, W, H)
+	}
+
+	// whether the part under the mouse is lit (true to begin with): false
+	// for a canvas that lights its own
+	void set_hover bool On const {
+		cby_gui_canvas_set_hover Id, On ? 1 : 0
 	}
 
 	// what's said after its name: "Connected, 82%"

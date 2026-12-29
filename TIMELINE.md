@@ -258,7 +258,7 @@ a section of their own.
 | 1.130.0 | 29 December | desktop.notify_with and desktop.next_action: a notification clicked, and its buttons (Reply, Call back), on a computer (the notification server's actions) and a phone (Android's); a text's notification on a phone opens its conversation, with Reply typed in it and Mark as read; dbus: signals read when asked; speech.listener's set_quick |
 | 1.131.0 | 29 December | drums: sound.play_drum, a drum kit of Cabby's own where there's no SoundFont (a phone), and sound.sequencer: patterns of steps played by the mix at their exact moments, an order of patterns, swing, a count-in and a click, saved as WAV or as a song (MIDI); tutorial 159 |
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
-| 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); look.hover, the same lit part under the mouse in every program |
+| 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.129.0 | 29 December | speech on a phone: Android's text-to-speech, eSpeak NG's engine first (Latin, Ancient Greek); speech.can_speak_language |
 | 1.128.0 | 29 December | --app-dialer: the phone's default phone app, with its own call screen (calls.in_call, calls.answer, calls.decline, calls.hang_up, calls.set_muted, calls.set_speaker, calls.set_held, calls.press_key, calls.swap); a ringing call full screen over the lock screen, the screen off near the ear |
 | 1.127.1 | 29 December | phonelink: the phone found again on the network when the router gives it another address; a text box's dot can be chosen (look.text_box.Dot) |
@@ -4162,8 +4162,12 @@ too: a prime count that took the interpreter 2.8 seconds took 0.3. What
 can't cross yet (lists, structs, objects) is left out, and said. On the
 way, `use local` finds a library built beside its header (no `.c`
 needed, nor `CABBY_LIB`), and an `extern` function can give back a
-`str`: C's text, copied as the call returns. And `look.hover`: what
-the mouse is over, lit the same way in every program.
+`str`: C's text, copied as the call returns. And what the mouse is over is
+lit, the same way in every program: each part of a canvas a person
+presses (a button, a tab, a list's item, marked with `C.part` for screen
+readers already) is lit by gui itself as the mouse comes over it
+(`C.set_hover false` for a canvas that lights its own; `look.hover` to
+light something by hand).
 
 ## Along the way (dates not recorded)
 
