@@ -1267,6 +1267,8 @@ and always in the light look. Cabby's own tests run its window tutorials
 this way (and with gtk, on a virtual display, `xvfb-run`).
 
 
+**How long drawing takes.** `CABBY_GUI_TIMES=1` says, as the program ends, how many times its canvases were drawn, how long that took on average, the slowest, and how many took over 16 ms (a frame missed, at 60 a second). `CABBY_GUI_TIMES=/tmp/times` adds that line to the file instead, for a program whose output is caught (its tests').
+
 **As a phone.** `CABBY_GUI_PHONE=412x860` runs a program as if on a phone: `gui.one_window` is true, and its window is the phone's screen's size, whatever `set_size` asks. A program's phone layout can be tested, and pictured, on a computer.
 
 ## The look

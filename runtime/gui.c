@@ -2488,6 +2488,38 @@ void cby_gui_canvas_unclip(int64_t id)
 	SDL_SetRenderClipRect(renderer, ncanvas_clips ? &canvas_clips[ncanvas_clips - 1] : NULL);
 }
 
+
+/* how long canvases take to draw (CABBY_GUI_TIMES set: said as the program
+ * ends): a draw over 16 ms is a frame missed, at 60 a second */
+static uint64_t times_n, times_total, times_most, times_slow;
+static int times_on = -1;
+static void say_times(void)
+{
+	const char *to = getenv("CABBY_GUI_TIMES");
+	FILE *f = to && to[0] == '/' ? fopen(to, "a") : NULL;   /* (a file named: added to it) */
+	fprintf(f ? f : stderr, "draw times: %llu draws, %.2f ms on average, the slowest %.2f ms, %llu over 16 ms\n",
+		(unsigned long long)times_n, times_n ? times_total / 1e6 / (double)times_n : 0.0,
+		times_most / 1e6, (unsigned long long)times_slow);
+	if (f)
+		fclose(f);
+}
+static void draw_timed(uint64_t ns)
+{
+	if (times_on < 0) {
+		times_on = getenv("CABBY_GUI_TIMES") != NULL;
+		if (times_on)
+			atexit(say_times);
+	}
+	if (!times_on)
+		return;
+	times_n++;
+	times_total += ns;
+	if (ns > times_most)
+		times_most = ns;
+	if (ns > 16000000)
+		times_slow++;
+}
+
 /* Draws the canvas on its own texture, `scale` pixels for each of its
  * own, kept with it to put in the window (and to save). */
 static SDL_Texture *paint_canvas(int64_t id, float scale)
@@ -2526,8 +2558,10 @@ static SDL_Texture *paint_canvas(int64_t id, float scale)
 	it->nparts = 0;
 	it->nhots = 0;
 	Handler h = it->draw;
+	uint64_t began = SDL_GetTicksNS();
 	if (h.fn)
 		invoke(h);
+	draw_timed(SDL_GetTicksNS() - began);
 	it = &items[id - 1];   /* (the handler may have made more items) */
 	if (it->part_focus > it->nparts)
 		it->part_focus = 0;
