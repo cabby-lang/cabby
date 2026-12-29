@@ -72,6 +72,12 @@ static str speech_program {
 	return ""
 }
 
+// (the computer's cores, for whisper.cpp's threads: 4 if they can't be counted)
+static long speech_cores {
+	str N = shell.run("nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null").trim
+	return N.is_int && N.to_int > 0 ? N.to_long : 4
+}
+
 // (Android: there's always ANDROID_ROOT)
 static bool speech_on_android {
 	return shell.has "ANDROID_ROOT"
@@ -391,6 +397,14 @@ str speech.download_model const str &Name {
 object speech.listener {
 	inner str Model
 	inner str Language
+	inner bool Quick
+
+	// quicker, a little less careful: the first guess at each word taken
+	// (no beam search), and every core of the computer used. A short
+	// sentence, heard in a second or two rather than many.
+	void set_quick bool On {
+		Quick = On
+	}
 
 	// a model's file (ggml-base.en.bin), rather than the one found
 	void set_model const str &Path {
@@ -427,7 +441,8 @@ object speech.listener {
 		if Code == "" {
 			Code = "auto"
 		}
-		str Said = speech_run(Program + "\x1f-m\x1f" + Using + "\x1f-f\x1f" + Wav + "\x1f-l\x1f" + Code + "\x1f-nt\x1f-np", "", false)
+		str Fast = Quick ? "\x1f-bs\x1f1\x1f-bo\x1f1\x1f-t\x1f" + speech_cores().text : ""
+		str Said = speech_run(Program + "\x1f-m\x1f" + Using + "\x1f-f\x1f" + Wav + "\x1f-l\x1f" + Code + "\x1f-nt\x1f-np" + Fast, "", false)
 		files.delete Wav
 		if Said == "\x1e" {
 			speech_cant_hear Program + " couldn't hear '" + Path + "' (is the model a whisper.cpp one: ggml-...bin?)"
