@@ -1243,6 +1243,9 @@ void cby_gtk_canvas_part_value(int64_t id, int64_t i, double v) { (void)i; (void
 void cby_gtk_canvas_focus_part(int64_t id, int64_t i) { (void)i; gtk_widget_grab_focus(item(id, K_CANVAS)->w); }
 void cby_gtk_canvas_focus(int64_t id) { gtk_widget_grab_focus(item(id, K_CANVAS)->w); }
 int64_t cby_gtk_canvas_parts(int64_t id) { return item(id, K_CANVAS)->nparts; }
+/* (the part under the mouse, lit: not yet, with GTK) */
+void cby_gtk_canvas_set_hover(int64_t id, int on) { (void)on; item(id, K_CANVAS); }
+void cby_gtk_canvas_clickable(int64_t id, double x, double y, double w, double h) { (void)x; (void)y; (void)w; (void)h; item(id, K_CANVAS); }
 
 static GdkRGBA color_of(const char *spec)
 {

@@ -1,0 +1,16 @@
+use local lib/shapes
+
+void main {
+	println circle_area(2.0)
+	println even(10).text + " " + even(7).text
+	println capital('q')
+	println primes_below(10000)
+	println greet("amīce", 2)
+	str Loud = shout("salve, lucia")
+	println Loud + " " + Loud.length.text
+	say_hello
+	// (strs given back again and again: each its own)
+	str A = greet("A", 1)
+	str B = greet("B", 1)
+	println A + " " + B
+}

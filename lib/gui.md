@@ -1235,6 +1235,7 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `sort <n> <heading>` | sorts the n-th table by that column, as a click on its heading does |
 | `shortcut <keys>` | presses a shortcut: `shortcut Ctrl+S` |
 | `mouse <x> <y>` | clicks there in the window, as a person would (gui only) |
+| `hover <x> <y>` | moves the mouse there, nothing pressed: what's under it lit (gui only) |
 | `tap <x> <y>` | a finger put down there and lifted, as SDL gives a touch (gui only) |
 | `longtap <x> <y>` | a finger put down there, held still for most of a second (a long press, on a canvas with `on_hold`), then lifted (gui only) |
 | `swipe <x> <y> <dx> <dy>` | a finger put down there and drawn `dx`, `dy` in a tenth of a second, then lifted: a fling, if the canvas pans (gui only) |
@@ -1265,6 +1266,8 @@ Under a script, gui draws its windows off screen, so no display is needed,
 and always in the light look. Cabby's own tests run its window tutorials
 this way (and with gtk, on a virtual display, `xvfb-run`).
 
+
+**How long drawing takes.** `CABBY_GUI_TIMES=1` says, as the program ends, how many times its canvases were drawn, how long that took on average, the slowest, and how many took over 16 ms (a frame missed, at 60 a second). `CABBY_GUI_TIMES=/tmp/times` adds that line to the file instead, for a program whose output is caught (its tests').
 
 **As a phone.** `CABBY_GUI_PHONE=412x860` runs a program as if on a phone: `gui.one_window` is true, and its window is the phone's screen's size, whatever `set_size` asks. A program's phone layout can be tested, and pictured, on a computer.
 
@@ -1464,6 +1467,16 @@ void draw {
 | `C.part_value Part, Value` | a slider's or progress's value, 0 to 100 |
 | `C.focus_part Part` | the part with the keys (-1: none) |
 | `C.parts` | how many, as last drawn |
+| `C.clickable X, Y, W, H` | a place that does something when clicked: lit with the mouse over it, as a pressable part is, but not said to a screen reader |
+| `C.set_hover On` | whether the part under the mouse is lit (true to begin with); false for a canvas that lights its own |
+
+A part a person presses (a "button", "toggle", "switch", "check",
+"item", "tab", "link", "menu item" or "notification") is also lit while the mouse is over
+it: the look's words' colour, faint, drawn over it once the canvas is
+drawn, and drawn again as the mouse moves on to another. So every
+clickable thing a program marks as a part shows it's clickable, the same
+way in every program, with nothing more to write. (Not on a phone: a
+finger doesn't hover.)
 
 A screen reader started after the program finds it when a window's next
 shown.

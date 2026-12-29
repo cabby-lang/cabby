@@ -4,6 +4,7 @@
 #include "version.h"
 #include "lib_needs.h"
 
+#include <ctype.h>
 #include <inttypes.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -2738,11 +2739,12 @@ static void declare_extern(CG *G, FnDecl *fn)
 	if (!mark_declared(G, astr(G, "extern.%s", fn->name)))
 		return;
 	Type *r = fn->ret_type;
-	out(G->decl, "declare%s %s @%s(%s)\n", c_param_attr(r),
-	    r->kind == TY_VOID ? "void" : c_long32(fn, r) ? "i32" : vty(G, r), c_name(fn), extern_sig(G, fn, true));
+	out(G->decl, "declare%s %s @%s(%s)\n", r->kind == TY_STR ? "" : c_param_attr(r),
+	    r->kind == TY_VOID ? "void" : r->kind == TY_STR ? "ptr" : c_long32(fn, r) ? "i32" : vty(G, r), c_name(fn),
+	    extern_sig(G, fn, true));
 }
 
-static Op gen_extern_call(CG *G, Expr *e, FnDecl *fn)
+static Op gen_extern_call(CG *G, Expr *e, FnDecl *fn, Op *sret)
 {
 	declare_extern(G, fn);
 	ExprVec *args = &e->as.call.args;
@@ -2784,6 +2786,17 @@ static Op gen_extern_call(CG *G, Expr *e, FnDecl *fn)
 	}
 	Type *r = fn->ret_type;
 	bool narrow = c_long32(fn, r);
+	if (r->kind == TY_STR) {
+		/* C's text, copied into a str (C keeps its own) */
+		const char *callee = astr(G, "ptr (%s)", extern_sig(G, fn, false));
+		Op p = tmp(G);
+		emit(G, "%s = call %s @%s(%.*s)", p.s, callee, c_name(fn), (int)n, buf);
+		Op slot = sret ? *sret : new_temp_slot(G, r, true);
+		emit(G, "call void @cby_str_from_c(ptr %s, ptr %s)", slot.s, p.s);
+		if (!sret)
+			temp_initialized(G, slot);
+		return slot;
+	}
 	const char *rt = r->kind == TY_VOID ? "void" : narrow ? "i32" : vty(G, r);
 	const char *callee = astr(G, "%s (%s)", rt, extern_sig(G, fn, false));
 	if (r->kind == TY_VOID) {
@@ -2847,8 +2860,8 @@ static Op gen_call(CG *G, Expr *e, Op *sret)
 	if (fn->definition)
 		fn = fn->definition;
 	if (fn->is_extern) {
-		Op r = gen_extern_call(G, e, fn);
-		if (sret)
+		Op r = gen_extern_call(G, e, fn, sret);
+		if (sret && fn->ret_type->kind != TY_STR)
 			store(G, e->ty, r, *sret, false);
 		return r;
 	}
@@ -3843,6 +3856,8 @@ static const char *runtime_decls =
 	"declare void @rt_print_sep()\n"
 	"declare void @rt_print_newline()\n"
 	"declare void @cby_print_str(ptr)\n"
+	"declare void @cby_str_from_c(ptr, ptr)\n"
+	"declare ptr @cby_library_keep(ptr)\n"
 	"declare void @rt_check_div(i64, i64, i32, i1 zeroext, i1 zeroext, ptr, i32, i32)\n"
 	"declare void @rt_check_shift(i64, i32, ptr, i32, i32)\n"
 	"declare void @rt_check_apart(i64, i64, ptr, ptr, i32, i32)\n"
@@ -4392,6 +4407,222 @@ static void gen_lookup_helper(CG *G, int id)
 	}
 }
 
+/* ============================================================== libraries
+ *
+ * cabby -c --library mylib.cby: the file's functions, compiled, as a
+ * library other programs use (`use mylib`), the interpreter's included,
+ * at compiled speed. Each of the file's own free functions whose numbers,
+ * bools, chars and strs C can carry is given a C function of its own,
+ * cbl_<library>_<name> (a str as C's text: given, copied in; given back,
+ * kept until the next call's), and mylib.hby declares them as extern and
+ * wraps each in a Cabby function of the same name and shape as the
+ * library's own. Everything else of the library stays inside it. */
+
+static const char *codegen_library;   /* (--library: its name; NULL: a program) */
+
+/* whether a type crosses into a library's function, or out of it */
+static bool lib_type_ok(const Type *t, bool ret)
+{
+	if (t->kind_name)
+		return false;   /* (a kind of its own: not spelled in the header yet) */
+	switch (t->kind) {
+	case TY_BOOL: case TY_INT: case TY_FLOAT: case TY_STR:
+		return true;
+	case TY_VOID:
+		return ret;
+	case TY_REF:
+		return !ret && !t->is_mut && t->inner->kind == TY_STR;
+	default:
+		return false;
+	}
+}
+
+static bool lib_exported(Sema *S, FnDecl *fn, const char **why)
+{
+	*why = NULL;
+	if (fn->definition && fn->definition != fn)
+		return false;
+	if (fn->is_extern || fn->owner || fn->is_static || fn->made_for.file >= 0 || !fn->body)
+		return false;
+	const char *file = fn->loc.file >= 0 ? diag_file_name(fn->loc.file) : NULL;
+	if (!file || strcmp(file, S->prog->main_file) != 0 || strcmp(fn->name, "main") == 0)
+		return false;
+	for (int i = 0; i < fn->params.len; i++)
+		if (!lib_type_ok(fn->params.items[i]->type->resolved, false)) {
+			*why = "a parameter that isn't a number, bool, char, str or const str &";
+			return false;
+		}
+	if (!lib_type_ok(fn->ret_type, true)) {
+		*why = "it gives back something that isn't a number, bool, char, str or nothing";
+		return false;
+	}
+	return true;
+}
+
+/* its C name: cbl_mylib_beats_read for beats.read */
+static void lib_c_name(const FnDecl *fn, char *buf, size_t size)
+{
+	int n = snprintf(buf, size, "cbl_%s_", codegen_library);
+	for (const char *p = fn->name; *p && n < (int)size - 1; p++)
+		buf[n++] = (*p == '.' || *p == '<' || *p == '>' || *p == ' ') ? '_' : *p;
+	buf[n] = '\0';
+}
+
+/* the C functions, each calling the Cabby one */
+static void gen_library_exports(CG *G)
+{
+	Sema *S = G->S;
+	for (int i = 0; i < S->functions.len; i++) {
+		FnDecl *fn = S->functions.items[i];
+		const char *why;
+		if (!lib_exported(S, fn, &why))
+			continue;
+		char cname[512];
+		lib_c_name(fn, cname, sizeof cname);
+		Type *r = fn->ret_type;
+		bool sret = r->kind == TY_STR;
+		char params[2048], args[2048];
+		size_t pn = 0, an = 0;
+		params[0] = args[0] = '\0';
+		if (sret)
+			an += (size_t)snprintf(args + an, sizeof args - an, "ptr %%ret");
+		for (int k = 0; k < fn->params.len; k++) {
+			Type *t = fn->params.items[k]->type->resolved;
+			bool text = t->kind == TY_STR || t->kind == TY_REF;
+			pn += (size_t)snprintf(params + pn, sizeof params - pn, "%s%s%s %%a%d", k ? ", " : "",
+					       text ? "ptr" : vty(G, t), text ? "" : c_param_attr(t), k);
+			an += (size_t)snprintf(args + an, sizeof args - an, "%s%s %%%s%d", an ? ", " : "",
+					       text ? "ptr" : vty(G, t), text ? "s" : "a", k);
+		}
+		const char *rty = r->kind == TY_VOID ? "void" : sret ? "ptr" : vty(G, r);
+		out(G->funcs, "define%s %s @%s(%s) {\n", sret ? "" : c_param_attr(r), rty, cname, params);
+		if (sret)
+			out(G->funcs, "\t%%ret = alloca %%str\n");
+		for (int k = 0; k < fn->params.len; k++) {
+			Type *t = fn->params.items[k]->type->resolved;
+			if (t->kind == TY_STR || t->kind == TY_REF) {
+				out(G->funcs, "\t%%s%d = alloca %%str\n", k);
+				out(G->funcs, "\tcall void @cby_str_from_c(ptr %%s%d, ptr %%a%d)\n", k, k);
+			}
+		}
+		const char *ftype = fn_type(G, fn);
+		if (r->kind == TY_VOID || sret)
+			out(G->funcs, "\tcall %s %s(%s)\n", ftype, fn_name(G, fn), args);
+		else
+			out(G->funcs, "\t%%r = call %s %s(%s)\n", ftype, fn_name(G, fn), args);
+		/* (a str lent, not given: still the wrapper's, to drop) */
+		for (int k = 0; k < fn->params.len; k++)
+			if (fn->params.items[k]->type->resolved->kind == TY_REF)
+				out(G->funcs, "\tcall void @cby_str_drop(ptr %%s%d)\n", k);
+		if (sret)
+			out(G->funcs, "\t%%p = call ptr @cby_library_keep(ptr %%ret)\n\tret ptr %%p\n}\n");
+		else if (r->kind == TY_VOID)
+			out(G->funcs, "\tret void\n}\n");
+		else
+			out(G->funcs, "\tret %s %%r\n}\n", rty);
+	}
+}
+
+/* a type as the header spells it */
+static const char *lib_spelled(const Type *t, char *buf, size_t size)
+{
+	if (t->kind == TY_REF) {
+		snprintf(buf, size, "const str &");
+		return buf;
+	}
+	return type_str(t, buf, size);
+}
+
+/* the library's header: its uses, then each function, its C one declared
+ * and called by a Cabby one of its own name and shape */
+static int write_library_header(Sema *S, const char *path, const char *src_path)
+{
+	FILE *h = fopen(path, "w");
+	if (!h) {
+		fprintf(stderr, "cabby: can't write '%s'\n", path);
+		return 1;
+	}
+	/* the source's lines: its uses, and each function's comments */
+	char **lines = NULL;
+	int nlines = 0;
+	FILE *src = fopen(src_path, "r");
+	if (src) {
+		char *line = NULL;
+		size_t cap = 0;
+		ssize_t len;
+		while ((len = getline(&line, &cap, src)) >= 0) {
+			lines = realloc(lines, sizeof *lines * (size_t)(nlines + 1));
+			lines[nlines++] = strdup(line);
+		}
+		free(line);
+		fclose(src);
+	}
+	fprintf(h, "// %s.hby -- the %s library, compiled from %s by cabby -c --library\n", codegen_library,
+		codegen_library, src_path);
+	fprintf(h, "// (Cabby %s): its functions run compiled, from the interpreter and from\n", CABBY_VERSION);
+	fprintf(h, "// compiled programs alike. Made again by the same command; not to be\n// changed by hand.\n\n");
+	int uses = 0;
+	for (int i = 0; i < nlines; i++)
+		if (strncmp(lines[i], "use ", 4) == 0 && strncmp(lines[i], "use local ", 10) != 0) {
+			fputs(lines[i], h);
+			uses++;
+		}
+	if (uses)
+		fputc('\n', h);
+	int count = 0;
+	for (int i = 0; i < S->functions.len; i++) {
+		FnDecl *fn = S->functions.items[i];
+		const char *why;
+		if (!lib_exported(S, fn, &why)) {
+			if (why)
+				fprintf(stderr, "cabby: '%s' left out of the library: %s\n", fn->name, why);
+			continue;
+		}
+		char cname[512], tb[256];
+		lib_c_name(fn, cname, sizeof cname);
+		/* its comments, as in the source */
+		int at = fn->loc.line - 1, first = at;
+		while (first > 0 && first - 1 < nlines && strncmp(lines[first - 1], "//", 2) == 0)
+			first--;
+		for (int k = first; k < at && k < nlines; k++)
+			fputs(lines[k], h);
+		Type *r = fn->ret_type;
+		const char *rs = r->kind == TY_VOID ? "void" : lib_spelled(r, tb, sizeof tb);
+		char rbuf[256];
+		snprintf(rbuf, sizeof rbuf, "%s", rs);
+		/* the C one: a str (given or lent) is C's text */
+		fprintf(h, "extern %s %s", rbuf, cname);
+		for (int k = 0; k < fn->params.len; k++) {
+			Type *t = fn->params.items[k]->type->resolved;
+			fprintf(h, "%s %s %s", k ? "," : "", t->kind == TY_REF ? "str" : lib_spelled(t, tb, sizeof tb),
+				fn->params.items[k]->name);
+		}
+		fputc('\n', h);
+		/* the Cabby one, as the library has it */
+		fprintf(h, "%s %s", rbuf, fn->name);
+		for (int k = 0; k < fn->params.len; k++) {
+			Type *t = fn->params.items[k]->type->resolved;
+			if (t->kind == TY_REF)
+				fprintf(h, "%s const str &%s", k ? "," : "", fn->params.items[k]->name);
+			else
+				fprintf(h, "%s %s %s", k ? "," : "", lib_spelled(t, tb, sizeof tb), fn->params.items[k]->name);
+		}
+		fprintf(h, " {\n\t%s%s", r->kind == TY_VOID ? "" : "return ", cname);
+		for (int k = 0; k < fn->params.len; k++)
+			fprintf(h, "%s %s", k ? "," : "", fn->params.items[k]->name);
+		fputs("\n}\n\n", h);
+		count++;
+	}
+	if (!count)
+		fprintf(stderr, "cabby: the library has no functions to offer: free functions of numbers, bools, chars and strs\n");
+	(void)count;
+	for (int i = 0; i < nlines; i++)
+		free(lines[i]);
+	free(lines);
+	fclose(h);
+	return 0;
+}
+
 void codegen_emit(Sema *S, FILE *o)
 {
 	CG G;
@@ -4411,7 +4642,10 @@ void codegen_emit(Sema *S, FILE *o)
 			gen_object_support(&G, S->objects[i]);
 	for (int i = 0; i < S->functions.len; i++)
 		gen_function(&G, S->functions.items[i]);
-	gen_main_wrapper(&G);
+	if (codegen_library)
+		gen_library_exports(&G);
+	else
+		gen_main_wrapper(&G);
 	for (int i = 0; i < G.fdrops.len; i++)
 		gen_fdrop_helper(&G, i);
 	for (int i = 0; i < G.sorts.len; i++)
@@ -4684,6 +4918,114 @@ static bool c_library_file(const char *name, char *out, size_t size)
 #endif
 }
 
+/* cabby -c --library mylib.cby [-o folder]: libcabbymylib.so (for the
+ * interpreter), libcabbymylib.a (for compiled programs) and mylib.hby, in
+ * the folder (or here) */
+static int compile_library(Sema *S, const char *src_path, const CompileOptions *opt)
+{
+	if (opt->wasm || opt->android || opt->checked) {
+		fprintf(stderr, "cabby: --library is a library for this computer: not with --wasm, --android or --checked\n");
+		return 1;
+	}
+	char name[256];
+	const char *base = strrchr(src_path, '/');
+	base = base ? base + 1 : src_path;
+	snprintf(name, sizeof name, "%s", base);
+	char *dot = strrchr(name, '.');
+	if (dot && strcmp(dot, ".cby") == 0)
+		*dot = '\0';
+	for (char *p = name; *p; p++)
+		if (!(isalnum((unsigned char)*p) || *p == '_')) {
+			fprintf(stderr, "cabby: a library's name is letters, digits and _ ('%s' isn't): its file's name, "
+				"without .cby\n", name);
+			return 1;
+		}
+	/* (into a folder of its own, lib to begin with: its header beside its
+	 * source would be taken for it, and read with it) */
+	const char *dir = opt->output && *opt->output ? opt->output : "lib";
+	char src_dir[4096], src_real[4096], out_real[4096];
+	snprintf(src_dir, sizeof src_dir, "%.*s", base == src_path ? 1 : (int)(base - src_path - 1), base == src_path ? "." : src_path);
+	struct stat st;
+	if (realpath(src_dir, src_real) && realpath(dir, out_real) && strcmp(src_real, out_real) == 0) {
+		fprintf(stderr, "cabby: a library goes into a folder of its own, not its source's (%s): -o lib, say\n", dir);
+		return 1;
+	}
+	if (stat(dir, &st) != 0 && mkdir(dir, 0755) != 0) {
+		fprintf(stderr, "cabby: can't make the folder '%s'\n", dir);
+		return 1;
+	}
+	codegen_library = name;
+	char path[4096];
+	if (opt->emit_llvm) {
+		snprintf(path, sizeof path, "%s/%s.ll", dir, name);
+		FILE *f = fopen(path, "w");
+		if (!f) {
+			fprintf(stderr, "cabby: can't write '%s'\n", path);
+			return 1;
+		}
+		codegen_emit(S, f);
+		fclose(f);
+		codegen_library = NULL;
+		return 0;
+	}
+	char ll[] = "/tmp/cabby-XXXXXX.ll";
+	int fd = mkstemps(ll, 3);
+	if (fd < 0) {
+		fprintf(stderr, "cabby: can't create a temporary file\n");
+		return 1;
+	}
+	FILE *f = fdopen(fd, "w");
+	codegen_emit(S, f);
+	fclose(f);
+	const char *cc = getenv("CABBY_CC");
+	if (!cc || !*cc)
+		cc = "clang";
+	if (!clang_new_enough(cc)) {
+		unlink(ll);
+		return 1;
+	}
+	char olevel[8];
+	snprintf(olevel, sizeof olevel, "-O%d", opt->opt_level);
+	/* the interpreter's: a shared library, its runtime the interpreter's own */
+	char so[4096];
+	snprintf(so, sizeof so, "%s/libcabby%s.so", dir, name);
+	char *shared[] = { (char *)cc, olevel, "-Wno-override-module", "-fPIC", "-shared",
+#ifdef __APPLE__
+			   "-undefined", "dynamic_lookup",
+#endif
+			   ll, "-o", so, NULL };
+	int rc = run(shared);
+	/* a compiled program's: an archive, linked in with the runtime */
+	char obj[] = "/tmp/cabby-XXXXXX.o";
+	int ofd = rc == 0 ? mkstemps(obj, 2) : -1;
+	char a[4096];
+	snprintf(a, sizeof a, "%s/libcabby%s.a", dir, name);
+	if (ofd >= 0) {
+		close(ofd);
+		char *object[] = { (char *)cc, olevel, "-Wno-override-module", "-fPIC", "-c", ll, "-o", obj, NULL };
+		rc = run(object);
+		if (rc == 0) {
+			unlink(a);
+			char *ar[] = { "ar", "rcs", a, obj, NULL };
+			rc = run(ar);
+		}
+		unlink(obj);
+	}
+	unlink(ll);
+	if (rc != 0) {
+		fprintf(stderr, "cabby: building the library with '%s' failed (see the messages above)\n", cc);
+		codegen_library = NULL;
+		return 1;
+	}
+	snprintf(path, sizeof path, "%s/%s.hby", dir, name);
+	rc = write_library_header(S, path, src_path);
+	codegen_library = NULL;
+	if (rc == 0)
+		fprintf(stderr, "cabby: made %s, %s and %s: `use local %s/%s` (a path from the program), or `use %s` "
+			"with CABBY_LIB=%s\n", so, a, path, dir, name, name, dir);
+	return rc;
+}
+
 int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 {
 	char out_name[4096];
@@ -4706,6 +5048,8 @@ int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 			strncat(out_name, ".out", sizeof out_name - strlen(out_name) - 1);
 	}
 
+	if (opt->library)
+		return compile_library(S, src_path, opt);
 	codegen_wasm = opt->wasm;
 	if (opt->wasm && opt->checked) {
 		fprintf(stderr, "cabby: --checked and --wasm can't go together (AddressSanitizer isn't there in WebAssembly)\n");

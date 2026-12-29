@@ -15,6 +15,7 @@ $t/run_program_tests.sh ./cabby run
 CABBY_BYTECODE=0 BYTECODE_LABEL=" without bytecode" $t/run_program_tests.sh ./cabby run
 $t/run_multi_tests.sh ./cabby run
 $t/run_c_tests.sh ./cabby run
+$t/run_library_tests.sh ./cabby
 $t/run_repl_tests.sh ./cabby
 $t/run_tutorial_tests.sh ./cabby run
 $t/run_tutorial_tests.sh ./cabby compile

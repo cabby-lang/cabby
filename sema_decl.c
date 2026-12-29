@@ -463,7 +463,7 @@ static bool extern_type_ok(Type *t, bool is_param)
 	case TY_BOOL: case TY_INT: case TY_FLOAT:
 		return true;
 	case TY_STR:
-		return is_param;
+		return true;   /* (given back: C's text, copied; C keeps its own) */
 	case TY_VOID:
 		return !is_param;
 	case TY_REF:
@@ -523,7 +523,7 @@ static void resolve_signature(Checker *C, FnDecl *fn)
 	}
 	Type *r = resolve_type(C, fn->ret, RT_ALLOW_VOID, "return types");
 	if (fn->is_extern && !type_is_error(r) && !extern_type_ok(r, false))
-		sema_error(fn->ret->loc, "extern functions can only return numbers, bool, char or void");
+		sema_error(fn->ret->loc, "extern functions can only return numbers, bool, char, str (C's text, copied) or void");
 	fn->ret_type = r;
 }
 
@@ -1166,8 +1166,12 @@ static void collect_globals(Checker *C)
 
 /* ====================================================== entry point */
 
+bool sema_library;
+
 static void check_main(Checker *C)
 {
+	if (sema_library)
+		return;
 	GlobalName *g = NULL;
 	for (int i = 0; i < C->names.len; i++)
 		if (strcmp(C->names.items[i].name, "main") == 0)

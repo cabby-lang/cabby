@@ -56,6 +56,7 @@ typedef struct CompileOptions {
 	bool app_link;                 /* --app-link: a computer on the same Wi-Fi reaches its texts and calls (the link library) */
 	bool app_dialer;               /* --app-dialer: can be the phone's default phone app, with its own call screen (CabbyInCall) */
 	bool app_assist;               /* --app-assist: can be the phone's digital assistant app (opened by holding Home) */
+	bool library;                  /* --library: a library of the program's functions (libcabby<name>.so, .a, <name>.hby) */
 } CompileOptions;
 
 /* Writes the LLVM IR module for the program. */

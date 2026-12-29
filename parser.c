@@ -3314,8 +3314,29 @@ static void add_own_c(Parser *P, const char *path)
 	memcpy(c, path, pl - 4);
 	memcpy(c + pl - 4, ".c", 3);
 	struct stat st;
-	if (stat(c, &st) != 0)
+	if (stat(c, &st) != 0) {
+		/* (no C beside it: a library built already, of C or of Cabby code
+		 * (cabby -c --library), libcabby<name>.so and .a beside it) */
+		const char *slash = strrchr(path, '/');
+		const char *base = slash ? slash + 1 : path;
+		const char *dir = slash ? arena_strndup(P->arena, path, (size_t)(slash - path)) : ".";
+		char *name = arena_strndup(P->arena, base, strlen(base) - 4);
+		char lib[4096];
+		snprintf(lib, sizeof lib, "%s/libcabby%s.so", dir, name);
+		struct stat ls;
+		if (stat(lib, &ls) != 0) {
+			snprintf(lib, sizeof lib, "%s/libcabby%s.a", dir, name);
+			if (stat(lib, &ls) != 0)
+				return;
+		}
+		for (int i = 0; i < P->ld->prog->natives.len; i++)
+			if (!P->ld->prog->natives.items[i].source && !P->ld->prog->natives.items[i].c_lib &&
+			    strcmp(P->ld->prog->natives.items[i].name, name) == 0)
+				return;
+		NativeLib nl = { name, dir, NULL, NULL };
+		vec_push(P->arena, P->ld->prog->natives, nl);
 		return;
+	}
 	for (int i = 0; i < P->ld->prog->natives.len; i++)
 		if (P->ld->prog->natives.items[i].source && strcmp(P->ld->prog->natives.items[i].source, c) == 0)
 			return;

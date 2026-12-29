@@ -154,6 +154,7 @@ typedef struct CanvasPart {
 	int checkable, checked, selected;
 	int has_value;
 	double value;         /* a slider's, 0 to 100 */
+	int pressable;        /* a button, a tab, a list's item...: lit with the mouse over it */
 } CanvasPart;
 
 typedef struct Item {
@@ -216,6 +217,11 @@ typedef struct Item {
 	CanvasPart *parts;    /* canvases: what's drawn on them, for a screen reader */
 	int nparts, partsroom;
 	int part_focus;       /* the part with the keys, + 1 (0: none) */
+	int hover_x, hover_y; /* where the mouse is over it (-1: it isn't), for the part under it lit */
+	int hover_lit;        /* that part, + 1 (or a clickable place: - its number - 1; 0: none), as last drawn */
+	SDL_FRect *hots;      /* the places that do something when clicked (canvas.clickable), as last drawn */
+	int nhots, hotsroom;
+	int hover_off;        /* (canvas.set_hover false: it lights its own) */
 	/* windows: what's typed, for a window that takes text itself (a terminal) */
 	Handler texted;
 	char *typed;
@@ -405,6 +411,9 @@ static int64_t add_item(int kind, int64_t win, int64_t parent)
 }
 
 static int window_alive(int64_t win) { return win >= 1 && win <= nitems && !items[win - 1].destroyed; }
+
+typedef struct Item Item;
+static int hover_part(Item *it);
 
 static void dirty(int64_t id)
 {
@@ -1514,6 +1523,7 @@ int64_t cby_gui_add_canvas(int64_t box, int width, int height)
 	items[id - 1].fills_across = width <= 0 && height > 0;   /* (0 wide, so tall: as wide as its room, that tall: a bar) */
 	items[id - 1].cw = width < 1 ? 1 : width;
 	items[id - 1].ch = height < 1 ? 1 : height;
+	items[id - 1].hover_x = items[id - 1].hover_y = -1;
 	return id;
 }
 
@@ -1527,6 +1537,7 @@ int64_t cby_gui_add_floating_canvas(int64_t win, int width, int height)
 	Item *it = &items[id - 1];
 	it->floating = 1;
 	it->hidden = 1;
+	it->hover_x = it->hover_y = -1;
 	it->cw = width < 1 ? 1 : width;
 	it->ch = height < 1 ? 1 : height;
 	Item *w = &items[win - 1];
@@ -2477,6 +2488,38 @@ void cby_gui_canvas_unclip(int64_t id)
 	SDL_SetRenderClipRect(renderer, ncanvas_clips ? &canvas_clips[ncanvas_clips - 1] : NULL);
 }
 
+
+/* how long canvases take to draw (CABBY_GUI_TIMES set: said as the program
+ * ends): a draw over 16 ms is a frame missed, at 60 a second */
+static uint64_t times_n, times_total, times_most, times_slow;
+static int times_on = -1;
+static void say_times(void)
+{
+	const char *to = getenv("CABBY_GUI_TIMES");
+	FILE *f = to && to[0] == '/' ? fopen(to, "a") : NULL;   /* (a file named: added to it) */
+	fprintf(f ? f : stderr, "draw times: %llu draws, %.2f ms on average, the slowest %.2f ms, %llu over 16 ms\n",
+		(unsigned long long)times_n, times_n ? times_total / 1e6 / (double)times_n : 0.0,
+		times_most / 1e6, (unsigned long long)times_slow);
+	if (f)
+		fclose(f);
+}
+static void draw_timed(uint64_t ns)
+{
+	if (times_on < 0) {
+		times_on = getenv("CABBY_GUI_TIMES") != NULL;
+		if (times_on)
+			atexit(say_times);
+	}
+	if (!times_on)
+		return;
+	times_n++;
+	times_total += ns;
+	if (ns > times_most)
+		times_most = ns;
+	if (ns > 16000000)
+		times_slow++;
+}
+
 /* Draws the canvas on its own texture, `scale` pixels for each of its
  * own, kept with it to put in the window (and to save). */
 static SDL_Texture *paint_canvas(int64_t id, float scale)
@@ -2513,11 +2556,26 @@ static SDL_Texture *paint_canvas(int64_t id, float scale)
 		free(it->parts[i].detail);
 	}
 	it->nparts = 0;
+	it->nhots = 0;
 	Handler h = it->draw;
+	uint64_t began = SDL_GetTicksNS();
 	if (h.fn)
 		invoke(h);
+	draw_timed(SDL_GetTicksNS() - began);
+	it = &items[id - 1];   /* (the handler may have made more items) */
 	if (it->part_focus > it->nparts)
 		it->part_focus = 0;
+	/* what the mouse is over, lit: a part a person presses (a button, a
+	 * tab, a list's item...), the same way in every program */
+	SDL_SetRenderClipRect(renderer, NULL);
+	it->hover_lit = hover_part(it);
+	if (it->hover_lit > 0) {
+		CanvasPart *p = &it->parts[it->hover_lit - 1];
+		fill_round(p->x, p->y, p->w, p->h, RADIUS, fcolor(color("@text/12")));
+	} else if (it->hover_lit < 0) {
+		SDL_FRect *r = &it->hots[-it->hover_lit - 1];
+		fill_round(r->x, r->y, r->w, r->h, RADIUS, fcolor(color("@text/12")));
+	}
 	ncanvas_clips = 0;
 	SDL_SetRenderClipRect(renderer, clipped ? &outer : NULL);
 	drawing = was;
@@ -2530,6 +2588,65 @@ static SDL_Texture *paint_canvas(int64_t id, float scale)
 
 static int part_role(const char *r);
 
+/* the part a person presses under the mouse, + 1 (0: none); the last drawn
+ * that's there (on top) */
+static int hover_part(Item *it)
+{
+#ifdef __ANDROID__
+	(void)it;
+	return 0;   /* (a finger doesn't hover: a tap would leave it lit) */
+#else
+	if (it->hover_off || it->hover_x < 0)
+		return 0;
+	/* (a place marked clickable, drawn after the parts: on top) */
+	for (int i = it->nhots - 1; i >= 0; i--) {
+		SDL_FRect *r = &it->hots[i];
+		if (it->hover_x >= r->x && it->hover_x < r->x + r->w && it->hover_y >= r->y && it->hover_y < r->y + r->h)
+			return -(i + 1);
+	}
+	for (int i = it->nparts - 1; i >= 0; i--) {
+		CanvasPart *p = &it->parts[i];
+		if (it->hover_x < p->x || it->hover_x >= p->x + p->w || it->hover_y < p->y || it->hover_y >= p->y + p->h)
+			continue;
+		if (p->pressable)
+			return i + 1;
+	}
+	return 0;
+#endif
+}
+
+/* the mouse over a canvas (or gone from it: -1): drawn again when it's
+ * over another part than it was */
+static void canvas_hover(int64_t id, double x, double y)
+{
+	Item *it = &items[id - 1];
+	if (it->kind != K_CANVAS)
+		return;
+	it->hover_x = x < 0 ? -1 : (int)floor(x);
+	it->hover_y = y < 0 ? -1 : (int)floor(y);
+	if (hover_part(it) != it->hover_lit)
+		dirty(id);
+}
+
+/* a place that does something when it's clicked, as the canvas is drawn:
+ * lit with the mouse over it (not said to a screen reader: canvas.part is) */
+void cby_gui_canvas_clickable(int64_t id, double x, double y, double w, double h)
+{
+	Item *it = item(id, K_CANVAS);
+	if (it->nhots == it->hotsroom) {
+		it->hotsroom = it->hotsroom ? it->hotsroom * 2 : 16;
+		it->hots = realloc(it->hots, sizeof *it->hots * (size_t)it->hotsroom);
+	}
+	it->hots[it->nhots++] = (SDL_FRect){ (float)x, (float)y, (float)w, (float)h };
+}
+
+void cby_gui_canvas_set_hover(int64_t id, int on)
+{
+	Item *it = item(id, K_CANVAS);
+	it->hover_off = !on;
+	dirty(id);
+}
+
 /* a part, while the canvas is drawn: its index (from 0) */
 int64_t cby_gui_canvas_part(int64_t id, const char *role, const char *name, double x, double y, double w, double h)
 {
@@ -2541,6 +2658,10 @@ int64_t cby_gui_canvas_part(int64_t id, const char *role, const char *name, doub
 	CanvasPart *p = &it->parts[it->nparts];
 	memset(p, 0, sizeof *p);
 	p->role = part_role(role);
+	static const char *const pressed[] = { "button", "toggle", "switch", "check", "item", "tab", "link", "menu item", "notification" };
+	for (size_t k = 0; k < sizeof pressed / sizeof *pressed; k++)
+		if (strcmp(role, pressed[k]) == 0)
+			p->pressable = 1;
 	p->name = strdup(name);
 	p->detail = strdup("");
 	p->x = (int)floor(x);
@@ -5517,6 +5638,8 @@ static void mouse_move(int64_t win, double mx, double my)
 		w->hover = h;
 		w->dirty = 1;
 		/* (a canvas the mouse has left is told: mouse_x and mouse_y are -1) */
+		if (was && items[was - 1].kind == K_CANVAS)
+			canvas_hover(was, -1, -1);
 		if (was && items[was - 1].kind == K_CANVAS && items[was - 1].moved.fn)
 			canvas_event(was, 1, -1, -1);
 		if (was && items[was - 1].kind == K_PAGE)
@@ -5536,6 +5659,8 @@ static void mouse_move(int64_t win, double mx, double my)
 			w->dirty = 1;
 		}
 	}
+	if (h && items[h - 1].kind == K_CANVAS)
+		canvas_hover(h, mx - items[h - 1].x, my - items[h - 1].y);
 	if (h && items[h - 1].kind == K_CANVAS && items[h - 1].moved.fn)
 		canvas_event(h, 1, mx - items[h - 1].x, my - items[h - 1].y);
 }
@@ -6786,6 +6911,8 @@ static void handle(SDL_Event *e)
 		int64_t was = w->hover;
 		w->hover = 0;
 		w->dirty = 1;
+		if (was && items[was - 1].kind == K_CANVAS)
+			canvas_hover(was, -1, -1);
 		if (was && items[was - 1].kind == K_CANVAS && items[was - 1].moved.fn)
 			canvas_event(was, 1, -1, -1);
 		break;
@@ -8028,6 +8155,12 @@ static void run_script_steps(int64_t script_win)
 			t.button.x = (float)(x + dx);
 			t.button.y = (float)(y + dy);
 			handle(&t);
+		} else if (strncmp(cmd, "hover ", 6) == 0) {
+			/* hover <x> <y>: the mouse moved there, nothing pressed (what's
+			 * under it lit) */
+			double x = 0, y = 0;
+			sscanf(cmd + 6, "%lf %lf", &x, &y);
+			mouse_move(win, x, y);
 		} else if (strncmp(cmd, "mouse ", 6) == 0) {
 			/* mouse <x> <y>: a click at that place in the window, as a person
 			 * would make it (down, then up) */

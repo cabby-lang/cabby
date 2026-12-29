@@ -1568,6 +1568,22 @@ void cby_str_dup(cby_str *dst, const char *data, int64_t len)
 	dst->len = len;
 }
 
+/* C's text (an extern function's, given back), copied: C keeps its own */
+void cby_str_from_c(cby_str *dst, const char *s)
+{
+	cby_str_dup(dst, s ? s : "", s ? (int64_t)strlen(s) : 0);
+}
+
+/* a compiled library's str, given back to C (cabby -c --library): kept
+ * here, its text good until the next one's given back on this thread */
+const char *cby_library_keep(cby_str *s)
+{
+	static _Thread_local cby_str kept;
+	cby_str_drop(&kept);
+	kept = *s;
+	return cby_str_cstr(&kept);
+}
+
 void cby_str_drop(cby_str *s)
 {
 	if (!(s->len & CBY_STR_STATIC))
