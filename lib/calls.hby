@@ -256,3 +256,109 @@ list str calls.ringing {
 	Out.add F.length >= 2 ? F[1].copy : ""
 	return Out
 }
+
+// ---- a call going on: the phone app's own call screen
+//
+// A phone app built with --app-dialer, once it's the phone's default
+// (desktop.ask_default "dialer"), is handed each call by Android, ringing
+// or made, and Android shows no call screen of its own: the app shows
+// calls.in_call and answers, declines, hangs up, mutes... with these. On a
+// computer linked to the phone, the same (the phone's call: its sound
+// stays on the phone). Pretend ones, for a test: $CABBY_CALLS/call holds
+// the call (its fields between tabs, as calls.in_call gives them), and
+// what's done to it is added to $CABBY_CALLS/done, a line each.
+
+// a call going on: State ("ringing", "dialling", "active", "held",
+// "ending", "ended"; "" for none), the number and its contact's name,
+// when it was answered (milliseconds since 1970, 0 till it is), whether
+// it's muted, on the speaker, whether it can be held, and another call's
+// number and name, one waiting or held ("" if none)
+struct calls.going {
+	str State
+	str Number
+	str Name
+	long Since
+	bool Muted
+	bool Speaker
+	bool CanHold
+	str Waiting
+	str WaitingName
+}
+
+// (what's done to the call: the phone's, or a pretend one's, noted)
+str calls_incall const str &What, const str &Arg {
+	if calls_pretend {
+		str Done = calls_folder + "/done"
+		str Was = files.exists(Done) ? files.read(Done) : ""
+		files.write Done, Was + What + (Arg.length > 0 ? " " + Arg : "") + "\n"
+		return "1"
+	}
+	return calls_phone(What, Arg)
+}
+
+// The call going on, if there is one (State "" if not)
+calls.going calls.in_call {
+	calls.going G
+	str Said = ""
+	if calls_pretend {
+		str P = calls_folder + "/call"
+		Said = files.exists(P) ? files.read(P).trim : ""
+	} else {
+		Said = calls_phone("incall state", "")
+	}
+	list str F = Said.split "\t"
+	if F.length < 2 || F[0].length == 0 {
+		return G
+	}
+	G.State = F[0].copy
+	G.Number = F[1].copy
+	G.Name = F.length > 2 ? F[2].copy : ""
+	G.Since = F.length > 3 && F[3].is_number ? F[3].to_long : 0
+	G.Muted = F.length > 4 && F[4] == "1"
+	G.Speaker = F.length > 5 && F[5] == "1"
+	G.CanHold = F.length > 6 && F[6] == "1"
+	G.Waiting = F.length > 7 ? F[7].copy : ""
+	G.WaitingName = F.length > 8 ? F[8].copy : ""
+	return G
+}
+
+// The ringing call answered
+bool calls.answer {
+	return calls_incall("incall answer", "") == "1"
+}
+
+// The ringing call declined
+bool calls.decline {
+	return calls_incall("incall decline", "") == "1"
+}
+
+// The call ended
+bool calls.hang_up {
+	return calls_incall("incall hang up", "") == "1"
+}
+
+// The call muted (the other end doesn't hear you), or not
+bool calls.set_muted bool On {
+	return calls_incall("incall mute", On ? "1" : "0") == "1"
+}
+
+// The call on the speaker, or back at your ear
+bool calls.set_speaker bool On {
+	return calls_incall("incall speaker", On ? "1" : "0") == "1"
+}
+
+// The call held (neither hears the other), or taken up again
+bool calls.set_held bool On {
+	return calls_incall("incall hold", On ? "1" : "0") == "1"
+}
+
+// A key of the keypad pressed during the call (0-9, * or #): its tone
+// sent, for a menu ("press 1 for...")
+bool calls.press_key const str &Key {
+	return calls_incall("incall key", Key) == "1"
+}
+
+// Two calls: the one going held, and the other taken up
+bool calls.swap {
+	return calls_incall("incall swap", "") == "1"
+}

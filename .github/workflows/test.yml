@@ -131,6 +131,10 @@ jobs:
           $AAPT dump permissions tests/android/installer.apk | grep REQUEST_INSTALL_PACKAGES
           ! $AAPT dump permissions tests/android/installer.apk | grep INTERNET
           $AAPT dump xmltree --file AndroidManifest.xml tests/android/installer.apk | grep "application/vnd.android.package-archive"
+          # (a phone app: Android's calls handed to it, its call screen its own)
+          ./cabby -c tests/android/hello.cby --android --app-dialer -o tests/android/dialer.apk
+          $AAPT dump xmltree --file AndroidManifest.xml tests/android/dialer.apk | grep "org.cabby.app.CabbyInCall"
+          $AAPT dump xmltree --file AndroidManifest.xml tests/android/dialer.apk | grep "android.telecom.IN_CALL_SERVICE_UI"
           # (a link to a computer: its service, kept in the foreground)
           ./cabby -c tests/android/hello.cby --android --app-link -o tests/android/link.apk
           $AAPT dump xmltree --file AndroidManifest.xml tests/android/link.apk | grep "org.cabby.app.CabbyLink"

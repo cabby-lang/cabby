@@ -370,13 +370,21 @@ cabby-lang, in one look, most on the desktop and Android alike.
   CabApp (a software centre), Cabsettings, Cabgreet (a login screen).
 - [x] On Android: Cabpatch Home (the home screen), CabMessage (texts,
   which can be the phone's own messages app), CabCall (calls, with
-  Android's own call screen), CabInstall (installs an .apk from
+  its own call screen, below), CabInstall (installs an .apk from
   CabRider), and CabRider's network drives, photos fetched on demand.
 - [x] CabMessage and CabCall on the desktop too (29 December, 1.127.0):
   the phone linked over the Wi-Fi with a code, no server between; its
   texts read, sent and told of, its calls and contacts, a call started
   on it, and who's ringing it shown. CabRider's Trash emptied, and
   Cabpatch Home's dock arranged, the same day.
+- [x] CabCall's own call screen (29 December, 1.128.0): the phone's
+  default phone app, Android's calls handed to it; ringing, Answer and
+  Decline (over the lock screen too); going, Mute, Keypad, Speaker,
+  Hold, Swap and Hang up. Android as Cabby as it can be, and the design
+  and workings there already for a phone that runs Linux.
+- [ ] A notification's click doing something (opening CabMessage at the
+  text, CabCall at the call), and its buttons (Reply, Call back), on the
+  desktop and in Cabpatch's notification centre.
 - [ ] Cabpatch Home's own view of recent apps (parked, to think about).
 - [ ] A digital assistant app.
 - [ ] A Latin conversation companion that keeps track of what you know

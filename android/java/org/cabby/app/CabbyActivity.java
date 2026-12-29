@@ -298,6 +298,8 @@ public class CabbyActivity extends SDLActivity {
 	@Override
 	protected void onNewIntent(Intent intent) {
 		super.onNewIntent(intent);
+		// (a ringing call's Answer, from its notification)
+		CabbyInCall.opened(this, intent);
 		// (a home screen, Home pressed while it's shown: the program told,
 		// as the Home key, to go back to its first page)
 		if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)) {
@@ -358,6 +360,7 @@ public class CabbyActivity extends SDLActivity {
 		}
 		super.onCreate(state);
 		alarmGoesOff(getIntent());
+		CabbyInCall.opened(this, getIntent());
 		// (a file given to another app as file://, as desktop.open gives
 		// one: allowed, as it was before Android 7)
 		try {
@@ -368,6 +371,18 @@ public class CabbyActivity extends SDLActivity {
 		askForAllFiles();
 		askForPictures();
 		saidWhyItStopped();
+	}
+
+	// (a call going, or ringing: the window shown over the lock screen, and
+	// the screen turned on for it; none, as usual)
+	@Override
+	protected void onResume() {
+		super.onResume();
+		if (Build.VERSION.SDK_INT >= 27) {
+			boolean call = CabbyInCall.busy();
+			setShowWhenLocked(call);
+			setTurnScreenOn(call);
+		}
 	}
 
 	// ---- why the app stopped last time (a panic: the runtime keeps what

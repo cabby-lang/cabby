@@ -255,6 +255,7 @@ a section of their own.
 | 1.123.1 | 28 December | an Android app asks for the microphone only if it records (sound.record), not whenever it plays sound; a picture handed over with those beside it starts the app at once, the others copied in behind it; the phone's keyboard no longer comes back with an app (a home screen) that isn't being typed into; what's typed after Delete no longer garbled (Delete sent as a key taken out of the keyboard's copy too; a tap restarts the keyboard); a messages app's contacts quickly; a text box of several lines shows all of a two-line message |
 | 1.124.0 | 28 December | sound's pitch found to a cent or so: looked for again at the whole rate, and over sixteen waves of a low note |
 | 1.125.0 | 28 December | --app-installer (an app that may install an .apk, with no network), desktop.read_package and desktop.install; a file browser's .apk handed to CabInstall, or opened in the phone's Files app (Samsung's My Files too) |
+| 1.128.0 | 29 December | --app-dialer: the phone's default phone app, with its own call screen (calls.in_call, calls.answer, calls.decline, calls.hang_up, calls.set_muted, calls.set_speaker, calls.set_held, calls.press_key, calls.swap); a ringing call full screen over the lock screen, the screen off near the ear |
 | 1.127.1 | 29 December | phonelink: the phone found again on the network when the router gives it another address; a text box's dot can be chosen (look.text_box.Dot) |
 | 1.127.0 | 29 December | phonelink and --app-link: a computer linked to a phone on the same Wi-Fi, with a code; messages and calls on the computer reach the phone's texts, calls and contacts; calls.ringing; a phone's keyboard's word forgotten when typing starts afresh (text chosen, copied and pasted over no longer lost a letter) |
 | 1.126.1 | 29 December | images.exif_thumbnail: a photo's own small picture, from its first bytes |
@@ -4092,6 +4093,18 @@ and it gives another now and then. Not answering where it was, the phone
 linked is looked for: each address on the network with something
 listening where the link does is asked a question locked with the key,
 which only the phone linked can answer, and the one that does is kept.
+
+*Version 1.128.0.* CabCall's own call screen. An app built with
+`--app-dialer` is an InCallService, so it's listed in Android's Default
+apps as a phone app, and once chosen Android hands it each call and draws
+none of its own. `calls.in_call` says what's going on (ringing,
+dialling, going, held; who, since when, muted, on the speaker, a second
+call), and `calls.answer`, `calls.decline`, `calls.hang_up`,
+`calls.set_muted`, `calls.set_speaker`, `calls.set_held`,
+`calls.press_key` and `calls.swap` handle it. A ringing call brings the
+app up over the lock screen with a full-screen notification (Answer,
+Decline), and the screen goes off near the ear. What the app draws is
+Cabby's, so a phone that runs Linux can have the same screen.
 
 ## Along the way (dates not recorded)
 

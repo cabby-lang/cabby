@@ -140,6 +140,8 @@ class CabbyPhone {
 				return CabbyCalls.ask(a, what, arg);
 			if (what.startsWith("link "))
 				return CabbyLink.ask(a, what, arg);
+			if (what.startsWith("incall "))
+				return CabbyInCall.ask(a, what, arg);
 			switch (what) {
 			case "apps": return apps(a);
 			case "launch": return launch(a, arg);
