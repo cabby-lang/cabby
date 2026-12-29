@@ -218,7 +218,9 @@ typedef struct Item {
 	int nparts, partsroom;
 	int part_focus;       /* the part with the keys, + 1 (0: none) */
 	int hover_x, hover_y; /* where the mouse is over it (-1: it isn't), for the part under it lit */
-	int hover_lit;        /* that part, + 1 (0: none), as last drawn */
+	int hover_lit;        /* that part, + 1 (or a clickable place: - its number - 1; 0: none), as last drawn */
+	SDL_FRect *hots;      /* the places that do something when clicked (canvas.clickable), as last drawn */
+	int nhots, hotsroom;
 	int hover_off;        /* (canvas.set_hover false: it lights its own) */
 	/* windows: what's typed, for a window that takes text itself (a terminal) */
 	Handler texted;
@@ -2522,6 +2524,7 @@ static SDL_Texture *paint_canvas(int64_t id, float scale)
 		free(it->parts[i].detail);
 	}
 	it->nparts = 0;
+	it->nhots = 0;
 	Handler h = it->draw;
 	if (h.fn)
 		invoke(h);
@@ -2532,9 +2535,12 @@ static SDL_Texture *paint_canvas(int64_t id, float scale)
 	 * tab, a list's item...), the same way in every program */
 	SDL_SetRenderClipRect(renderer, NULL);
 	it->hover_lit = hover_part(it);
-	if (it->hover_lit) {
+	if (it->hover_lit > 0) {
 		CanvasPart *p = &it->parts[it->hover_lit - 1];
 		fill_round(p->x, p->y, p->w, p->h, RADIUS, fcolor(color("@text/12")));
+	} else if (it->hover_lit < 0) {
+		SDL_FRect *r = &it->hots[-it->hover_lit - 1];
+		fill_round(r->x, r->y, r->w, r->h, RADIUS, fcolor(color("@text/12")));
 	}
 	ncanvas_clips = 0;
 	SDL_SetRenderClipRect(renderer, clipped ? &outer : NULL);
@@ -2558,6 +2564,12 @@ static int hover_part(Item *it)
 #else
 	if (it->hover_off || it->hover_x < 0)
 		return 0;
+	/* (a place marked clickable, drawn after the parts: on top) */
+	for (int i = it->nhots - 1; i >= 0; i--) {
+		SDL_FRect *r = &it->hots[i];
+		if (it->hover_x >= r->x && it->hover_x < r->x + r->w && it->hover_y >= r->y && it->hover_y < r->y + r->h)
+			return -(i + 1);
+	}
 	for (int i = it->nparts - 1; i >= 0; i--) {
 		CanvasPart *p = &it->parts[i];
 		if (it->hover_x < p->x || it->hover_x >= p->x + p->w || it->hover_y < p->y || it->hover_y >= p->y + p->h)
@@ -2582,6 +2594,18 @@ static void canvas_hover(int64_t id, double x, double y)
 		dirty(id);
 }
 
+/* a place that does something when it's clicked, as the canvas is drawn:
+ * lit with the mouse over it (not said to a screen reader: canvas.part is) */
+void cby_gui_canvas_clickable(int64_t id, double x, double y, double w, double h)
+{
+	Item *it = item(id, K_CANVAS);
+	if (it->nhots == it->hotsroom) {
+		it->hotsroom = it->hotsroom ? it->hotsroom * 2 : 16;
+		it->hots = realloc(it->hots, sizeof *it->hots * (size_t)it->hotsroom);
+	}
+	it->hots[it->nhots++] = (SDL_FRect){ (float)x, (float)y, (float)w, (float)h };
+}
+
 void cby_gui_canvas_set_hover(int64_t id, int on)
 {
 	Item *it = item(id, K_CANVAS);
@@ -2600,7 +2624,7 @@ int64_t cby_gui_canvas_part(int64_t id, const char *role, const char *name, doub
 	CanvasPart *p = &it->parts[it->nparts];
 	memset(p, 0, sizeof *p);
 	p->role = part_role(role);
-	static const char *const pressed[] = { "button", "toggle", "switch", "check", "item", "tab", "link", "menu item" };
+	static const char *const pressed[] = { "button", "toggle", "switch", "check", "item", "tab", "link", "menu item", "notification" };
 	for (size_t k = 0; k < sizeof pressed / sizeof *pressed; k++)
 		if (strcmp(role, pressed[k]) == 0)
 			p->pressable = 1;
