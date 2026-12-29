@@ -323,6 +323,10 @@ public class CabbyLink extends Service {
 				return CabbyMessages.serve(this, what, arg);
 			if (what.startsWith("calls "))
 				return CabbyCalls.serve(this, what, arg);
+			// (a call on the phone, answered, declined or hung up from the
+			// computer: the phone's own call app's, if it's this one)
+			if (what.startsWith("incall "))
+				return CabbyInCall.ask(this, what, arg);
 		} catch (Exception e) {
 			android.util.Log.i("cabby", "link: " + what + ": " + e);
 		}

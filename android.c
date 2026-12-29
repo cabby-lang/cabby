@@ -760,6 +760,18 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 				"  <uses-permission android:name=\"android.permission.CALL_PHONE\" />\n");
 		uses_contacts = true;
 	}
+	/* --app-dialer: the phone's default phone app, if it's chosen, Android
+	 * handing it each call (CabbyInCall, an InCallService): a ringing one
+	 * shown full screen over the lock screen, and the screen off near the ear */
+	if (opt->app_dialer) {
+		fprintf(f, "  <uses-permission android:name=\"android.permission.USE_FULL_SCREEN_INTENT\" />\n"
+			"  <uses-permission android:name=\"android.permission.WAKE_LOCK\" />\n"
+			"  <uses-permission android:name=\"android.permission.READ_PHONE_STATE\" />\n");
+		if (!uses_calls && !opt->app_link)
+			fprintf(f, "  <uses-permission android:name=\"android.permission.READ_CALL_LOG\" />\n"
+				"  <uses-permission android:name=\"android.permission.CALL_PHONE\" />\n");
+		uses_contacts = true;
+	}
 	if (uses_contacts)
 		fprintf(f, "  <uses-permission android:name=\"android.permission.READ_CONTACTS\" />\n");
 	/* (an app that opens pictures: the phone's pictures read where they
@@ -988,6 +1000,17 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	if (opt->app_link)
 		fprintf(f, "    <service android:name=\"org.cabby.app.CabbyLink\" android:exported=\"false\"\n"
 			"        android:foregroundServiceType=\"remoteMessaging\" />\n");
+	/* (--app-dialer: Android's calls handed to it, and a ringing one's Decline) */
+	if (opt->app_dialer)
+		fprintf(f, "    <service android:name=\"org.cabby.app.CabbyInCall\" android:exported=\"true\"\n"
+			"        android:permission=\"android.permission.BIND_INCALL_SERVICE\">\n"
+			"      <meta-data android:name=\"android.telecom.IN_CALL_SERVICE_UI\" android:value=\"true\" />\n"
+			"      <meta-data android:name=\"android.telecom.IN_CALL_SERVICE_RINGING\" android:value=\"true\" />\n"
+			"      <intent-filter>\n"
+			"        <action android:name=\"android.telecom.InCallService\" />\n"
+			"      </intent-filter>\n"
+			"    </service>\n"
+			"    <receiver android:name=\"org.cabby.app.CabbyInCall$Action\" android:exported=\"false\" />\n");
 	fprintf(f, "  </application>\n"
 		"</manifest>\n");
 	fclose(f);

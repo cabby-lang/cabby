@@ -186,6 +186,13 @@ Either of these:
   Play Protect blocks an app from outside the Play Store that sees every
   file and may install apps, with no way past, so a file browser doesn't
   ask to.
+- **The phone app.** An app built with `--app-dialer` (CabCall) is
+  listed in Android's Default apps as a phone app. Chosen, it's an
+  InCallService: Android hands it each call and shows no call screen of
+  its own, so the app draws one (`calls.in_call`, `calls.answer`,
+  `calls.hang_up`...). A ringing call brings it up over the lock screen,
+  with a full-screen notification that has Answer and Decline, and the
+  screen goes off near the ear during a call.
 - **A computer linked.** An app built with `--app-link` (CabMessage,
   CabCall) keeps a service in the foreground, with a notification, while
   its link is on: a computer on the same Wi-Fi reaches the phone's texts,

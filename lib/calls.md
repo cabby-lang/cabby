@@ -36,6 +36,32 @@ changes `contacts.tsv`.
 | `calls.contacts` | Every contact's numbers, A to Z: a `calls.contact` each, with `Id`, `Name`, `Number`, `Label` (`"Mobile"`, `"Work"`), `Photo` and `Starred` (a favourite). |
 | `calls.place Number` | A call made, through Android's own call screen (not allowed to call: its dialler, the number typed in). `true` if it went. |
 | `calls.ringing` | Who's calling the phone now: its number and name (`""` if not a contact), or an empty list. |
+
+## A call going on: the phone app's own call screen
+
+An app built with `--app-dialer` can be the phone's default phone app
+(`desktop.ask_default "dialer"`). Android then hands it each call, ringing
+or made, and shows no call screen of its own: the app shows the call and
+handles it with these. A ringing call also brings the app up (over the
+lock screen, the screen turned on) with a notification that has Answer
+and Decline; while a call's going, off the speaker, the screen goes off
+near the ear. On a computer linked to the phone, the same calls reach the
+phone's call (its sound stays on the phone). Pretend ones, for a test:
+`$CABBY_CALLS/call` holds the call (its fields between tabs, in the order
+below), and what's done to it is added to `$CABBY_CALLS/done`, a line each
+(`incall answer`, `incall mute 1`, `incall key 5`...).
+
+| Call | What it does |
+|---|---|
+| `calls.in_call` | The call going on: a `calls.going`, with `State` (`"ringing"`, `"dialling"`, `"active"`, `"held"`, `"ending"`, `"ended"`; `""` for none), `Number`, `Name`, `Since` (when it was answered, milliseconds since 1970; 0 till then), `Muted`, `Speaker`, `CanHold`, and `Waiting` and `WaitingName` (another call, waiting or held). Ask it often (four times a second): it's quick. |
+| `calls.answer` | The ringing call answered. |
+| `calls.decline` | The ringing call declined. |
+| `calls.hang_up` | The call ended. |
+| `calls.set_muted On` | Muted (the other end doesn't hear you), or not. |
+| `calls.set_speaker On` | On the speaker, or back at the ear. |
+| `calls.set_held On` | Held, or taken up again. |
+| `calls.press_key Key` | A key's tone sent (`0`-`9`, `*`, `#`), for a menu's "press 1". |
+| `calls.swap` | With two calls: the one going held, and the other taken up. |
 | `calls.set_starred Id, On` | A contact made a favourite, or not. |
 | `calls.edit_contact Id` | A contact opened in the phone's own editor (its names, numbers and photo). |
 | `calls.add_contact Number` | A new contact begun in the phone's own editor, with this number. |
