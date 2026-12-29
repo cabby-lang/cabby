@@ -220,14 +220,20 @@ newest Cabby and runs its tests).
     only when the `.c` changes) and loads it; `cabby -c` compiles it into
     the program. Done (1.35.0): kept in `~/.cache/cabby` (or
     `$CABBY_CACHE`); flags in `mylib.link`; manual chapter 33.*
-  - [ ] *Today: `libcabbymylib.so` (for the interpreter), `.a` and
-    `mylib.link` (for `-c`) in a folder, and `CABBY_LIB` pointing at it.*
+  - [x] *Built ahead of time, beside its header: `libcabbymylib.so`
+    (for the interpreter) and `.a` (for `-c`), found by `use local`
+    without `CABBY_LIB` (1.133.0).*
 - [ ] Libraries written in Cabby, compiled once, used from the
   interpreter and the interactive session at compiled speed: a library
   for Project X, used again in Project Y while trying things out.
-  - [ ] *`cabby -c --library`: a library built from Cabby code, loaded
-    as a native library is; the interpreter's values and the compiled
-    code agreeing on how data is laid out.*
+  - [x] *`cabby -c --library`: a library built from Cabby code, loaded
+    as a native library is. Begun (1.133.0): its free functions of
+    numbers, `bool`, `char` and `str`, each given a C function and
+    wrapped in its header; the interpreter, the interactive session and
+    compiled programs run them compiled (manual chapter 33).*
+  - [ ] *Lists, structs and objects across: the interpreter's values and
+    the compiled code agreeing on how data is laid out; a library's
+    types and methods in its header; a panic inside it caught by `else`.*
 - [ ] WebAssembly on the Mac: wasi-sdk (arm64-macos) into `~/tools`, then
   `xattr -dr com.apple.quarantine ~/tools/wasi-sdk-*`; `make wasm`.
 

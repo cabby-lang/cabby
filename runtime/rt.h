@@ -288,6 +288,8 @@ void    cby_rt_init(void);                                  /* stack-overflow ha
 int     cby_rt_finish(int status);                          /* flush output; returns status */
 void    cby_str_dup(cby_str *dst, const char *data, int64_t len);   /* owned copy */
 void    cby_str_drop(cby_str *s);
+void    cby_str_from_c(cby_str *dst, const char *s);         /* C's text, copied (NULL: "") */
+const char *cby_library_keep(cby_str *s);                   /* a library's str given back to C */
 bool    cby_str_eq(const cby_str *a, const cby_str *b);
 const char *cby_str_cstr(const cby_str *s);                 /* never NULL */
 char   *cby_text_address(cby_str *s);                       /* addresses.of_text */

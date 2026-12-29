@@ -1,0 +1,9 @@
+// extern functions giving back a str: C's text, copied
+extern str getenv str name
+extern str strchr str s, int c
+
+void main {
+	println "[" + getenv("CABBY_TEST_WORD") + "]"
+	println "[" + getenv("CABBY_NO_SUCH_WORD_AT_ALL") + "]"
+	println strchr("key:value", 58)
+}

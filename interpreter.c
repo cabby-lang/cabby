@@ -3705,6 +3705,12 @@ static Value call_extern(Interp *I, Expr *e, FnDecl *fn)
 		memcpy(&p, ret.raw, sizeof p);
 		return raw_address(p);
 	}
+	case TY_STR: {
+		/* C's text, copied (C keeps its own: NULL is "") */
+		const char *p;
+		memcpy(&p, ret.raw, sizeof p);
+		return (Value){ .kind = V_STR, .as.s = p ? str_new(p, (int64_t)strlen(p)) : &empty_str };
+	}
 	default:       return v_void();
 	}
 }

@@ -1,0 +1,70 @@
+// shapes.cby -- a library of Cabby code, for the tests: compiled once
+// (cabby -c --library), then used by the interpreter and compiled programs
+
+// the area of a circle
+double circle_area double R {
+	return 3.141592653589793 * R * R
+}
+
+// whether a number's even
+bool even long N {
+	return N % 2 == 0
+}
+
+// a letter, made capital
+char capital char C {
+	if C >= 'a' && C <= 'z' {
+		return (char)(C - 32)
+	}
+	return C
+}
+
+// how many primes there are below N (work enough to be worth compiling)
+long primes_below long N {
+	long Count = 0
+	for long I = 2; I < N; I++ {
+		bool Prime = true
+		for long D = 2; D * D <= I; D++ {
+			if I % D == 0 {
+				Prime = false
+				break
+			}
+		}
+		if Prime {
+			Count++
+		}
+	}
+	return Count
+}
+
+// a greeting: a str lent, a str given back
+str greet const str &Who, int Times {
+	str Out = "Salvē"
+	for I in Times {
+		Out += ", " + Who
+	}
+	return Out + "!"
+}
+
+// a str given, and given back
+str shout str Words {
+	str Out
+	for I in Words.length {
+		Out += Words[I] >= 'a' && Words[I] <= 'z' ? (char)(Words[I] - 32) : Words[I]
+	}
+	return Out
+}
+
+// nothing given back: a line printed
+void say_hello {
+	println "hello from the library"
+}
+
+// a list: not offered by a library (yet)
+list long evens int N {
+	list long Out
+	for I in N {
+		Out.add I * 2
+	}
+	return Out
+}

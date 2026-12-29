@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.132.0 (2026-12-29).*
+*For Cabby 1.133.0 (2026-12-30).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -5730,6 +5730,20 @@ How Cabby's types reach C:
 | `T &` | a pointer to the variable, so C can write into it |
 | `...` | any number of extra arguments, as in `printf` |
 
+And what C gives back: a number, a `bool` or a `char` as it is; a `str`
+from C's `const char *`, copied as the call returns (a `NULL` is `""`).
+The text stays C's, so C must keep it at least until it's copied, as
+`getenv`'s and `strchr`'s are:
+
+<!-- check -->
+```cabby
+extern str getenv str name
+
+void main {
+	println "home is " + getenv("HOME")
+}
+```
+
 A C function that takes `...` (`printf`, `sscanf`) must be declared with it,
 even when you'll always give it the same arguments. On some processors
 (Apple's, in every Mac since 2020) the extra arguments are passed another
@@ -7338,6 +7352,46 @@ just the same way.
 This is what Cabby's own libraries with C in them are, built ahead of
 time (`libcabby<name>.so`, and `.a` for compiling), without the building.
 
+#### A library of Cabby code, compiled
+
+A library you wrote in Cabby, for use in one project after another, can
+be compiled once, and then run at compiled speed wherever it's used: by
+the interpreter, by the interactive session while you try things out,
+and by compiled programs.
+
+```sh
+cabby -c --library primes.cby
+```
+
+makes a folder `lib` with three files in it: `libcabbyprimes.so` (for the
+interpreter), `libcabbyprimes.a` (for compiled programs) and
+`primes.hby`, its header. A program uses it as it would any library of
+its own:
+
+```cabby
+use local lib/primes
+
+void main {
+	println count_below(2000000)
+}
+```
+
+(or `use primes`, with `CABBY_LIB` set to the folder). `-o` names another
+folder for it; never the source's own, where the header would be taken
+for it. Each of the file's functions is called just as before, and runs
+compiled: a loop that took the interpreter three seconds takes a third
+of a second.
+
+What crosses into a compiled library, for now, are the plainest things:
+each free function of the file whose parameters are numbers, `bool`,
+`char`, `str` or `const str &`, and which gives back one of those or
+nothing. A function of lists, structs or objects is left out, and
+`cabby` says so as it builds; it's still there for the library's own
+functions to use. The library's types, and its objects' methods, are to
+come. A panic inside the library ends the whole program (an `else`
+around the call doesn't catch it), and the header is made again whenever
+the library is: it isn't for changing by hand.
+
 #### In short
 
 * `.hby` for declarations, `.cby` beside it for bodies; `use local path`
@@ -7347,6 +7401,9 @@ time (`libcabby<name>.so`, and `.a` for compiling), without the building.
   `tools.cby`, brought in by `use local tools`.
 * A `.c` beside it, with the same name, is built with the program; its
   functions are declared with `extern`.
+* `cabby -c --library mylib.cby` compiles a library of Cabby code once,
+  into `lib/`; `use local lib/mylib` runs its functions compiled, in the
+  interpreter too.
 
 #### Try this
 

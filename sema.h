@@ -328,6 +328,7 @@ typedef struct Sema {
 } Sema;
 
 bool sema_check(Arena *arena, Program *prog, Sema *out);
+extern bool sema_library;   /* checking a library's Cabby code (cabby -c --library): no main */
 
 /* ---- type helpers (types.c) ---- */
 extern Type t_error, t_void, t_bool, t_char, t_schar, t_uchar, t_short, t_ushort,
