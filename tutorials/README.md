@@ -1,6 +1,6 @@
 # Cabby tutorials
 
-*For Cabby 1.130.0 (2026-12-29).*
+*For Cabby 1.131.0 (2026-12-29).*
 
 A hundred and fifty-eight short programs, each about one keyword, feature or library, in
 an order where each uses only what came before it. Each one
@@ -325,6 +325,7 @@ The commands used in a terminal every day, made again in Cabby. Each runs in the
 | 156 | `156-cp.cby` | `cp`: copies of files and folders (`-rnv`); not onto itself, not into itself |
 | 157 | `157-mv.cby` | `mv`: moving and renaming (`-nv`) |
 | 158 | `158-rm.cby` | `rm`: removing (`-rdfv`), a folder from the inside out; links not followed; `.`, `..` and `/` refused |
+| 159 | `159-drums.cby` | `sound.sequencer`: a rock beat and a fill, in steps; accents, an order of patterns, swing, a count-in; saved as WAV and MIDI |
 
 Every keyword in the language appears in at least one tutorial. The manual's
 appendices and the main README (installed as

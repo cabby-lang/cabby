@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
@@ -341,8 +342,14 @@ static void find_font(void)
  * instrument, not a test tone), rising quickly, settling, and fading out
  * when let go. */
 
+static void drum_hit_live(int key, float velocity);
+
 static void synth_on(int channel, int key, float velocity)
 {
+	if (channel % 48 == 9) {   /* drums: our own drum kit (sound_drums.h) */
+		drum_hit_live(key, velocity);
+		return;
+	}
 	int free = -1;
 	for (int i = 0; i < 64; i++)
 		if (!synths[i].alive) {
@@ -560,6 +567,13 @@ static void monitor_out(float *out, uint32_t frames)
 	pthread_mutex_unlock(&mon_lock);
 }
 
+#include "sound_drums.h"
+
+static void drum_hit_live(int key, float velocity)
+{
+	drum_hit(&live_box, key, velocity);
+}
+
 /* ------------------------------------------------------------- mixing */
 
 static float *scratch;
@@ -615,6 +629,8 @@ static void mix_part(float *out, uint32_t frames)
 	if (font)
 		tsf_render_float(font, out, (int)frames, 1);
 	synth_render(out, frames);
+	/* drums of our own, and samples */
+	box_render(&live_box, out, frames);
 }
 
 /* a track the music has finished with, to close later (with the lock) */
@@ -729,9 +745,11 @@ static void mix(float *out, uint32_t frames)
 				queue_midi(music_midi, at > now ? at : now, 2, music_bank);
 			continue;   /* (its first notes may be due already) */
 		}
-		uint32_t part = frames - done;
+		uint32_t part = frames - done, step = seqs_run(now);   /* (sequencers' steps due now: played) */
 		if (nevents && events[0].at - now < part)
 			part = (uint32_t)(events[0].at - now);
+		if (step < part)
+			part = step;
 		mix_part(out + done * CHANNELS, part);
 		done += part;
 		now += part;
@@ -773,6 +791,8 @@ static int busy(void)
 	if (music_midi)
 		return 0;   /* (and the notes sounding are its, or nearly over) */
 	if (font && tsf_active_voice_count(font) > 0)
+		return 1;
+	if (box_busy(&live_box))
 		return 1;
 	return synth_busy();
 }
@@ -1646,6 +1666,10 @@ void cby_sound_stop(void)
 		tsf_note_off_all(font);
 	for (int i = 0; i < 64; i++)
 		synths[i].alive = 0;
+	memset(&live_box, 0, sizeof live_box);
+	for (int i = 0; i < SEQS; i++)
+		if (seqs[i])
+			seqs[i]->playing = 0;
 	pthread_mutex_unlock(&lock);
 }
 

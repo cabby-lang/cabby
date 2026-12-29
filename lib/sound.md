@@ -19,6 +19,7 @@ complete reference.
 * [Instruments](#instruments)
 * [MIDI files](#midi-files)
 * [Songs: writing MIDI files](#songs-writing-midi-files)
+* [Drums and the sequencer](#drums-and-the-sequencer)
 * [Recording](#recording)
 * [All of it](#all-of-it)
 * [In a program that ends](#in-a-program-that-ends)
@@ -115,7 +116,7 @@ notes, every instrument the same way.
 | Wind | `"flute"`, `"piccolo"`, `"recorder"`, `"pan flute"`, `"oboe"`, `"clarinet"`, `"bassoon"`, `"saxophone"`, `"harmonica"` |
 | Brass | `"trumpet"`, `"trombone"`, `"tuba"`, `"french horn"`, `"brass"` |
 | Voices | `"choir"` |
-| Drums | `"drums"`: each note is a drum (`"C2"` bass drum, `"D2"` snare, `"F#2"` closed hi-hat, `"C#3"` crash cymbal ...) |
+| Drums | `"drums"`: each note is a drum (`"C2"` bass drum, `"D2"` snare, `"F#2"` closed hi-hat, `"C#3"` crash cymbal ...). Without a SoundFont, they're Cabby's own drum kit (see [Drums and the sequencer](#drums-and-the-sequencer)), not tones. |
 
 or a General MIDI instrument's number, from `"1"` to `"128"`.
 
@@ -188,6 +189,86 @@ it starts), `double Beats` (how long it's held) and `double Volume` (0 to
 
 A file that isn't there, or isn't a MIDI file, is a panic at the line that
 read it.
+
+## Drums and the sequencer
+
+```cabby
+sound.play_drum "snare", 0.8                 // a drum, now: a pad tapped
+
+sound.sequencer Beat = sound.new_sequencer
+int Kick = Beat.add_drum "kick"
+int Hat = Beat.add_drum "hi-hat"
+for Step in 16 {
+	Beat.set Hat, Step, Step % 4 == 0 ? 1 : 0.6   // 0 silent, 1 an accent
+}
+Beat.set Kick, 0, 1
+Beat.set Kick, 8, 1
+Beat.set_tempo 96
+Beat.play                                    // round and round, until stop
+```
+
+A drum machine's way of playing: a bar of steps, round and round. Each
+track is a drum, with a row of steps, and each step is a level from 0
+(silent) to 1 (an accent). The sound itself plays each hit at its exact
+moment (the mix stops at each step, as it does at each note), so the
+beat is steady however busy the program is, on a phone as on a computer,
+and every change is heard as it's made: a step set, the tempo, a track
+muted.
+
+Drums are General MIDI's, by name or by number (27 to 87):
+
+| Kind | Names |
+|---|---|
+| Kicks and snares | `"kick"` (`"bass drum"`, 36), `"acoustic kick"` (35), `"snare"` (38), `"electric snare"` (40), `"rim"` (`"side stick"`, 37), `"clap"` (39) |
+| Hi-hats | `"hi-hat"` (`"closed hi-hat"`, 42), `"pedal hi-hat"` (44), `"open hi-hat"` (46: a closed or pedal one stops it ringing) |
+| Toms | `"floor tom"` (41), `"high floor tom"` (43), `"low tom"` (45), `"mid tom"` (47), `"high mid tom"` (48), `"high tom"` (50) |
+| Cymbals | `"crash"` (49), `"crash 2"` (57), `"ride"` (51), `"ride 2"` (59), `"ride bell"` (53), `"china"` (52), `"splash"` (55) |
+| Percussion | `"tambourine"` (54), `"cowbell"` (56), `"high bongo"`, `"low bongo"`, `"muted conga"`, `"high conga"`, `"low conga"` (60 to 64), `"cabasa"` (69), `"shaker"` (`"maracas"`, 70), `"claves"` (75), `"high wood block"` (76), `"low wood block"` (77), `"muted triangle"` (80), `"triangle"` (81) |
+
+They're the SoundFont's drum kit, where there's a SoundFont. Without one
+(on a phone, or with `CABBY_SOUNDFONT=none`), they're Cabby's own: each
+drum made as it's hit, from sines, noise and metal, the way the old drum
+machines made theirs. A track can also be a sound file of one's own: a
+sample.
+
+| Function | What it does |
+|---|---|
+| `void sound.play_drum const str &Drum, double Volume` | A drum, hit now, from 0 to 1: a pad tapped. On a phone, a tap is heard a little after it's made (10 to 40 milliseconds); a sequencer's steps, played by the sound itself, are exactly in time. |
+| `list str sound.drums` | The drums' names. |
+| `int sound.drum_number const str &Drum` | A drum's General MIDI number: `"snare"` is 38. |
+| `sound.sequencer sound.new_sequencer` | A sequencer with no tracks yet. Eight can play at once. |
+
+### sound.sequencer
+
+A pattern is a bar: 16 steps to begin with, four to a beat. There are 32
+patterns (0 to 31), each with every track's row; the bars play them in
+an order, round and round (pattern 0 alone, to begin with). Up to 24
+tracks, and 64 steps.
+
+| Member | What it does |
+|---|---|
+| `int add_drum const str &Drum` | A track for a drum: its number, from 0. |
+| `int add_sample const str &Path, const str &Drum` | A track for a sound file (WAV, MP3 or FLAC), as the drum `Drum` in a MIDI file. |
+| `int tracks const`, `int drum_of int Track const` | How many tracks; a track's General MIDI drum. |
+| `void set int Track, int Step, double Level const`, `double level int Track, int Step const` | A step of pattern 0: 0 silent, up to 1. |
+| `void set_in int Pattern, int Track, int Step, double Level const`, `double level_in ...` | A step of any pattern. |
+| `void clear int Pattern const` | Every step of a pattern silent. |
+| `void set_steps int Count, int ToABeat`, `int steps const`, `int steps_per_beat const` | Steps in a bar, and to a beat: `16, 4` is 4/4 in semiquavers (to begin with); `12, 4` 3/4; `12, 3` 4/4 in triplets; `12, 6` 6/8. |
+| `void set_tempo double Beats`, `double tempo const` | Beats a minute (100 to begin with, 20 to 400). Changed as it plays, from the next step. |
+| `void set_swing double Percent`, `double swing const` | Every other step a little late: 50 (percent) is straight, 66 a shuffle's lilt, 75 as far as it goes. |
+| `void set_volume double Volume const` | How loud all of it is (1 as it is). |
+| `void set_track int Track, double Volume, bool Muted const` | A track's volume, and whether it's silent: a part left out for someone to play. |
+| `void set_order const list int &Patterns`, `int pattern_of int Bar const` | The patterns, a bar each, round and round: `{0, 0, 0, 1}` is three bars of a beat and a bar of a fill. |
+| `void set_count_in int Beats, bool Click const` | Beats of clicks (a wood block) before the first bar; and whether a click sounds on every beat as it plays, a metronome with the beat. |
+| `void play const`, `void play_from int Bar const`, `void stop const`, `bool playing const` | From the start (the count-in, then bar 0), or from a bar; stopped. |
+| `int bar const`, `int step const`, `int pattern const` | Where it's up to, as heard: the bar (from 0), the step in it, and its pattern. -1 before the first step. |
+| `int counting const` | Beats of the count-in still to come (0: over, or none). |
+| `void save_wav const str &Path, int Bars const` | `Bars` bars of it, in order, saved as a WAV file, the last hits left to ring. It's mixed as fast as it can be, not played. |
+| `sound.song song int Bars const` | `Bars` bars of it as a song with one part, the drums: `Beat.song(4).save "beat.mid"`, or added to another song. |
+
+Without a sound device (`CABBY_SOUND=none`, as in tests), a sequencer still
+goes on with the clock: `bar` and `step` move as they would if it were
+heard.
 
 ## Recording
 

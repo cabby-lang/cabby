@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.130.0 (2026-12-29).*
+*For Cabby 1.131.0 (2026-12-29).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -267,6 +267,10 @@ int main {
 156. [cp](#chapter-156-cp): the first tool that changes things, and what it checks first; paths taken apart
 157. [mv](#chapter-157-mv): a new name, or a new place, for the same file
 158. [rm](#chapter-158-rm): a folder removed from the inside out; links not followed; what's never removed
+
+**[Part XXI: Drums](#part-xxi-drums)**
+
+159. [A beat, made of steps](#chapter-159-a-beat-made-of-steps): a sequencer; rows of steps, accents, patterns in an order; swing and a count-in; WAV and MIDI
 
 **[Appendices](#appendices)**
 
@@ -20786,7 +20790,58 @@ refuses them.
 * Make a bin: move what's removed into a folder of its own instead
   (`files.rename`), so it can be had back.
 
-[← Chapter 157](#chapter-157-mv) · [Contents](#contents) · [Appendices →](#appendices)
+[← Chapter 157](#chapter-157-mv) · [Contents](#contents) · [Chapter 159 →](#chapter-159-a-beat-made-of-steps)
+
+---
+
+## Part XXI: Drums
+
+A drum machine, in Cabby: the way drummers' practice tracks and old
+drum machines play, a bar of steps at a time.
+
+### Chapter 159: A beat, made of steps
+
+*Program: `159-drums.cby`, a rock beat and a fill. Libraries: `use sound`, `use time`.*
+
+Chapter 74 wrote notes one after another. A drum machine plays a bar of
+steps instead, round and round: a bar of 4/4 is sixteen steps (four to a
+beat, semiquavers), and each drum has a row of them. A step is silent
+(0), or a hit as loud as its level, up to 1, an accent.
+
+```cabby
+sound.sequencer Beat = sound.new_sequencer
+int Kick = Beat.add_drum "kick"
+int Snare = Beat.add_drum "snare"
+Beat.set Kick, 0, 1         // a hit on the first step, as hard as it goes
+Beat.set Snare, 4, 0.8      // the second beat
+Beat.play
+```
+
+The sound plays each hit itself, at its exact moment, so the beat stays
+steady however busy the program is, and a change is heard as it's made.
+The program only says what the steps are.
+
+The tutorial writes each row as a picture, `"X.......X.x....."`: `X` an
+accent, `x` a hit, `.` silent. Pattern 0 is the beat and pattern 1 a
+fill; `set_order {0, 0, 0, 1}` plays three bars of one and one of the
+other, round and round. `set_swing 62` makes every other step a little
+late, a shuffle; and `set_count_in 4, false` clicks four beats first, so
+whoever plays along knows when to come in. `bar` and `pattern` say where
+it's up to, as it's heard.
+
+`save_wav` mixes bars of it into a sound file, as fast as it can (not
+played), and `song` makes it a song with one part, the drums, to save as
+a MIDI file that a music program opens as a drum track.
+
+#### Try this
+
+* Mute the snare as it plays (`Beat.set_track Snare, 1, true`): the part
+  left for someone to play.
+* `Beat.set_count_in 4, true`: a click on every beat, too.
+* A waltz: `Beat.set_steps 12, 4`, and rows of twelve.
+* A drum of your own: `Beat.add_sample "clap.wav", "clap"`.
+
+[← Chapter 158](#chapter-158-rm) · [Contents](#contents) · [Appendices →](#appendices)
 
 ---
 

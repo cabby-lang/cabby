@@ -394,6 +394,15 @@ cabby-lang, in one look, most on the desktop and Android alike.
     restored classical pronunciation with elision shown and said, your
     Latin put right, the words you know kept; on the desktop and a
     phone.*
+- [ ] A drum machine for teaching and practice (CabDrum), on the desktop
+  and a phone: beats to play along with (rock, shuffle, swing, bossa,
+  waltz ...), a count-in, a big beat counter, a tempo that rises as you
+  practise, a drum muted for the student to play; patterns of steps to
+  change or make; working with CabBus (its beats as MIDI and WAV, and
+  CabBus opening them as a drum track).
+  - [x] *What it asks of Cabby (1.131.0): `sound.sequencer`, every hit
+    played by the mix at its exact moment, and a drum kit of Cabby's own
+    for a phone, which has no SoundFont.*
 
 ## Further off
 
