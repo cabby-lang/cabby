@@ -501,6 +501,66 @@ str speech.hear_for duration Wait {
 	return Usual.hear_for Wait
 }
 
+// ---- hearing as it's said, on a phone: Android's own speech recognizer
+// (the phone's: Google's, Samsung's...; many hear without the internet),
+// what's said heard as it's said, until a pause. On a computer there's
+// none (speech.listener and whisper.cpp hear a recording there):
+// speech.can_hear_live says.
+//
+//     speech.start_hearing "en-AU"         listening (the microphone asked
+//     ...                                  for, the first time)
+//     str Now = speech.hearing             what's been heard so far
+//     if speech.heard_all {                done: speech.hearing is all of it
+//
+// speech.hearing_state is how it's going: "hearing", "heard" (done),
+// "none" (nothing was made out), "asking" (the microphone's being asked
+// for: start again once it's allowed), "error", or "" (not started).
+
+bool speech.can_hear_live {
+	return speech_on_android() && desktop_phone("speech hear can", "") == "1"
+}
+
+// starts hearing, in a language ("en-AU", "de", "la"; "": the phone's own):
+// false if it can't
+bool speech.start_hearing const str &Language {
+	if !speech_on_android {
+		return false
+	}
+	return desktop_phone("speech hear start", Language) == "1"
+}
+
+// stops listening: what's been said is still heard (heard_all, soon)
+void speech.stop_hearing {
+	if speech_on_android {
+		desktop_phone "speech hear stop", ""
+	}
+}
+
+str speech.hearing_state {
+	if !speech_on_android {
+		return ""
+	}
+	str S = desktop_phone("speech hear state", "")
+	list str F = S.split "\t"
+	return F[0].copy
+}
+
+// what's been heard so far (all of it, once heard_all)
+str speech.hearing {
+	if !speech_on_android {
+		return ""
+	}
+	str S = desktop_phone("speech hear state", "")
+	long Tab = S.find "\t"
+	return Tab < 0 ? "" : S[Tab + 1 to]
+}
+
+// whether it's done (heard, or nothing made out, or gone wrong)
+bool speech.heard_all {
+	str State = speech.hearing_state
+	return State == "heard" || State == "none" || State == "error"
+}
+
 // whether there's something to hear with: whisper.cpp, and a model
 bool speech.can_hear {
 	return speech_whisper() != "" && speech.model != ""

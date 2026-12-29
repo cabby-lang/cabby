@@ -55,6 +55,7 @@ typedef struct CompileOptions {
 	bool app_installer;            /* --app-installer: offered for an .apk, and it may install it (desktop.install) */
 	bool app_link;                 /* --app-link: a computer on the same Wi-Fi reaches its texts and calls (the link library) */
 	bool app_dialer;               /* --app-dialer: can be the phone's default phone app, with its own call screen (CabbyInCall) */
+	bool app_assist;               /* --app-assist: can be the phone's digital assistant app (opened by holding Home) */
 } CompileOptions;
 
 /* Writes the LLVM IR module for the program. */

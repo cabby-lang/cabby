@@ -11,12 +11,18 @@ package org.cabby.app;
 // UI thread: it waits for the engine to start and for what's said to be
 // said, and Android tells it both on its UI thread.
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -124,6 +130,91 @@ class CabbySpeech {
 		return good[0];
 	}
 
+	// ---- hearing: Android's own speech recognizer (the phone's, often
+	// without the internet), what's said heard as it's said. Started and
+	// told on Android's UI thread; the program asks how it's going
+	// ("speech hear state"): "hearing\tWORDS SO FAR", "heard\tWORDS",
+	// "none" (nothing was made out), "asking" (the microphone asked for),
+	// "error\tWHY", or "" (not started).
+
+	private static SpeechRecognizer recognizer;
+	private static volatile String hearing = "";
+
+	private static String hear_start(final Activity a, final String code) {
+		if (!SpeechRecognizer.isRecognitionAvailable(a))
+			return "0";
+		if (a.checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) {
+			hearing = "asking";
+			a.runOnUiThread(new Runnable() {
+				@Override
+				public void run() {
+					a.requestPermissions(new String[] { "android.permission.RECORD_AUDIO" }, 7320);
+				}
+			});
+			return "1";
+		}
+		hearing = "hearing\t";
+		a.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				try {
+					if (recognizer == null) {
+						recognizer = SpeechRecognizer.createSpeechRecognizer(a);
+						recognizer.setRecognitionListener(new RecognitionListener() {
+							@Override public void onReadyForSpeech(Bundle b) {}
+							@Override public void onBeginningOfSpeech() {}
+							@Override public void onRmsChanged(float db) {}
+							@Override public void onBufferReceived(byte[] b) {}
+							@Override public void onEndOfSpeech() {}
+							@Override public void onEvent(int t, Bundle b) {}
+							@Override
+							public void onError(int e) {
+								boolean none = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+								String so_far = hearing.startsWith("hearing\t") ? hearing.substring(8) : "";
+								hearing = !so_far.isEmpty() ? "heard\t" + so_far : none ? "none" : "error\t" + e;
+							}
+							@Override
+							public void onResults(Bundle b) {
+								hearing = "heard\t" + first(b);
+							}
+							@Override
+							public void onPartialResults(Bundle b) {
+								String w = first(b);
+								if (!w.isEmpty())
+									hearing = "hearing\t" + w;
+							}
+						});
+					}
+					Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+					i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+					i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+					if (!code.isEmpty())
+						i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, code);
+					recognizer.startListening(i);
+				} catch (Exception e) {
+					hearing = "error\t" + e;
+				}
+			}
+		});
+		return "1";
+	}
+
+	private static String first(Bundle b) {
+		ArrayList<String> got = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+		return got == null || got.isEmpty() || got.get(0) == null ? "" : got.get(0).replace("\t", " ");
+	}
+
+	private static String hear_stop(Activity a) {
+		a.runOnUiThread(new Runnable() {
+			@Override
+			public void run() {
+				if (recognizer != null)
+					recognizer.stopListening();
+			}
+		});
+		return "1";
+	}
+
 	// asked by a word, through CabbyPhone: "speech can" (a language's code,
 	// or ""), "speech say" and "speech save" (language, rate, then the text,
 	// and the file's path to save it in, between tabs), "speech stop"
@@ -142,6 +233,14 @@ class CabbySpeech {
 			return "1";
 		case "speech espeak":
 			return installed(c, ESPEAK) ? "1" : "0";
+		case "speech hear can":
+			return SpeechRecognizer.isRecognitionAvailable(c) ? "1" : "0";
+		case "speech hear start":
+			return c instanceof Activity ? hear_start((Activity) c, arg) : "0";
+		case "speech hear stop":
+			return c instanceof Activity ? hear_stop((Activity) c) : "0";
+		case "speech hear state":
+			return hearing;
 		}
 		return "";
 	}

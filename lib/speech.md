@@ -114,6 +114,47 @@ Getting whisper.cpp:
 | Debian | built from its source: `git clone https://github.com/ggml-org/whisper.cpp`, then `cmake -B build && cmake --build build -j`, and `build/bin/whisper-cli` left where it is or put on the `PATH` |
 | a Mac | `brew install whisper-cpp` |
 
+### On a phone: heard as it's said
+
+A phone has no whisper.cpp, but it has a speech recognizer of its own
+(Google's, Samsung's...), which many phones run without the internet.
+`speech.start_hearing` listens with it until a pause, and what's said is
+heard as it's said:
+
+<!-- check -->
+```cabby
+use speech
+
+void listen {
+	if speech.can_hear_live {
+		speech.start_hearing "en-AU"           // "": the phone's own language
+	}
+}
+
+// (asked again and again, by a timer)
+void tick {
+	println speech.hearing                     // so far
+	if speech.heard_all {
+		println "said: " + speech.hearing
+	}
+}
+
+int main {
+	listen
+	tick
+	return 0
+}
+```
+
+| | |
+|---|---|
+| `bool speech.can_hear_live` | whether there's a recognizer to hear with (a phone's; on a computer, false) |
+| `bool speech.start_hearing Language` | starts listening, in a language (`"en-AU"`, `"de"`, `"la"`; `""`: the phone's own), until a pause. The first time, Android asks whether the app may use the microphone (`hearing_state` is `"asking"`): start again once it's allowed. |
+| `void speech.stop_hearing` | stops listening; what was said is still heard |
+| `str speech.hearing` | what's been heard so far, and all of it once `heard_all` |
+| `bool speech.heard_all` | whether it's done: heard, nothing made out, or gone wrong |
+| `str speech.hearing_state` | `"hearing"`, `"heard"`, `"none"` (nothing made out), `"asking"`, `"error"`, or `""` (not started) |
+
 Cabby looks for `whisper-cli` (or `whisper-cpp`) on the `PATH`, then in
 `~/.local/bin`, `~/whisper.cpp/build/bin` and Homebrew's folders, so a
 build that isn't on the `PATH` is found too. `CABBY_WHISPER` names the

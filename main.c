@@ -62,6 +62,8 @@ static void usage(FILE *f)
 		"                                               same Wi-Fi (the link library: CabMessage on the desktop)\n"
 		"                            --app-dialer       a phone app: can be the phone's default, and then shows\n"
 		"                                               its own call screen (calls.in_call, calls.answer...)\n"
+		"                            --app-assist       an assistant: can be the phone's digital assistant app,\n"
+		"                                               opened by holding Home\n"
 		"                            --app-installer    an installer: offered for an .apk (its first argument),\n"
 		"                                               which it may install (desktop.install), Android asking\n"
 		"  --check <file>        type- and ownership-check only\n"
@@ -174,7 +176,7 @@ int main(int argc, char **argv)
 	bool wasm = false;
 	bool android = false;
 	const char *app_name = NULL, *app_id = NULL, *app_version = NULL, *app_opens = NULL, *app_shared = NULL;
-	bool app_all_files = false, app_home = false, app_browser = false, app_sms = false, app_installer = false, app_link = false, app_dialer = false;
+	bool app_all_files = false, app_home = false, app_browser = false, app_sms = false, app_installer = false, app_link = false, app_dialer = false, app_assist = false;
 	bool release = false;
 	int prog_argc = 0;
 	char **prog_argv = NULL;
@@ -268,6 +270,10 @@ int main(int argc, char **argv)
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--app-link") == 0) {
 			app_link = true;
+			continue;
+		}
+		if (mode == MODE_COMPILE && strcmp(a, "--app-assist") == 0) {
+			app_assist = true;
 			continue;
 		}
 		if (mode == MODE_COMPILE && strcmp(a, "--app-dialer") == 0) {
@@ -399,7 +405,7 @@ int main(int argc, char **argv)
 		break;
 	}
 	case MODE_COMPILE: {
-		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id, app_version, release, app_opens, app_all_files, app_shared, app_home, app_browser, app_sms, app_installer, app_link, app_dialer };
+		CompileOptions co = { output, emit_llvm, opt_level, library_dirs(&arena), checked, wasm, android, app_name, app_id, app_version, release, app_opens, app_all_files, app_shared, app_home, app_browser, app_sms, app_installer, app_link, app_dialer, app_assist };
 		rc = compile_program(&sema, path, &co);
 		break;
 	}
