@@ -8028,6 +8028,12 @@ static void run_script_steps(int64_t script_win)
 			t.button.x = (float)(x + dx);
 			t.button.y = (float)(y + dy);
 			handle(&t);
+		} else if (strncmp(cmd, "hover ", 6) == 0) {
+			/* hover <x> <y>: the mouse moved there, nothing pressed (what's
+			 * under it lit) */
+			double x = 0, y = 0;
+			sscanf(cmd + 6, "%lf %lf", &x, &y);
+			mouse_move(win, x, y);
 		} else if (strncmp(cmd, "mouse ", 6) == 0) {
 			/* mouse <x> <y>: a click at that place in the window, as a person
 			 * would make it (down, then up) */

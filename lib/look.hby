@@ -325,13 +325,13 @@ str look.fitted gui.canvas &C, const str &Text, double Width {
 // which of its parts the mouse is over (on_mouse_move, -1 when it's gone)
 // and draws this over that one.
 void look.hover gui.canvas &C, double X, double Y, double Width, double Height {
-	C.set_color "@text/9"
+	C.set_color "@text/12"
 	C.fill_round_rectangle X, Y, Width, Height, look.control_radius
 }
 
 // the same, round (an icon's circle button), centred on X, Y
 void look.hover_round gui.canvas &C, double X, double Y, double Radius {
-	C.set_color "@text/9"
+	C.set_color "@text/12"
 	C.fill_circle X, Y, Radius
 }
 

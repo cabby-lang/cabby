@@ -1235,6 +1235,7 @@ script instead of waiting for a person. Commands are separated by `;`:
 | `sort <n> <heading>` | sorts the n-th table by that column, as a click on its heading does |
 | `shortcut <keys>` | presses a shortcut: `shortcut Ctrl+S` |
 | `mouse <x> <y>` | clicks there in the window, as a person would (gui only) |
+| `hover <x> <y>` | moves the mouse there, nothing pressed: what's under it lit (gui only) |
 | `tap <x> <y>` | a finger put down there and lifted, as SDL gives a touch (gui only) |
 | `longtap <x> <y>` | a finger put down there, held still for most of a second (a long press, on a canvas with `on_hold`), then lifted (gui only) |
 | `swipe <x> <y> <dx> <dy>` | a finger put down there and drawn `dx`, `dy` in a tenth of a second, then lifted: a fling, if the canvas pans (gui only) |
