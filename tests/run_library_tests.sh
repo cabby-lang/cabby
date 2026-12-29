@@ -29,7 +29,7 @@ if ! grep -q "evens" lib/shapes.hby; then ok; else bad "the list's function not 
 
 got=$("$CLI" uses.cby 2>&1)
 if [[ "$got" == "$want" ]]; then ok; else bad "the interpreter, using it" "want: $want" "got:  $got"; fi
-got=$("$CLI" -c uses.cby -o uses 2>&1 && ./uses 2>&1)
+got=$("$CLI" -c uses.cby -o uses 2>/dev/null && ./uses 2>&1)
 if [[ "$got" == "$want" ]]; then ok; else bad "a compiled program, using it" "want: $want" "got:  $got"; fi
 got=$(printf 'use local lib/shapes\nprintln primes_below(100)\nprintln greet("Lūcia", 1)\n' | "$CLI" 2>&1)
 if [[ "$got" == *"25"* && "$got" == *"Salvē, Lūcia!"* ]]; then ok; else bad "the interactive session, using it" "$got"; fi
@@ -46,7 +46,7 @@ if [[ $? -eq 0 ]]; then ok; else bad "--check --library: no main needed" "$got";
 fw=$'[word]\n[]\n:value'
 got=$(CABBY_TEST_WORD=word "$CLI" fromc.cby 2>&1)
 if [[ "$got" == "$fw" ]]; then ok; else bad "an extern str given back, interpreted" "want: $fw" "got:  $got"; fi
-got=$("$CLI" -c fromc.cby -o fromc 2>&1 && CABBY_TEST_WORD=word ./fromc 2>&1)
+got=$("$CLI" -c fromc.cby -o fromc 2>/dev/null && CABBY_TEST_WORD=word ./fromc 2>&1)
 if [[ "$got" == "$fw" ]]; then ok; else bad "an extern str given back, compiled" "want: $fw" "got:  $got"; fi
 
 echo "library tests: $pass passed, $fail failed"
