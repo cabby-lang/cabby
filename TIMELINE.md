@@ -255,6 +255,7 @@ a section of their own.
 | 1.123.1 | 28 December | an Android app asks for the microphone only if it records (sound.record), not whenever it plays sound; a picture handed over with those beside it starts the app at once, the others copied in behind it; the phone's keyboard no longer comes back with an app (a home screen) that isn't being typed into; what's typed after Delete no longer garbled (Delete sent as a key taken out of the keyboard's copy too; a tap restarts the keyboard); a messages app's contacts quickly; a text box of several lines shows all of a two-line message |
 | 1.124.0 | 28 December | sound's pitch found to a cent or so: looked for again at the whole rate, and over sixteen waves of a low note |
 | 1.125.0 | 28 December | --app-installer (an app that may install an .apk, with no network), desktop.read_package and desktop.install; a file browser's .apk handed to CabInstall, or opened in the phone's Files app (Samsung's My Files too) |
+| 1.129.0 | 29 December | speech on a phone: Android's text-to-speech, eSpeak NG's engine first (Latin, Ancient Greek); speech.can_speak_language |
 | 1.128.0 | 29 December | --app-dialer: the phone's default phone app, with its own call screen (calls.in_call, calls.answer, calls.decline, calls.hang_up, calls.set_muted, calls.set_speaker, calls.set_held, calls.press_key, calls.swap); a ringing call full screen over the lock screen, the screen off near the ear |
 | 1.127.1 | 29 December | phonelink: the phone found again on the network when the router gives it another address; a text box's dot can be chosen (look.text_box.Dot) |
 | 1.127.0 | 29 December | phonelink and --app-link: a computer linked to a phone on the same Wi-Fi, with a code; messages and calls on the computer reach the phone's texts, calls and contacts; calls.ringing; a phone's keyboard's word forgotten when typing starts afresh (text chosen, copied and pasted over no longer lost a letter) |
@@ -4105,6 +4106,14 @@ call), and `calls.answer`, `calls.decline`, `calls.hang_up`,
 app up over the lock screen with a full-screen notification (Answer,
 Decline), and the screen goes off near the ear. What the app draws is
 Cabby's, so a phone that runs Linux can have the same screen.
+
+*Version 1.129.0.* Speech on a phone. `speech.say` (and a speaker's
+`save`) use Android's own text-to-speech there, eSpeak NG's engine first
+when it's installed: Google's engine has no Latin, and eSpeak NG's says
+it as espeak-ng does on a computer, in restored classical pronunciation.
+`speech.can_speak_language` says whether there's a voice for a language,
+on a computer (espeak-ng's list) or a phone (its engines). Cabtalk's
+Latin is said aloud on a phone with it.
 
 ## Along the way (dates not recorded)
 

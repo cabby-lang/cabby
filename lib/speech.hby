@@ -29,6 +29,7 @@ use sound
 use time
 use shell
 use os
+use desktop
 
 // ---- the C side (runtime/desktop.c)
 
@@ -59,12 +60,21 @@ static str speech_program {
 	if cby_desktop_on_a_mac != 0 {
 		return "say"
 	}
+	// (a phone: Android's own text-to-speech, eSpeak NG's engine first)
+	if speech_on_android {
+		return desktop_phone("speech can", "") == "1" ? "android" : ""
+	}
 	for Program in "espeak-ng,espeak,spd-say".split "," {
 		if speech_run(Program + "\x1f--version", "", false) != "\x1e" {
 			return Program.copy
 		}
 	}
 	return ""
+}
+
+// (Android: there's always ANDROID_ROOT)
+static bool speech_on_android {
+	return shell.has "ANDROID_ROOT"
 }
 
 // the words of a line, without the spaces between them
@@ -203,6 +213,9 @@ object speech.speaker {
 		if Program == "" {
 			return false
 		}
+		if Program == "android" {
+			return desktop_phone("speech say", Language + "\t" + (Rate > 0 ? Rate.text : "") + "\t" + Text.replace("\t", " ")) == "1"
+		}
 		return speech_run(arguments(Program, ""), Text, true) != "\x1e"
 	}
 
@@ -213,6 +226,9 @@ object speech.speaker {
 		str Program = speech_program
 		if Program == "" || Program == "spd-say" {
 			return false
+		}
+		if Program == "android" {
+			return desktop_phone("speech save", Language + "\t" + (Rate > 0 ? Rate.text : "") + "\t" + Text.replace("\t", " ") + "\t" + Path) == "1"
 		}
 		return speech_run(arguments(Program, Path), Text, true) != "\x1e"
 	}
@@ -473,4 +489,22 @@ str speech.hear_for duration Wait {
 // whether there's something to hear with: whisper.cpp, and a model
 bool speech.can_hear {
 	return speech_whisper() != "" && speech.model != ""
+}
+
+// Whether there's a voice for that language ("la", "grc", "de"): on a
+// computer, espeak-ng's (or a Mac's say's) list of them; on a phone,
+// Android's engines (eSpeak NG's, if it's installed, has Latin and Ancient
+// Greek; Google's hasn't)
+bool speech.can_speak_language const str &Code {
+	if speech_on_android {
+		return desktop_phone("speech can", Code) == "1"
+	}
+	str Program = speech_program
+	if Program == "" {
+		return false
+	}
+	if Program != "espeak-ng" && Program != "espeak" {
+		return true
+	}
+	return speech_run(Program + "\x1f--voices=" + Code, "", false).contains(" " + Code + " ")
 }

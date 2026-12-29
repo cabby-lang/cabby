@@ -186,6 +186,11 @@ Either of these:
   Play Protect blocks an app from outside the Play Store that sees every
   file and may install apps, with no way past, so a file browser doesn't
   ask to.
+- **Speech.** `speech.say` and a speaker's `save` use Android's own
+  text-to-speech, eSpeak NG's engine first if it's installed (it has
+  Latin and Ancient Greek, as espeak-ng does on a computer);
+  `speech.can_speak_language "la"` says whether there's a voice for it.
+  Hearing (`speech.listener`, whisper.cpp) is a computer's only.
 - **The phone app.** An app built with `--app-dialer` (CabCall) is
   listed in Android's Default apps as a phone app. Chosen, it's an
   InCallService: Android hands it each call and shows no call screen of
