@@ -71,6 +71,8 @@ extern void cby_dbus_begin_variant(int64_t msg, const char *t);
 extern void cby_dbus_end_variant(int64_t msg);
 extern int64_t cby_dbus_try_call(int64_t bus, int64_t msg);
 extern int64_t cby_dbus_text(int64_t id, int64_t what);
+extern int64_t cby_dbus_take_signal(int64_t id);
+extern int cby_dbus_ask_for(int64_t id, const char *iface, const char *member);
 extern void cby_json_release(int64_t h);
 extern int64_t cby_json_length(int64_t h);
 
@@ -227,9 +229,34 @@ static const char *app_name(const char *given)
 
 /* the desktop's notification server (mako, dunst, a shell's...); its
  * number for it, or 0 if there's no server */
+/* (notifications with actions: sent on a bus kept open, so the server
+ * knows where to say which was chosen, and its ActionInvoked signals read
+ * when the program asks (desktop.next_action); their numbers, ours) */
+static int64_t give_text(char *t);
+static int64_t action_bus;
+static int64_t our_notices[64];
+static int nour_notices;
+
+static int64_t notify_linux_with(const char *app, const char *title, const char *body, int64_t replaces, const char *actions);
+
 static int64_t notify_linux(const char *app, const char *title, const char *body, int64_t replaces)
 {
-	int64_t bus = cby_dbus_try_session();
+	return notify_linux_with(app, title, body, replaces, "");
+}
+
+/* Actions: a key and its label, a key and its label..., each after a
+ * "\x1f" ("" for none); "default" is a click on it */
+static int64_t notify_linux_with(const char *app, const char *title, const char *body, int64_t replaces, const char *actions)
+{
+	bool acting = actions && actions[0];
+	if (acting && !action_bus) {
+		action_bus = cby_dbus_try_session();
+		if (action_bus && !cby_dbus_ask_for(action_bus, "org.freedesktop.Notifications", "ActionInvoked")) {
+			cby_dbus_close(action_bus);
+			action_bus = 0;
+		}
+	}
+	int64_t bus = acting && action_bus ? action_bus : cby_dbus_try_session();
 	if (!bus)
 		return 0;
 	int64_t m = cby_dbus_message_new("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
@@ -240,6 +267,12 @@ static int64_t notify_linux(const char *app, const char *title, const char *body
 	cby_dbus_add_str(m, title);
 	cby_dbus_add_str(m, body);
 	cby_dbus_begin_list(m, "s");  /* actions */
+	if (acting) {
+		char *all = strdup(actions);
+		for (char *part = strtok(all, "\x1f"); part; part = strtok(NULL, "\x1f"))
+			cby_dbus_add_str(m, part);
+		free(all);
+	}
 	cby_dbus_end_list(m);
 	cby_dbus_begin_lookup(m, "s", "v");   /* hints */
 	if (*own_entry) {
@@ -264,8 +297,57 @@ static int64_t notify_linux(const char *app, const char *title, const char *body
 	}
 	cby_json_release(answer);
 	cby_dbus_message_free(m);
-	cby_dbus_close(bus);
+	if (bus != action_bus)
+		cby_dbus_close(bus);
+	if (acting && number > 0) {
+		if (nour_notices == 64) {
+			memmove(our_notices, our_notices + 1, sizeof our_notices[0] * 63);
+			nour_notices--;
+		}
+		our_notices[nour_notices++] = number;
+	}
 	return number;
+}
+
+/* the next action chosen on one of ours: "number\tkey", or "" if none's
+ * been chosen since last asked */
+static char *next_action_linux(void)
+{
+	if (!action_bus)
+		return NULL;
+	extern int64_t cby_json_at(int64_t h, int64_t i);
+	extern double cby_json_double(int64_t h);
+	extern int64_t cby_json_length(int64_t h);
+	extern int64_t cby_json_text(int64_t h, int64_t what, int64_t i);
+	extern void cby_json_take_text(char *dst);
+	for (;;) {
+		int64_t args = cby_dbus_take_signal(action_bus);
+		if (!args)
+			return NULL;
+		char *out = NULL;
+		if (cby_json_length(args) >= 2) {
+			int64_t a = cby_json_at(args, 0), b = cby_json_at(args, 1);
+			int64_t number = (int64_t)cby_json_double(a);
+			char key[256] = "";
+			int64_t len = cby_json_text(b, 2, 0);
+			if (len > 0 && len < (int64_t)sizeof key) {
+				cby_json_take_text(key);
+				key[len] = 0;
+			}
+			bool ours = false;
+			for (int i = 0; i < nour_notices; i++)
+				ours = ours || our_notices[i] == number;
+			if (ours) {
+				out = malloc(300);
+				snprintf(out, 300, "%lld\t%s", (long long)number, key);
+			}
+			cby_json_release(a);
+			cby_json_release(b);
+		}
+		cby_json_release(args);
+		if (out)
+			return out;
+	}
 }
 
 /* shown: its number (Linux), or 1 (macOS, where they have none); 0: it
@@ -276,7 +358,16 @@ static int64_t notify_linux(const char *app, const char *title, const char *body
  * with SDL's JNI, from whichever thread this is. Its number, to show it
  * again in its place (0 if it couldn't be shown). */
 #include <jni.h>
+static int64_t notify_android_with(const char *title, const char *body, int64_t replaces, const char *actions);
+
 static int64_t notify_android(const char *title, const char *body, int64_t replaces)
+{
+	return notify_android_with(title, body, replaces, "");
+}
+
+/* (with actions: each a key and its label, after a "\x1f": its buttons,
+ * and "default", a tap on it; chosen, the app's opened and told) */
+static int64_t notify_android_with(const char *title, const char *body, int64_t replaces, const char *actions)
 {
 	void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
 	void *(*get_env)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
@@ -288,14 +379,16 @@ static int64_t notify_android(const char *title, const char *body, int64_t repla
 	if (!env || !activity)
 		return 0;
 	jclass cls = (*env)->GetObjectClass(env, activity);
-	jmethodID m = (*env)->GetMethodID(env, cls, "cabbyNotify", "(Ljava/lang/String;Ljava/lang/String;I)I");
+	jmethodID m = (*env)->GetMethodID(env, cls, "cabbyNotify", "(Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;)I");
 	int64_t id = 0;
 	if (m) {
 		jstring t = (*env)->NewStringUTF(env, title ? title : "");
 		jstring b = (*env)->NewStringUTF(env, body ? body : "");
-		id = (*env)->CallIntMethod(env, activity, m, t, b, (jint)replaces);
+		jstring a = (*env)->NewStringUTF(env, actions ? actions : "");
+		id = (*env)->CallIntMethod(env, activity, m, t, b, (jint)replaces, a);
 		(*env)->DeleteLocalRef(env, t);
 		(*env)->DeleteLocalRef(env, b);
+		(*env)->DeleteLocalRef(env, a);
 	}
 	if ((*env)->ExceptionCheck(env))
 		(*env)->ExceptionClear(env);
@@ -314,6 +407,56 @@ int64_t cby_desktop_notify(const char *app, const char *title, const char *body,
 	if (as_mac())
 		return notify_mac(app, title, body) ? 1 : 0;
 	return notify_linux(app, title, body, replaces);
+}
+
+/* a notification with actions (desktop.notify_with): each a key and its
+ * label, after a "\x1f"; "default" is a click on it. (A Mac's: shown,
+ * with none: say can't have them) */
+int64_t cby_desktop_notify_with(const char *app, const char *title, const char *body, int64_t replaces, const char *actions)
+{
+#ifdef __ANDROID__
+	(void)app;
+	return notify_android_with(title, body, replaces, actions);
+#endif
+	if (as_mac())
+		return notify_mac(app, title, body) ? 1 : 0;
+	return notify_linux_with(app, title, body, replaces, actions);
+}
+
+/* the next action chosen on one of the program's notifications:
+ * "number\tkey" ("" if none); on a phone, CabbyActivity's (from the
+ * notification's tap or button, which opened the app) */
+int64_t cby_desktop_next_action(void)
+{
+#ifdef __ANDROID__
+	void *sdl = dlopen("libSDL3.so", RTLD_NOW | RTLD_NOLOAD);
+	void *(*get_env)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidJNIEnv") : NULL;
+	void *(*get_activity)(void) = sdl ? (void *(*)(void))dlsym(sdl, "SDL_GetAndroidActivity") : NULL;
+	JNIEnv *env = get_env ? get_env() : NULL;
+	jobject activity = env && get_activity ? get_activity() : NULL;
+	if (!env || !activity)
+		return give_text(NULL);
+	jclass cls = (*env)->GetObjectClass(env, activity);
+	jmethodID m = (*env)->GetStaticMethodID(env, cls, "cabbyNextAction", "()Ljava/lang/String;");
+	char *got = NULL;
+	if (m) {
+		jstring r = (jstring)(*env)->CallStaticObjectMethod(env, cls, m);
+		if (r) {
+			const char *c = (*env)->GetStringUTFChars(env, r, NULL);
+			got = c ? strdup(c) : NULL;
+			if (c)
+				(*env)->ReleaseStringUTFChars(env, r, c);
+			(*env)->DeleteLocalRef(env, r);
+		}
+	}
+	if ((*env)->ExceptionCheck(env))
+		(*env)->ExceptionClear(env);
+	(*env)->DeleteLocalRef(env, cls);
+	(*env)->DeleteLocalRef(env, activity);
+	return give_text(got);
+#else
+	return give_text(next_action_linux());
+#endif
 }
 
 /* ------------------------------------------------------------ opening things */
