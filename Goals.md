@@ -387,6 +387,11 @@ cabby-lang, in one look, most on the desktop and Android alike.
   desktop and in Cabpatch's notification centre.
 - [ ] Cabpatch Home's own view of recent apps (parked, to think about).
 - [ ] A digital assistant app.
+  - [x] *CabAsk, begun (29 December): offline by default (the time,
+    timers, alarms, CabLife's calendar, texts and calls asked first,
+    apps, the volume, brightness and torch), Gemini for the rest; heard
+    with the phone's own speech recognizer, or Whisper; the phone's
+    assistant, opened by holding Home (Cabby 1.132.0).*
 - [ ] A Latin conversation companion that keeps track of what you know
   (later Ancient Greek and Old English), to read ancient texts more by
   feel.

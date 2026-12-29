@@ -190,7 +190,13 @@ Either of these:
   text-to-speech, eSpeak NG's engine first if it's installed (it has
   Latin and Ancient Greek, as espeak-ng does on a computer);
   `speech.can_speak_language "la"` says whether there's a voice for it.
-  Hearing (`speech.listener`, whisper.cpp) is a computer's only.
+  Hearing a recording (`speech.listener`, whisper.cpp) is a computer's
+  only; on a phone, `speech.start_hearing` hears what's said as it's
+  said, with the phone's own speech recognizer.
+- **The assistant.** An app built with `--app-assist` (CabAsk) can be
+  the phone's digital assistant app (Settings, Apps, Default apps), and
+  is then opened by holding Home (or the assistant's gesture or button).
+  `desktop.ask_default "assistant"` opens that page.
 - **The phone app.** An app built with `--app-dialer` (CabCall) is
   listed in Android's Default apps as a phone app. Chosen, it's an
   InCallService: Android hands it each call and shows no call screen of

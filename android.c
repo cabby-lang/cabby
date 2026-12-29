@@ -629,7 +629,7 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		for (int i = 0; i < S->prog->files.len && !sound; i++) {
 			const char *src = S->prog->files.items[i].src;
 			const char *path = S->prog->files.items[i].path;
-			if (src && path && !strstr(path, ".hby") && strstr(src, "sound.record"))
+			if (src && path && !strstr(path, ".hby") && (strstr(src, "sound.record") || strstr(src, "speech.start_hearing")))
 				sound = true;
 		}
 		if (camera || pages)
@@ -704,6 +704,13 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 		"    <package android:name=\"com.google.android.documentsui\" />\n"
 		"    <package android:name=\"com.android.documentsui\" />\n"
 		"    <package android:name=\"com.google.android.apps.nbu.files\" />\n"
+		/* (the speech library: the phone's speech engines, to say and to hear) */
+		"    <intent>\n"
+		"      <action android:name=\"android.intent.action.TTS_SERVICE\" />\n"
+		"    </intent>\n"
+		"    <intent>\n"
+		"      <action android:name=\"android.speech.RecognitionService\" />\n"
+		"    </intent>\n"
 		"  </queries>\n");
 	/* --app-installer: it may install an .apk, Android's own installer
 	 * asking the person (and, the first time, whether this app may) */
@@ -861,6 +868,18 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 			"        <data android:scheme=\"content\" />\n"
 			"        <data android:scheme=\"file\" />\n"
 			"        <data android:mimeType=\"application/vnd.android.package-archive\" />\n"
+			"      </intent-filter>\n");
+	/* --app-assist: an assistant, opened by the phone's own way of asking
+	 * for one (holding Home, or the assistant's button or gesture), once
+	 * it's chosen as the phone's digital assistant app */
+	if (opt->app_assist)
+		fprintf(f, "      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.ASSIST\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
+			"      </intent-filter>\n"
+			"      <intent-filter>\n"
+			"        <action android:name=\"android.intent.action.VOICE_COMMAND\" />\n"
+			"        <category android:name=\"android.intent.category.DEFAULT\" />\n"
 			"      </intent-filter>\n");
 	/* --app-browser: a web browser, offered for web addresses, and one the
 	 * phone can make its default (the address: its first argument) */
