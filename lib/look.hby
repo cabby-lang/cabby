@@ -319,6 +319,22 @@ str look.fitted gui.canvas &C, const str &Text, double Width {
 	return "…"
 }
 
+// what the mouse is over, lit: drawn over a button, a row or a tab once
+// it's drawn, the same in every program (the look's words' colour, faint,
+// so it shows on a dark look and a light one alike). A program keeps
+// which of its parts the mouse is over (on_mouse_move, -1 when it's gone)
+// and draws this over that one.
+void look.hover gui.canvas &C, double X, double Y, double Width, double Height {
+	C.set_color "@text/9"
+	C.fill_round_rectangle X, Y, Width, Height, look.control_radius
+}
+
+// the same, round (an icon's circle button), centred on X, Y
+void look.hover_round gui.canvas &C, double X, double Y, double Radius {
+	C.set_color "@text/9"
+	C.fill_circle X, Y, Radius
+}
+
 // a switch, 36 by 20: on (the accent, its knob right) or off
 void look.switch gui.canvas &C, double X, double Y, bool On {
 	C.set_color On ? ACCENT : TRACK
