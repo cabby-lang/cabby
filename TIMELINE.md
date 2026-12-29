@@ -256,6 +256,7 @@ a section of their own.
 | 1.124.0 | 28 December | sound's pitch found to a cent or so: looked for again at the whole rate, and over sixteen waves of a low note |
 | 1.125.0 | 28 December | --app-installer (an app that may install an .apk, with no network), desktop.read_package and desktop.install; a file browser's .apk handed to CabInstall, or opened in the phone's Files app (Samsung's My Files too) |
 | 1.130.0 | 29 December | desktop.notify_with and desktop.next_action: a notification clicked, and its buttons (Reply, Call back), on a computer (the notification server's actions) and a phone (Android's); a text's notification on a phone opens its conversation, with Reply typed in it and Mark as read; dbus: signals read when asked; speech.listener's set_quick |
+| 1.131.0 | 29 December | drums: sound.play_drum, a drum kit of Cabby's own where there's no SoundFont (a phone), and sound.sequencer: patterns of steps played by the mix at their exact moments, an order of patterns, swing, a count-in and a click, saved as WAV or as a song (MIDI); tutorial 159 |
 | 1.129.0 | 29 December | speech on a phone: Android's text-to-speech, eSpeak NG's engine first (Latin, Ancient Greek); speech.can_speak_language |
 | 1.128.0 | 29 December | --app-dialer: the phone's default phone app, with its own call screen (calls.in_call, calls.answer, calls.decline, calls.hang_up, calls.set_muted, calls.set_speaker, calls.set_held, calls.press_key, calls.swap); a ringing call full screen over the lock screen, the screen off near the ear |
 | 1.127.1 | 29 December | phonelink: the phone found again on the network when the router gives it another address; a text box's dot can be chosen (look.text_box.Dot) |
@@ -4126,6 +4127,20 @@ is, hears them too; on a phone they're Android's, each opening the app,
 which is then told. A text's own notification on a phone (a messages
 app's, as CabMessage is) opens its conversation, with **Reply** typed in
 the notification itself and sent at once, and **Mark as read**.
+
+*Version 1.131.0.* Drums. `sound.sequencer` plays a drum machine's
+patterns: a bar of steps, round and round, each drum a row of them and
+each step a level (an accent at 1). The mix plays each hit itself, at its
+exact frame, stopping at each step as it stops at each note, so the beat
+is steady however busy the program is, on a phone as on a computer, and
+every change is heard as it's made. Patterns go in an order (three bars
+of a beat, a bar of a fill), with swing, a count-in and a click on each
+beat; tracks can be muted (a part left to play) or be samples of one's
+own; and it's saved as a WAV file, mixed as fast as it can be, or as a
+song for a MIDI file. Without a SoundFont, as on a phone, drums are now
+Cabby's own, made from sines, noise and metal as the old drum machines
+made theirs, wherever drums play (`"drums"` notes and MIDI files too),
+not tones. Tutorial 159 teaches it; CabDrum is built on it.
 
 ## Along the way (dates not recorded)
 

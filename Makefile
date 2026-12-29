@@ -321,7 +321,7 @@ lib/guiweb.link: Makefile
 
 # the sound library: sound files, notes and MIDI files (miniaudio and
 # TinySoundFont are built into it; it needs nothing installed)
-SOUND_SRC := runtime/sound.c runtime/midi.c runtime/third_party/miniaudio.h runtime/third_party/tsf.h runtime/third_party/tml.h
+SOUND_SRC := runtime/sound.c runtime/sound_drums.h runtime/midi.c runtime/third_party/miniaudio.h runtime/third_party/tsf.h runtime/third_party/tml.h
 lib/libcabbysound.so: $(SOUND_SRC)
 	$(CC) -std=c11 -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) runtime/sound.c runtime/midi.c -o $@ -lpthread -lm -ldl $(SOUND_FRAMEWORKS)
 

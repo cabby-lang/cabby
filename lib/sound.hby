@@ -119,6 +119,28 @@ extern void cby_sound_set_recording_channels long n
 extern void cby_sound_set_recording_bits long n
 extern void cby_sound_set_recording_delay long ms
 extern long cby_sound_inputs void
+extern int cby_sound_drum_key str name
+extern long cby_sound_drum_name_length long i
+extern char cby_sound_drum_name_char long i
+extern void cby_sound_play_drum str drum, double volume
+extern long cby_sound_seq_new void
+extern void cby_sound_seq_close long seq
+extern int cby_sound_seq_add_drum long seq, str drum
+extern int cby_sound_seq_add_sample long seq, str path, str drum
+extern void cby_sound_seq_set long seq, long pattern, long track, long step, double level
+extern double cby_sound_seq_level long seq, long pattern, long track, long step
+extern void cby_sound_seq_clear long seq, long pattern
+extern void cby_sound_seq_set_tempo long seq, double tempo
+extern void cby_sound_seq_set_steps long seq, long steps, long per_beat
+extern void cby_sound_seq_set_swing long seq, double percent
+extern void cby_sound_seq_set_volume long seq, double volume
+extern void cby_sound_seq_set_track long seq, long track, double volume, int muted
+extern void cby_sound_seq_order long seq, long pattern
+extern void cby_sound_seq_set_count_in long seq, long beats, int click
+extern void cby_sound_seq_play long seq, long bar
+extern void cby_sound_seq_stop long seq
+extern int cby_sound_seq_where long seq, long what
+extern void cby_sound_seq_save_wav long seq, str path, long bars
 extern char cby_sound_inputs_char long i
 
 // ---- sound files
@@ -334,6 +356,284 @@ void sound.wait {
 // how long sound has been playing, in seconds, since the first sound
 double sound.time {
 	return cby_sound_time
+}
+
+// ---- drums, and the sequencer
+//
+//     sound.play_drum "snare", 0.8              a drum, now (a pad tapped)
+//
+//     sound.sequencer Beat = sound.new_sequencer   patterns of steps,
+//     int Kick = Beat.add_drum "kick"          a row of them for each drum
+//     int Hat = Beat.add_drum "hi-hat"
+//     for Step in 16 {
+//         Beat.set Hat, Step, Step % 2 == 0 ? 0.8 : 0.5
+//     }
+//     Beat.set Kick, 0, 1
+//     Beat.set_tempo 96
+//     Beat.play                                round and round, until stop
+//
+// Drums are General MIDI's, by name ("kick", "snare", "hi-hat", "open
+// hi-hat", "crash", "ride", "low tom" ... sound.drums lists them) or
+// number. They're the SoundFont's drum kit, or, without one (as on a
+// phone), Cabby's own. A track can be a sound file instead: a sample.
+//
+// Each hit is played by the sound itself, at its exact moment, so the
+// beat is steady however busy the program is, and changes are heard as
+// they're made.
+
+// a drum, hit now, from 0 (silent) to 1 (as hard as it goes)
+void sound.play_drum const str &Drum, double Volume {
+	cby_sound_play_drum Drum, Volume
+}
+
+// the drums there are, by name
+list str sound.drums {
+	list str Names
+	long I = 0
+	long Length = cby_sound_drum_name_length 0
+	while Length >= 0 {
+		str Name
+		for J in Length {
+			Name += cby_sound_drum_name_char J
+		}
+		Names.add Name
+		I += 1
+		Length = cby_sound_drum_name_length I
+	}
+	return Names
+}
+
+// a drum's General MIDI number: "snare" is 38
+int sound.drum_number const str &Drum {
+	return cby_sound_drum_key Drum
+}
+
+// Patterns of steps, played round and round. A pattern is a bar: 16 steps
+// to begin with, four to a beat (semiquavers). Each track is a drum, and
+// each step of it a level: 0 silent, up to 1 (an accent). There can be 32
+// patterns, 0 to 31, played in an order, a bar each (set_order); pattern
+// 0 alone to begin with.
+object sound.sequencer {
+	long Id
+	inner list int Keys             // each track's drum
+	inner int Steps
+	inner int PerBeat
+	inner double Tempo
+	inner double Swing
+	inner list int Order
+
+	// a track for the drum ("kick", "snare", or a number): its number, from 0
+	int add_drum const str &Drum {
+		Keys.add cby_sound_drum_key(Drum)
+		return cby_sound_seq_add_drum Id, Drum
+	}
+
+	// a track for a sound file (WAV, MP3 or FLAC): a sample of one's own,
+	// that's the drum Drum in a MIDI file
+	int add_sample const str &Path, const str &Drum {
+		Keys.add cby_sound_drum_key(Drum)
+		return cby_sound_seq_add_sample Id, Path, Drum
+	}
+
+	// how many tracks there are
+	int tracks const {
+		return (int)Keys.length
+	}
+
+	// a track's drum, as a General MIDI number
+	int drum_of int Track const {
+		return Keys[Track]
+	}
+
+	// a step of pattern 0: Level 0 (silent) to 1
+	void set int Track, int Step, double Level const {
+		cby_sound_seq_set Id, 0, Track, Step, Level
+	}
+
+	// a step of a pattern
+	void set_in int Pattern, int Track, int Step, double Level const {
+		cby_sound_seq_set Id, Pattern, Track, Step, Level
+	}
+
+	double level int Track, int Step const {
+		return cby_sound_seq_level Id, 0, Track, Step
+	}
+
+	double level_in int Pattern, int Track, int Step const {
+		return cby_sound_seq_level Id, Pattern, Track, Step
+	}
+
+	// every step of a pattern silent
+	void clear int Pattern const {
+		cby_sound_seq_clear Id, Pattern
+	}
+
+	// how many steps a bar (1 to 64), and to a beat: 16, 4 is 4/4 in
+	// semiquavers; 12, 4 is 3/4; 12, 3 is 4/4 in triplets; 12, 6 is 6/8
+	void set_steps int Count, int ToABeat {
+		cby_sound_seq_set_steps Id, Count, ToABeat
+		Steps = Count
+		PerBeat = ToABeat
+	}
+
+	int steps const {
+		return Steps == 0 ? 16 : Steps
+	}
+
+	int steps_per_beat const {
+		return PerBeat == 0 ? 4 : PerBeat
+	}
+
+	// beats a minute (100 to begin with), changed as it plays
+	void set_tempo double Beats {
+		cby_sound_seq_set_tempo Id, Beats
+		Tempo = Beats
+		if Tempo < 20 {
+			Tempo = 20
+		} else if Tempo > 400 {
+			Tempo = 400
+		}
+	}
+
+	double tempo const {
+		return Tempo == 0 ? 100 : Tempo
+	}
+
+	// swing, as drum machines have it: every other step a little late.
+	// 50 (percent) is straight, 66 a shuffle's lilt, 75 as far as it goes.
+	void set_swing double Percent {
+		cby_sound_seq_set_swing Id, Percent
+		Swing = Percent < 50 ? 50 : (Percent > 75 ? 75 : Percent)
+	}
+
+	double swing const {
+		return Swing == 0 ? 50 : Swing
+	}
+
+	// how loud all of it is: 1 as it is
+	void set_volume double Volume const {
+		cby_sound_seq_set_volume Id, Volume
+	}
+
+	// a track's volume (1 as it is), and whether it's silent (muted): a
+	// part left out, for a student to play
+	void set_track int Track, double Volume, bool Muted const {
+		cby_sound_seq_set_track Id, Track, Volume, Muted
+	}
+
+	// the patterns, a bar each, in turn, round and round: {0, 0, 0, 1}
+	// is three bars of the beat and one of a fill
+	void set_order const list int &Patterns {
+		cby_sound_seq_order Id, -1
+		Order.clear
+		for P in Patterns {
+			cby_sound_seq_order Id, P
+			Order.add P
+		}
+	}
+
+	// the pattern bar Bar plays (from 0)
+	int pattern_of int Bar const {
+		if Order.length == 0 {
+			return 0
+		}
+		return Order[Bar % Order.length]
+	}
+
+	// beats of clicks before it starts (0: none), and whether a click
+	// sounds on every beat as it plays (a metronome)
+	void set_count_in int Beats, bool Click const {
+		cby_sound_seq_set_count_in Id, Beats, Click
+	}
+
+	// from the start: the count-in (if there is one), then bar 0
+	void play const {
+		cby_sound_seq_play Id, 0
+	}
+
+	// from a bar (its pattern, in the order)
+	void play_from int Bar const {
+		cby_sound_seq_play Id, Bar
+	}
+
+	void stop const {
+		cby_sound_seq_stop Id
+	}
+
+	bool playing const {
+		return cby_sound_seq_where(Id, 0) != 0
+	}
+
+	// where it's up to: the bar (from 0), the step in it, and its
+	// pattern, as heard (-1 before the first)
+	int bar const {
+		return cby_sound_seq_where Id, 1
+	}
+
+	int step const {
+		return cby_sound_seq_where Id, 2
+	}
+
+	int pattern const {
+		return cby_sound_seq_where Id, 3
+	}
+
+	// beats of the count-in still to come (0: it's over, or there isn't one)
+	int counting const {
+		return cby_sound_seq_where Id, 4
+	}
+
+	// Bars of it, in order, saved as a WAV file
+	void save_wav const str &Path, int Bars const {
+		cby_sound_seq_save_wav Id, Path, Bars
+	}
+
+	// Bars of it, in order, as a song of drums: to save as a MIDI file
+	// (Song.save "beat.mid"), or put in another song
+	sound.song song int Bars const {
+		sound.song Song
+		Song.set_tempo tempo
+		int Count = steps
+		int Per = steps_per_beat
+		double StepBeats = 1.0 / Per
+		double Late = (2 * swing / 100 - 1) * StepBeats
+		sound.part Drums
+		Drums.set_instrument "drums"
+		for Bar in Bars {
+			int P = pattern_of Bar
+			for Track in Keys.length {
+				for Step in Count {
+					double Level = cby_sound_seq_level Id, P, Track, Step
+					if Level <= 0 {
+						continue
+					}
+					double Beat = (Bar * Count + Step) * StepBeats
+					if Step % 2 == 1 {
+						Beat += Late
+					}
+					Drums.set_volume Level
+					Drums.note_at Keys[Track].text, Beat, StepBeats
+				}
+			}
+		}
+		Drums.move_to Bars * Count * StepBeats
+		Song.add Drums
+		if Per == 4 && Count % 4 == 0 {
+			Song.set_time_signature Count / 4, 4
+		} else if Per == 6 && Count % 6 == 0 {
+			Song.set_time_signature Count / 2, 8
+		}
+		return Song
+	}
+
+	~sequencer {
+		cby_sound_seq_close Id
+	}
+}
+
+// a sequencer, with no tracks yet: add_drum gives them
+sound.sequencer sound.new_sequencer {
+	return sound.sequencer{.Id = cby_sound_seq_new }
 }
 
 // ---- songs: written as MIDI files, a part at a time
