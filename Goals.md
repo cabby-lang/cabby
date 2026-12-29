@@ -349,8 +349,8 @@ grows to meet it.
   - [x] *Cabweb (cabby-lang/cabweb) and cabweb-sync: bookmarks that
     can be reordered, syncing through your own server (reached anywhere
     by Tailscale), on Linux, the Mac and Android.*
-  - [ ] Tabs remembered between sessions: Cabweb opening again with
-    the tabs it had.
+  - [x] Tabs remembered between sessions: Cabweb opening again with
+    the tabs it had (29 December), each loaded as it's looked at.
 - [x] A tiling window manager in a terminal (as `tmux` and `dvtm` are), for
   SSH sessions: panes, each a shell through a pseudo-terminal, sharing
   Cabman's tiling and its settings; the terminal emulator (in "Tools
@@ -382,7 +382,7 @@ cabby-lang, in one look, most on the desktop and Android alike.
   Decline (over the lock screen too); going, Mute, Keypad, Speaker,
   Hold, Swap and Hang up. Android as Cabby as it can be, and the design
   and workings there already for a phone that runs Linux.
-- [ ] A notification's click doing something (opening CabMessage at the
+- [x] A notification's click doing something (opening CabMessage at the
   text, CabCall at the call), and its buttons (Reply, Call back), on the
   desktop and in Cabpatch's notification centre.
 - [ ] Cabpatch Home's own view of recent apps (parked, to think about).
@@ -390,6 +390,10 @@ cabby-lang, in one look, most on the desktop and Android alike.
 - [ ] A Latin conversation companion that keeps track of what you know
   (later Ancient Greek and Old English), to read ancient texts more by
   feel.
+  - [x] *Cabtalk, begun (29 December): Gemini or your own model,
+    restored classical pronunciation with elision shown and said, your
+    Latin put right, the words you know kept; on the desktop and a
+    phone.*
 
 ## Further off
 

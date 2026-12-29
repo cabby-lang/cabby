@@ -48,6 +48,7 @@ How it's said: a voice, a language, a speed.
 |---|---|
 | `set_voice Name` | one of `speech.voices` |
 | `set_language Code` | `"en"`, `"en-gb"`, `"fr"`, `"de"`, `"la"` (Latin), `"grc"` (Ancient Greek): on a Mac, the first voice for it |
+| `set_quick On` | Quicker, a little less careful: whisper.cpp takes its first guess at each word (no beam search) and uses every core. A short sentence is heard in a second or two, not many. |
 | `set_rate Words` | how fast, in words a minute (175 or so is usual; 80 is slow, 300 fast) |
 | `bool say Text` | says it, waiting until it's said |
 | `bool save Text, Path` | saves it said into a sound file: WAV (and on a Mac, AIFF for a `.aiff`) |

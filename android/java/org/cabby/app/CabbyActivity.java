@@ -300,6 +300,8 @@ public class CabbyActivity extends SDLActivity {
 		super.onNewIntent(intent);
 		// (a ringing call's Answer, from its notification)
 		CabbyInCall.opened(this, intent);
+		// (a notification's tap or button: the program told)
+		noticeChosen(intent);
 		// (a home screen, Home pressed while it's shown: the program told,
 		// as the Home key, to go back to its first page)
 		if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)) {
@@ -360,6 +362,7 @@ public class CabbyActivity extends SDLActivity {
 		}
 		super.onCreate(state);
 		alarmGoesOff(getIntent());
+		noticeChosen(getIntent());
 		CabbyInCall.opened(this, getIntent());
 		// (a file given to another app as file://, as desktop.open gives
 		// one: allowed, as it was before Android 7)
@@ -467,7 +470,29 @@ public class CabbyActivity extends SDLActivity {
 	private static int lastNumber = 1000;
 	private boolean asked;
 
-	public int cabbyNotify(String title, String body, int replaces) {
+	// ---- a notification's tap and buttons (desktop.notify_with): each
+	// opens the app with which it was, kept here till the program asks
+	// (desktop.next_action: cabbyNextAction)
+	private static final java.util.ArrayDeque<String> noticeActions = new java.util.ArrayDeque<>();
+
+	public static String cabbyNextAction() {
+		synchronized (noticeActions) {
+			String a = noticeActions.poll();
+			return a == null ? "" : a;
+		}
+	}
+
+	private static void noticeChosen(Intent i) {
+		String a = i == null ? null : i.getStringExtra("org.cabby.notice");
+		if (a == null)
+			return;
+		i.removeExtra("org.cabby.notice");
+		synchronized (noticeActions) {
+			noticeActions.add(a);
+		}
+	}
+
+	public int cabbyNotify(String title, String body, int replaces, String actions) {
 		try {
 			NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
 			if (nm == null)
@@ -483,19 +508,37 @@ public class CabbyActivity extends SDLActivity {
 				CharSequence name = getApplicationInfo().loadLabel(getPackageManager());
 				nm.createNotificationChannel(new NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_DEFAULT));
 			}
+			int id = replaces > 0 ? replaces : ++lastNumber;
 			Intent open = new Intent(this, CabbyActivity.class);
 			open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-			PendingIntent tap = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
-			Notification n = new Notification.Builder(this, CHANNEL)
+			String[] parts = actions == null || actions.isEmpty() ? new String[0] : actions.split("\u001f");
+			boolean hasDefault = false;
+			for (int k = 0; k + 1 < parts.length; k += 2)
+				hasDefault = hasDefault || parts[k].equals("default");
+			if (hasDefault)
+				open.putExtra("org.cabby.notice", id + "\tdefault");
+			int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+			PendingIntent tap = PendingIntent.getActivity(this, id * 16, open, flags);
+			Notification.Builder b = new Notification.Builder(this, CHANNEL)
 				.setSmallIcon(getApplicationInfo().icon)
 				.setContentTitle(title)
 				.setContentText(body)
 				.setStyle(new Notification.BigTextStyle().bigText(body))
 				.setContentIntent(tap)
-				.setAutoCancel(true)
-				.build();
-			int id = replaces > 0 ? replaces : ++lastNumber;
-			nm.notify(id, n);
+				.setAutoCancel(true);
+			// (its buttons: each opens the app, told which; at most three, as Android shows)
+			int shown = 0;
+			for (int k = 0; k + 1 < parts.length && shown < 3; k += 2) {
+				if (parts[k].equals("default"))
+					continue;
+				Intent act = new Intent(this, CabbyActivity.class);
+				act.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+				act.putExtra("org.cabby.notice", id + "\t" + parts[k]);
+				PendingIntent pi = PendingIntent.getActivity(this, id * 16 + 1 + shown, act, flags);
+				b.addAction(new Notification.Action.Builder(null, parts[k + 1], pi).build());
+				shown++;
+			}
+			nm.notify(id, b.build());
 			return id;
 		} catch (Exception e) {
 			return 0;

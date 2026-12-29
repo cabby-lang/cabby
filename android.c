@@ -969,7 +969,8 @@ int compile_android(Sema *S, const char *src_path, const CompileOptions *opt, co
 	 * notices (CabbyMmsReceiver), and "respond with a message" to a call
 	 * turned down (CabbyRespond) */
 	if (opt->app_sms)
-		fprintf(f, "    <receiver android:name=\"org.cabby.app.CabbySmsReceiver\" android:exported=\"true\"\n"
+		fprintf(f, "    <receiver android:name=\"org.cabby.app.CabbySmsReceiver$Answer\" android:exported=\"false\" />\n"
+			"    <receiver android:name=\"org.cabby.app.CabbySmsReceiver\" android:exported=\"true\"\n"
 			"        android:permission=\"android.permission.BROADCAST_SMS\">\n"
 			"      <intent-filter>\n"
 			"        <action android:name=\"android.provider.Telephony.SMS_DELIVER\" />\n"

@@ -1,0 +1,86 @@
+// Against a bus alone (run_dbus_tests.sh starts one): a notification
+// server of the program's own (as Cabpatch's notification centre is), and
+// a worker showing a notification with actions (desktop.notify_with), as
+// another program would. The server says "reply" was chosen on it, and
+// "default" on someone else's; the worker's desktop.next_action gives only
+// its own.
+//> shown: Anna | Are you free? | default,Open,reply,Reply
+//> worker: shown 7, chose 7 reply, then 0
+//> done
+use dbus
+use desktop
+use events
+use threads
+use time
+
+object shower : threads.worker {
+	str Said
+
+	void work {
+		list str Actions = {"default", "Open", "reply", "Reply"}
+		long N = desktop.notify_with("Anna", "Are you free?", Actions, 0)
+		// (asked till it comes, as a window's timer asks)
+		desktop.notice_action A = desktop.next_action
+		for i in 50 {
+			if A.Number != 0 {
+				break
+			}
+			time.sleep time.milliseconds(100)
+			A = desktop.next_action
+		}
+		desktop.notice_action After = desktop.next_action
+		Said = "shown " + N.text + ", chose " + A.Number.text + " " + A.Key + ", then " + After.Number.text
+	}
+}
+
+object notifier {
+	dbus.bus Bus
+	shower Shower
+
+	void begin {
+		Bus = dbus.session
+		Bus.own_name "org.freedesktop.Notifications"
+		Bus.serve "/org/freedesktop/Notifications"
+		Bus.on_call answer
+		Shower.on_done finished
+		Shower.start
+	}
+
+	void answer {
+		json Values = Bus.call_values
+		if Bus.call_name == "Notify" {
+			list str Actions
+			for A in Values[5] {
+				Actions.add A.str
+			}
+			println "shown:", Values[3].str, "|", Values[4].str, "|", Actions.join(",")
+			dbus.message A = dbus.answer
+			A.add_uint 7
+			Bus.reply A
+			// (someone else's chosen first, then ours)
+			dbus.message Other = dbus.signal_message "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked"
+			Other.add_uint 99
+			Other.add_str "default"
+			Bus.send Other
+			dbus.message Ours = dbus.signal_message "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked"
+			Ours.add_uint 7
+			Ours.add_str "reply"
+			Bus.send Ours
+		} else {
+			Bus.fail "org.freedesktop.DBus.Error.UnknownMethod", "no " + Bus.call_name
+		}
+	}
+
+	void finished {
+		println "worker:", Shower.Said
+		events.stop
+	}
+}
+
+int main {
+	notifier N
+	N.begin
+	events.run
+	println "done"
+	return 0
+}

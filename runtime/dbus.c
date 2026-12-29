@@ -2098,3 +2098,65 @@ void cby_dbus_set_wait(int64_t id, int64_t ms)
 {
 	bus_of(id)->wait_ms = ms > 0 ? (int)ms : 0;
 }
+
+/* ------------------------------------------------------------ signals, read when asked
+ *
+ * For a program with no loop of its own to be told by (one that sleeps,
+ * or a library asking now and then, as desktop.next_action does): what's
+ * come on the bus, read now without waiting, and the next signal given.
+ * Its values (a json list, the caller's to release), with its name and
+ * where it came from as signal_name and the rest say; 0 if none's come. */
+int64_t cby_dbus_take_signal(int64_t id)
+{
+	Bus *bus = bus_of(id);
+	for (;;) {
+		struct pollfd p = { bus->fd, POLLIN, 0 };
+		if (bus->fd < 0 || poll(&p, 1, 0) <= 0 || !(p.revents & POLLIN))
+			break;
+		Msg *m = receive(bus);
+		if (!m)
+			break;
+		if (m->type == M_SIGNAL)
+			queue_signal(bus, m);
+		else if (m->type == M_CALL)
+			incoming_call(bus, m);
+		else
+			msg_free(m);
+	}
+	while (bus->nqueue) {
+		Msg *m = bus->queue[0];
+		memmove(bus->queue, bus->queue + 1, sizeof *bus->queue * (size_t)(bus->nqueue - 1));
+		bus->nqueue--;
+		if (m->type != M_SIGNAL) {
+			msg_free(m);
+			continue;
+		}
+		int64_t args = read_body(m->raw + m->body_at, m->body_len, m->swap, m->sig, m->fds, m->nfds);
+		if (!args) {
+			msg_free(m);
+			continue;
+		}
+		msg_free(bus->signal);
+		bus->signal = m;
+		return args;
+	}
+	return 0;
+}
+
+/* signals asked for (a match rule), to be read with cby_dbus_take_signal:
+ * not handed to a loop, so a window's loop doesn't take them first.
+ * Whether the bus took the rule. */
+int cby_dbus_ask_for(int64_t id, const char *iface, const char *member)
+{
+	Bus *bus = bus_of(id);
+	char rule[600];
+	snprintf(rule, sizeof rule, "type='signal',interface='%s',member='%s'", iface, member);
+	int64_t msg = cby_dbus_message_new("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch");
+	cby_dbus_add_str(msg, rule);
+	int64_t answer = send_call(bus, out_of(msg));
+	cby_dbus_message_free(msg);
+	if (!answer)
+		return 0;
+	cby_json_release(answer);
+	return 1;
+}

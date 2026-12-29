@@ -18,6 +18,8 @@ use shell
 // ---- the C side (runtime/desktop.c)
 
 extern long cby_desktop_notify str app, str title, str body, long replaces
+extern long cby_desktop_notify_with str app, str title, str body, long replaces, str actions
+extern long cby_desktop_next_action void
 extern int cby_desktop_open str what
 extern int cby_desktop_share str path, str title
 extern void cby_desktop_set_app_name str name
@@ -55,6 +57,46 @@ long desktop.notify_numbered const str &Title, const str &Body {
 // progress "37%", say. Its number, which may be a new one.
 long desktop.notify_again long Number, const str &Title, const str &Body {
 	return cby_desktop_notify "", Title, Body, Number
+}
+
+// A notification that does something when it's clicked, with buttons of
+// its own: Actions are each a key and its label, one after the other
+// ({"default", "Open", "reply", "Reply"}). "default" is a click on the
+// notification itself (it has no button). Which was chosen comes from
+// desktop.next_action. Its number (0: it wasn't shown); Replaces, the
+// number of one to change in place (0: a new one). On a phone, its
+// buttons are Android's, and a tap on either opens the app first.
+long desktop.notify_with const str &Title, const str &Body, const list str &Actions, long Replaces {
+	return cby_desktop_notify_with "", Title, Body, Replaces, Actions.join("\x1f")
+}
+
+// The action chosen on one of the program's notifications since it last
+// asked: a desktop.notice_action, with Number "" (or 0) if none was.
+// Ask now and then (a window's timer, a loop): on a computer, the program
+// must still be running when it's chosen; on a phone, choosing it opens
+// the app, which is then told.
+desktop.notice_action desktop.next_action {
+	desktop.notice_action A
+	long Length = cby_desktop_next_action
+	if Length == 0 {
+		return A
+	}
+	str Text = " ".repeat(Length)
+	address char Room = addresses.of_text Text
+	cby_desktop_take_text Room
+	list str F = Text.split "\t"
+	if F.length >= 2 && F[0].is_number {
+		A.Number = F[0].to_long
+		A.Key = F[1].copy
+	}
+	return A
+}
+
+// an action chosen on a notification: its number (as notify_with gave
+// it; 0 for none) and the action's key ("default": it was clicked)
+struct desktop.notice_action {
+	long Number
+	str Key
 }
 
 // The name notifications say they're from. Without it, a compiled
