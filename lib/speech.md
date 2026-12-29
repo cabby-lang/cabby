@@ -5,12 +5,12 @@ use speech
 ```
 
 Text said aloud by the computer, in a voice, a language and a speed of
-the program's choosing, or saved into a sound file. The same on Linux
-and on a Mac.
+the program's choosing, or saved into a sound file. The same on Linux,
+on a Mac and on an Android phone.
 
-| | Linux | macOS |
-|---|---|---|
-| said by | `espeak-ng` (or the older `espeak`, or Speech Dispatcher's `spd-say`): the first the computer has | its own voices, with `say` |
+| | Linux | macOS | Android |
+|---|---|---|---|
+| said by | `espeak-ng` (or the older `espeak`, or Speech Dispatcher's `spd-say`): the first the computer has | its own voices, with `say` | Android's own text-to-speech: eSpeak NG's engine (`com.reecedunn.espeak`, from F-Droid or the Play Store) if it's installed, which has Latin and Ancient Greek and says them as espeak-ng does; otherwise the phone's usual engine (Google's has neither) |
 
 <!-- check -->
 ```cabby
@@ -37,6 +37,7 @@ int main {
 | `bool speech.say Text` | says it aloud in the usual voice, waiting until it's said: `true` if it was |
 | `bool speech.save Text, Path` | saves it said into a sound file (WAV) |
 | `bool speech.can_speak` | `true` if there's something here to say it with |
+| `bool speech.can_speak_language Code` | `true` if there's a voice for that language (`"la"`, `"grc"`): espeak-ng's list of them, or on a phone, Android's engines |
 | `list str speech.voices` | the voices there are, for `set_voice` |
 
 ## speech.speaker
