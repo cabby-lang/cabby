@@ -260,7 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
-| 1.135.0 | 30 December | a finger drawn up or down a text area, list, table or scrolling column scrolls it (and flings); a tap is still the caret's, held still first it chooses words; a frame that waits long to be shown, said |
+| 1.135.0 | 30 December | a finger drawn up or down a text area, list, table or scrolling column scrolls it (and flings); a tap is still the caret's, held still first it chooses words; a frame that waits long to be shown, said; a crash's backtrace; the desktop libraries' questions stopped after 2 s unanswered |
 | 1.134.0 | 30 December | a compiled library's lists, structs and objects cross: extern cabby (Cabby's own values, as compiled code lays them out); the header's structs, enums and constants as written, its objects holding the library's own; a panic inside it caught by else; in Cabemu, the interactive session's inputs marked (OSC 133), each a card; use widgets (a window on the desktop, under the windows); desktop.launch_with |
 | 1.129.0 | 29 December | speech on a phone: Android's text-to-speech, eSpeak NG's engine first (Latin, Ancient Greek); speech.can_speak_language |
 | 1.128.0 | 29 December | --app-dialer: the phone's default phone app, with its own call screen (calls.in_call, calls.answer, calls.decline, calls.hang_up, calls.set_muted, calls.set_speaker, calls.set_held, calls.press_key, calls.swap); a ringing call full screen over the lock screen, the screen off near the ear |
@@ -4189,6 +4189,13 @@ half a second, then drawn, chooses words. And a gui window's frame that
 waits 400 ms or more to be shown is said on stderr (once a second at
 most): a window that seems frozen while its program runs on may be
 waiting on its compositor to say it can draw again.
+A crash (an invalid memory access) says where it was, a backtrace after
+its panic line. And the questions the desktop libraries ask by running a
+program (the volume from wpctl, the brightness, the Wi-Fi, the printers
+from lpstat) are stopped if there's no answer in 2 seconds, said on
+stderr, and that program's not asked again for a minute: a stuck sound
+server or print server had frozen cabbar's control centre, which asks
+every couple of seconds, with its clicks unheard.
 
 *Version 1.134.0.* A compiled library takes and gives most of what a
 program passes about: lists (and lists of lists), structs with text,

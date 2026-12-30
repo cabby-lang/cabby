@@ -60,6 +60,11 @@ check "no notification server" "CABBY_DESKTOP_AS=linux DBUS_SESSION_BUS_ADDRESS=
 shown: false
 opened: true"
 
+# a program that hangs (wpctl, its sound server stuck): stopped, said, rested
+check "a question that hangs: stopped" "CABBY_DESKTOP_AS=linux CABBY_TOOLS=$DIR/hung" hung \
+	"cabby: 'wpctl get-volume @DEFAULT_AUDIO_SINK@' gave no answer in 2 s: stopped (and not asked again for a minute)
+level: -1 -1 in time: true"
+
 # ---- the volume, by each way there is of setting it
 T=$DIR/tools
 STATE=$TMP/state
