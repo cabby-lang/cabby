@@ -263,11 +263,12 @@ newest Cabby and runs its tests).
   - [x] *Cabemu (cabby-lang/cabemu), in cabbar's look: each command a
     card, the input line apart. Pseudo-terminals (`in_terminal`), text
     typed as text (`on_text`) and the clipboard: 1.86.0.*
-  - [ ] The input card kept for a program that marks its prompt (OSC
+  - [x] The input card kept for a program that marks its prompt (OSC
     133, as Cabemu's bash does): Cabby's REPL marking its own, and a
     shell over ssh whose `.bashrc` has the marks (Cabemu offering the
     line), each line sent to it a command with its own time, the session
     round them. Full-screen programs (vim, top) stay in the output card.
+    *Done (1.134.0): Cabemu's sessions, cabby-lang/cabemu.*
 - [x] A chord chart generator, written entirely in Cabby: a chord's name
   (G, Am7, D/F#, Cadd9...) to its diagram (the strings and frets, the
   fingers, open and muted strings, a barre, the fret it starts at),

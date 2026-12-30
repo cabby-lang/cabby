@@ -1791,6 +1791,12 @@ buttons, switches, and its icons, all following the desktop's look as it
 changes (Cabby style, minimal, light or dark). The reference page is
 `lib/look.md`.
 
+**Widgets: `use widgets`.** A program's own small window on the desktop,
+under the windows (a clock, a note, a month's calendar):
+`widgets.place self, "top right"` in `build` makes the window one, where
+the program says or where Cabpatch's `cabpatch.widget` puts it
+(`CABBY_WIDGET_AT`). The reference page is `lib/widgets.md`.
+
 **Network drives: `use shares`.** `shares.connect "smb://nas/Music",
 User, Password` reaches a folder a NAS, Windows or Samba shares, with
 nothing mounted (so on a phone too): `entries` lists a folder,
