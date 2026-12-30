@@ -115,6 +115,7 @@ and the rest is the phone's alone (false, or nothing, there).
 |---|---|
 | `desktop.apps` | Every app that can be opened, A to Z: a `desktop.app` each, with `Name`, `Id` (`"package/activity"` on a phone; the `.desktop` file's name on a computer) and `Icon` (a PNG drawn once from the app's icon, or the desktop's icon file; `""` if none is found). |
 | `desktop.launch Id` | That app opened: `true` if it was. |
+| `desktop.launch_with Id, What` | That app opened with something: a web address it shows (`desktop.launch_with "org.cabby.cabweb", "https://duckduckgo.com/?q=lute"`, a browser given a search), or a file it opens. On a phone the app's asked to view it (and if it can't, whatever Android opens it with); on a computer its `.desktop` file's command is run with it. `true` if it was. |
 | `desktop.app_info Id` | Android's page for it (storage, permissions, Force stop). |
 | `desktop.uninstall Id` | Taken off the phone, Android asking first. |
 | `desktop.read_package Path` | An app's file (an `.apk`) read, as a `desktop.package_file`: its `Name`, `Id`, `Version` (and its `Number`), `Icon` (a PNG file), whether it's `Installed` already (`InstalledVersion`, `InstalledNumber`), and `SameSigner`: `"yes"` if it's signed by the same as the one on the phone, so it can go over it; `"no"` if not, so Android won't; `""` if it can't be told. An empty `Id` if it isn't one. |

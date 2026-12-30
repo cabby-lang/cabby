@@ -3078,7 +3078,16 @@ static char *computer_shared(int publishing, const char *arg)
 
 /* an app opened by its .desktop file's Exec (its %f, %u and the rest left
  * out), on its own, not waited for */
+static int computer_launch_with(const char *id, const char *with);
+
 static int computer_launch(const char *id)
+{
+	return computer_launch_with(id, NULL);
+}
+
+/* with: what it's given (a web address, a file), in place of the Exec
+ * line's %u, %U, %f or %F (or after it, if it has none); NULL: nothing */
+static int computer_launch_with(const char *id, const char *with)
 {
 	char dirs[8192];
 	data_dirs(dirs, sizeof dirs);
@@ -3087,16 +3096,44 @@ static int computer_launch(const char *id)
 		char path[8192], name[1024], exec[2048], icon[1024];
 		snprintf(path, sizeof path, "%.*s/applications/%s", (int)n, p, id);
 		if (!strchr(id, '/') && desktop_entry(path, name, exec, icon, sizeof name)) {
-			char cmd[2048];
+			char cmd[4096];
 			size_t k = 0;
+			bool given = false;
 			for (const char *c = exec; *c && k + 1 < sizeof cmd; c++) {
 				if (*c == '%' && c[1]) {
 					c++;
 					if (*c == '%')
 						cmd[k++] = '%';
+					else if (with && !given && strchr("uUfF", *c)) {
+						/* (quoted for the shell: '...', a ' in it '\'') */
+						given = true;
+						cmd[k++] = '\'';
+						for (const char *w = with; *w && k + 5 < sizeof cmd; w++) {
+							if (*w == '\'') {
+								memcpy(cmd + k, "'\\''", 4);
+								k += 4;
+							} else {
+								cmd[k++] = *w;
+							}
+						}
+						cmd[k++] = '\'';
+					}
 					continue;
 				}
 				cmd[k++] = *c;
+			}
+			if (with && !given && k + 4 < sizeof cmd) {
+				cmd[k++] = ' ';
+				cmd[k++] = '\'';
+				for (const char *w = with; *w && k + 5 < sizeof cmd; w++) {
+					if (*w == '\'') {
+						memcpy(cmd + k, "'\\''", 4);
+						k += 4;
+					} else {
+						cmd[k++] = *w;
+					}
+				}
+				cmd[k++] = '\'';
 			}
 			cmd[k] = 0;
 			pid_t pid = fork();
@@ -3164,6 +3201,15 @@ int64_t cby_desktop_phone(const char *what, const char *arg)
 		return give_text(computer_apps());
 	if (strcmp(what, "launch") == 0)
 		return give_copy(arg && computer_launch(arg) ? "1" : "");
+	if (strcmp(what, "launch with") == 0 && arg) {
+		/* "ID<tab>WHAT" */
+		const char *tab = strchr(arg, '\t');
+		if (!tab)
+			return give_copy("");
+		char id[1024];
+		snprintf(id, sizeof id, "%.*s", (int)(tab - arg), arg);
+		return give_copy(computer_launch_with(id, tab + 1) ? "1" : "");
+	}
 	if (strcmp(what, "publish") == 0 || strcmp(what, "published") == 0)
 		return give_text(computer_shared(what[7] == 0, arg ? arg : ""));
 	/* (notices: a computer has none, but a test's pretend ones, from

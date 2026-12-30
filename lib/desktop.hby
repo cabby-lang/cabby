@@ -326,6 +326,14 @@ bool desktop.launch const str &Id {
 	return desktop_phone("launch", Id) == "1"
 }
 
+// An app opened with something, by its id: a web address it shows (a
+// browser given a search), or a file it opens. On a phone, that app's
+// asked to view it (and if it can't, what Android opens it with); on a
+// computer, its .desktop file's command run with it. true if it was.
+bool desktop.launch_with const str &Id, const str &What {
+	return desktop_phone("launch with", Id + "\t" + What) == "1"
+}
+
 // an app's file (an .apk), as read on a phone: what it is, and whether
 // it's on the phone already
 struct desktop.package_file {

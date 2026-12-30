@@ -260,7 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
-| 1.134.0 | 30 December | a compiled library's lists, structs and objects cross: extern cabby (Cabby's own values, as compiled code lays them out); the header's structs, enums and constants as written, its objects holding the library's own; a panic inside it caught by else; in Cabemu, the interactive session's inputs marked (OSC 133), each a card |
+| 1.134.0 | 30 December | a compiled library's lists, structs and objects cross: extern cabby (Cabby's own values, as compiled code lays them out); the header's structs, enums and constants as written, its objects holding the library's own; a panic inside it caught by else; in Cabemu, the interactive session's inputs marked (OSC 133), each a card; use widgets (a window on the desktop, under the windows); desktop.launch_with |
 | 1.129.0 | 29 December | speech on a phone: Android's text-to-speech, eSpeak NG's engine first (Latin, Ancient Greek); speech.can_speak_language |
 | 1.128.0 | 29 December | --app-dialer: the phone's default phone app, with its own call screen (calls.in_call, calls.answer, calls.decline, calls.hang_up, calls.set_muted, calls.set_speaker, calls.set_held, calls.press_key, calls.swap); a ringing call full screen over the lock screen, the screen off near the ear |
 | 1.127.1 | 29 December | phonelink: the phone found again on the network when the router gives it another address; a text box's dot can be chosen (look.text_box.Dot) |
@@ -4194,6 +4194,11 @@ from the interpreter take a quarter of a second.
 In Cabemu, the interactive session marks its prompts and each input as
 bash marks its commands there (OSC 133: a prompt; a further line's; an
 input running; done, and whether it worked), so each is a card of its own.
+`use widgets` makes a program's own window a widget on the desktop, under
+the windows, where Cabpatch puts it (`cabpatch.widget`, telling it with
+`CABBY_WIDGET_AT`). `desktop.launch_with` opens an app with something: a web
+address it shows (Cabpatch Home's search bar, searching in CabWeb), or a
+file it opens.
 
 ## Along the way (dates not recorded)
 
