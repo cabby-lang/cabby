@@ -1,0 +1,30 @@
+// A finger drawn up a text area longer than it shows scrolls it (it
+// doesn't move the caret); a tap still puts the caret where it's tapped.
+use gui
+
+object scroller : gui.window {
+	gui.text_area Area
+	void build {
+		set_title "Scroll"
+		set_size 400, 300
+		Area = add_text_area
+		str T = ""
+		for i in 80 {
+			T += "line " + i.text + "\n"
+		}
+		Area.set_text T
+		gui.button Where = add_button "Where"
+		Where.on_click where
+	}
+	// the caret's line
+	void where {
+		str Before = Area.cursor > 0 ? Area.text[0 to Area.cursor - 1] : ""
+		print "caret on line " + (Before.split("\n").length - 1).text + "\n"
+	}
+}
+
+int main {
+	scroller W
+	W.run
+	return 0
+}
