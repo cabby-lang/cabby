@@ -298,9 +298,13 @@ grows to meet it.
   very simple animations (a window sliding to its place, a fade), but
   everything a tiling window manager needs (tiling, workspaces, floating
   windows, fullscreen, several screens, keys of your own).
-  - [ ] *Cabby programs and scripts as its widgets (a bar, a clock, a
+  - [x] *Cabby programs and scripts as its widgets (a bar, a clock, a
     launcher) and its settings: a settings window, which most tiling
-    window managers lack, changing what's on screen as it's changed.*
+    window managers lack, changing what's on screen as it's changed.
+    Done (1.134.0): `use widgets` and `cabpatch.widget` (Cabpatch's
+    clock, month, note and system, and your own), Cabsettings' Widgets
+    page; and Cabpatch Home's widgets on a phone, a search bar for CabWeb
+    among them.*
   - [x] *What it asks of Cabby (1.81.0): a C library of the system's
     (`extern library "wlroots-0.19"`); callbacks C keeps (a listener's
     `notify`, a struct's field); structs as C lays them out, `offsetof`,
