@@ -30,7 +30,7 @@ A share's address is `smb://server/share`. The server can be a name or an addres
 
 It's libsmb2's (Ronnie Sahlberg's, under the LGPL), loaded as it's first needed:
 
-- **On a computer:** the system's: `libsmb2` on Arch and Homebrew, `libsmb2-6` (or `-4`) on Debian. `CABBY_LIBSMB2` can name a file of its own.
+- **On a computer:** the system's: `libsmb2` on Arch, `libsmb2-6` (or `-4`) on Debian. A Mac has no package of it (Homebrew hasn't one): `tools/build-libsmb2.sh`, in Cabby's source, builds it and installs it in `/usr/local`, where it's found. `CABBY_LIBSMB2` can name a file of its own.
 - **On a phone:** the app's own, which `make android` builds.
 
 `shares.can_use` says whether it's there.
