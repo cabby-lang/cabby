@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.135.1 (2026-12-30).*
+*For Cabby 1.136.0 (2026-12-31).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -7383,8 +7383,9 @@ compiled: a loop that took the interpreter three seconds takes a third
 of a second.
 
 What crosses into a compiled library is most of what a program passes
-about: numbers, `bool`, `char`, `str`; lists, and lists of lists; structs
-(with text, lists and arrays inside them); and the library's own objects.
+about: numbers, `bool`, `char`, `str`; lists, and lists of lists;
+lookups; structs (with text, lists and arrays inside them); and the
+library's own objects, lists of them, and those made from each other.
 A library like this one:
 
 ```cabby
@@ -7451,14 +7452,37 @@ stays in the library, and only its address crosses, so a method called a
 million times costs very little: keep what a library works on in its
 objects, and call their methods.
 
+Objects made from others cross as they are. A library with a `shape`, and
+a `circle` and a `square` made from it, has all three in its header, the
+header's `circle` made from its `shape` too:
+
+```cabby
+use local lib/families
+
+void main {
+	shape S = make_shape "circle"    // a circle, given back as a shape
+	println S.area                   // the circle's area, not a shape's
+	list shape All = two_shapes
+	println total_area(All)
+}
+```
+
+Each method is the one of what the object is, wherever it's called from,
+and each object is dropped as what it is (its destructors, then its
+shape's). A list of them crosses as a list of their addresses: given, the
+library has them; lent, it reads them; given back, each is held by one of
+the header's. A lookup crosses as it is, every key and value, made again
+on the other side.
+
 A panic inside the library is caught by an `else` around the call, as
 any other is ([Chapter 38](#chapter-38-a-classs-marks)), and what the
 library had made by then is dropped, its destructors run.
 
 What doesn't cross yet, `cabby` says as it builds, and leaves out of the
-header (it's still there for the library's own use): a lookup; an object
-of another library's (`json`, say), or one made from another or into
-others; an array on its own (inside a struct it crosses); and a handler.
+header (it's still there for the library's own use): an object of
+another library's (`json`, say), or one made from more than one; a list
+of the library's objects lent for changing; an array on its own (inside
+a struct it crosses); and a handler.
 The header is made again whenever the library is: it isn't for changing
 by hand.
 
@@ -7473,8 +7497,9 @@ by hand.
   functions are declared with `extern`.
 * `cabby -c --library mylib.cby` compiles a library of Cabby code once,
   into `lib/`; `use local lib/mylib` runs its functions and its objects'
-  methods compiled, in the interpreter too. Lists, structs and its
-  objects cross; a panic inside it is caught by `else`.
+  methods compiled, in the interpreter too. Lists, lookups, structs, its
+  objects (made from each other too) and lists of them cross; a panic
+  inside it is caught by `else`.
 
 #### Try this
 

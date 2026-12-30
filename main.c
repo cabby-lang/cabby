@@ -368,6 +368,8 @@ int main(int argc, char **argv)
 	}
 
 	prog = parse_program(&arena, path, library_dirs(&arena));
+	if (library && !diag_error_count())
+		parse_add_library_makers(prog);
 	if (diag_error_count()) {
 		rc = 1;
 		goto done;

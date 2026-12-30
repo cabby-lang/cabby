@@ -478,15 +478,21 @@ static bool extern_type_ok(Type *t, bool is_param)
 }
 
 /* `extern cabby` (a library compiled by Cabby): what crosses as Cabby lays
- * it out. Inside a list, an array or a struct: numbers, bools, chars, strs,
- * lists, arrays, structs and unions of those */
+ * it out. Inside a list, an array, a lookup or a struct: numbers, bools,
+ * chars, strs, addresses (a library's objects, in a list of them), lists,
+ * arrays, lookups, structs and unions of those */
 static bool cabby_value_ok(const Type *t)
 {
 	switch (t->kind) {
-	case TY_BOOL: case TY_INT: case TY_FLOAT: case TY_STR:
+	case TY_BOOL: case TY_INT: case TY_FLOAT: case TY_STR: case TY_ADDRESS:
 		return true;
 	case TY_LIST: case TY_ARRAY:
 		return cabby_value_ok(t->inner);
+	case TY_LOOKUP:
+		/* (made and read by the runtime's own lookups: keys of text,
+		 * whole numbers, chars and bools) */
+		return (t->key->kind == TY_STR || t->key->kind == TY_INT || t->key->kind == TY_BOOL) &&
+		       cabby_value_ok(t->inner);
 	case TY_OBJECT:
 		if (t->obj->kind == OBJ_UNION)
 			return true;
@@ -559,8 +565,9 @@ static void resolve_signature(Checker *C, FnDecl *fn)
 				       fn->is_extern ? "parameters" : "a Cabby function's parameters");
 		if (fn->is_cabby) {
 			if (!type_is_error(t) && !sema_cabby_type_ok(t, true))
-				sema_error(p->type->loc, "an 'extern cabby' function takes numbers, bool, char, str, lists, arrays and "
-					   "structs of those, addresses, and references to them, not '%s'", ts(t));
+				sema_error(p->type->loc, "an 'extern cabby' function takes numbers, bool, char, str, lists, arrays, "
+					   "lookups (of text, whole numbers, chars or bools) and structs of those, addresses, and references "
+					   "to them, not '%s'", ts(t));
 		} else if (fn->is_extern && !type_is_error(t) && t->kind != TY_HANDLER && !extern_type_ok(t, true))
 			sema_error(p->type->loc, "extern functions can take numbers, bool, char, str (passed as a C "
 				   "string) or references to numbers, not '%s'", ts(t));
@@ -568,8 +575,8 @@ static void resolve_signature(Checker *C, FnDecl *fn)
 	Type *r = resolve_type(C, fn->ret, RT_ALLOW_VOID, "return types");
 	if (fn->is_cabby) {
 		if (!type_is_error(r) && !sema_cabby_type_ok(r, false))
-			sema_error(fn->ret->loc, "an 'extern cabby' function gives back numbers, bool, char, str, lists, arrays "
-				   "and structs of those, an address, or nothing, not '%s'", ts(r));
+			sema_error(fn->ret->loc, "an 'extern cabby' function gives back numbers, bool, char, str, lists, arrays, "
+				   "lookups and structs of those, an address, or nothing, not '%s'", ts(r));
 	} else if (fn->is_extern && !type_is_error(r) && !extern_type_ok(r, false))
 		sema_error(fn->ret->loc, "extern functions can only return numbers, bool, char, str (C's text, copied) or void");
 	fn->ret_type = r;

@@ -284,6 +284,19 @@ size_t rt_usable_size(void *p);    /* the real size of a block from malloc */
 #define CBY_STR_STATIC ((int64_t)1 << 62)
 typedef struct { char *data; int64_t len; } cby_str;
 
+/* Compiled programs' lookups: { keys, vals, dead, index, n, len, cap, icap }.
+ * Keys and values are stored in place, ksize and vsize bytes each; n
+ * positions are in use or dead (removed), len of them in use. (The
+ * interpreter makes and reads them too, for a library compiled by Cabby.) */
+typedef struct {
+	char *keys, *vals;
+	uint8_t *dead;
+	int32_t *index;   /* position + 1; 0 empty; -1 removed */
+	int64_t n, len, cap, icap;
+} cby_lookup;
+int64_t cby_lookup_put(cby_lookup *l, int kind, int64_t ksize, int64_t vsize, const void *key, uint8_t *is_new);
+void cby_lookup_free(cby_lookup *l, int kind, int64_t ksize);
+
 void    cby_rt_init(void);                                  /* stack-overflow handler */
 int     cby_rt_finish(int status);                          /* flush output; returns status */
 void    cby_str_dup(cby_str *dst, const char *data, int64_t len);   /* owned copy */

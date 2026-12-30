@@ -2040,12 +2040,7 @@ _Noreturn void rt_lookup_missing_str(const char *key, int64_t len, const char *f
 /* Compiled programs' lookups: { keys, vals, dead, index, n, len, cap, icap }.
  * Keys and values are stored in place, ksize and vsize bytes each; n
  * positions are in use or dead (removed), len of them in use. */
-typedef struct {
-	char *keys, *vals;
-	uint8_t *dead;
-	int32_t *index;   /* position + 1; 0 empty; -1 removed */
-	int64_t n, len, cap, icap;
-} cby_lookup;
+/* (cby_lookup: rt.h) */
 
 
 /* A whole-number key's bits (bool and char too), zero-extended */

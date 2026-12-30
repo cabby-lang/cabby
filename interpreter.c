@@ -1865,6 +1865,21 @@ static Value decode(const Type *t, const unsigned char *src)
 
 typedef struct { char *data; int64_t len, cap; } NativeList;
 
+/* a lookup's key's kind, as the runtime's lookups say it */
+static int native_key_kind(const Type *k)
+{
+	if (k->kind == TY_STR)
+		return RT_KEY_STR;
+	if (k->kind == TY_BOOL)
+		return RT_KEY_BOOL;
+	if (k->is_char)
+		return RT_KEY_CHAR;
+	return k->is_signed ? RT_KEY_INT : RT_KEY_UINT;
+}
+
+static void to_native(const Type *t, const Value *v, unsigned char *dst);
+static void native_drop(const Type *t, unsigned char *p);
+
 static void to_native(const Type *t, const Value *v, unsigned char *dst)
 {
 	switch (t->kind) {
@@ -1882,6 +1897,27 @@ static void to_native(const Type *t, const Value *v, unsigned char *dst)
 			n.data = rt_alloc_zeroed((size_t)(es * (uint64_t)l->len));
 			for (int64_t i = 0; i < l->len; i++)
 				to_native(t->inner, &l->items[i], (unsigned char *)n.data + (uint64_t)i * es);
+		}
+		memcpy(dst, &n, sizeof n);
+		return;
+	}
+	case TY_LOOKUP: {
+		/* (made by the runtime's own lookups, which the compiled code's
+		 * are: each key put, a copy kept, and its value laid out there) */
+		const Lookup *k = v->as.lk;
+		cby_lookup n;
+		memset(&n, 0, sizeof n);
+		int kind = native_key_kind(t->key);
+		int64_t ks = (int64_t)type_size(t->key), vs = (int64_t)type_size(t->inner);
+		unsigned char key[64];
+		for (int64_t p = 0; k && p < k->n; p++) {
+			if (k->dead[p])
+				continue;
+			to_native(t->key, &k->keys[p], key);
+			uint8_t is_new;
+			int64_t at = cby_lookup_put(&n, kind, ks, vs, key, &is_new);
+			native_drop(t->key, key);
+			to_native(t->inner, &k->vals[p], (unsigned char *)n.vals + at * vs);
 		}
 		memcpy(dst, &n, sizeof n);
 		return;
@@ -1942,6 +1978,24 @@ static Value from_native(const Type *t, const unsigned char *src)
 				a->elems[i] = from_native(t->inner, src + i * es);
 		return (Value){ .kind = V_ARRAY, .as.arr = a };
 	}
+	case TY_LOOKUP: {
+		/* (its entries in their order, each key and value made again) */
+		cby_lookup n;
+		memcpy(&n, src, sizeof n);
+		Lookup *k = rt_alloc_zeroed(sizeof *k);
+		int64_t ks = (int64_t)type_size(t->key), vs = (int64_t)type_size(t->inner);
+		for (int64_t p = 0; p < n.n; p++) {
+			if (n.dead[p])
+				continue;
+			Value key = from_native(t->key, (const unsigned char *)n.keys + p * ks);
+			bool is_new;
+			int64_t at = lk_put(k, &key, &is_new);
+			if (key.kind == V_STR && !key.as.s->is_static && key.as.s != &empty_str)
+				str_unblock(key.as.s);
+			k->vals[at] = from_native(t->inner, (const unsigned char *)n.vals + p * vs);
+		}
+		return (Value){ .kind = V_LOOKUP, .as.lk = k };
+	}
 	case TY_OBJECT:
 		if (t->obj->kind == OBJ_STRUCT) {
 			ObjectInfo *o = t->obj;
@@ -1983,6 +2037,17 @@ static void native_drop(const Type *t, unsigned char *p)
 		uint64_t es = type_size(t->inner);
 		for (uint64_t i = 0; i < t->len; i++)
 			native_drop(t->inner, p + i * es);
+		return;
+	}
+	case TY_LOOKUP: {
+		cby_lookup n;
+		memcpy(&n, p, sizeof n);
+		int64_t ks = (int64_t)type_size(t->key), vs = (int64_t)type_size(t->inner);
+		for (int64_t i = 0; i < n.n; i++)
+			if (!n.dead[i])
+				native_drop(t->inner, (unsigned char *)n.vals + i * vs);
+		cby_lookup_free(&n, native_key_kind(t->key), ks);
+		memset(p, 0, sizeof n);
 		return;
 	}
 	case TY_OBJECT:
@@ -3866,7 +3931,7 @@ static Value call_extern(Interp *I, Expr *e, FnDecl *fn)
 static bool native_agg(const Type *t)
 {
 	switch (t->kind) {
-	case TY_STR: case TY_LIST: case TY_ARRAY:
+	case TY_STR: case TY_LIST: case TY_ARRAY: case TY_LOOKUP:
 		return true;
 	case TY_OBJECT:
 		return t->obj->kind != OBJ_OBJECT;

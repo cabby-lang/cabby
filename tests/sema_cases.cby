@@ -1284,7 +1284,18 @@ int main {
 
 ### err_extern_cabby_lookup
 // expect: an 'extern cabby' function takes numbers, bool, char, str, lists
-extern cabby void f const lookup str int &L
+object box {
+	int N
+}
+extern cabby void f const lookup str box &L
+int main {
+	return 0
+}
+
+### ok_extern_cabby_lookups
+// expect: ok
+use addresses
+extern cabby lookup str list int f const lookup long str &L, list address Them
 int main {
 	return 0
 }
