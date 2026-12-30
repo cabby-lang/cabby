@@ -5369,8 +5369,20 @@ static void show(int64_t win)
 {
 	win = top_of(win);
 	draw_window(win);
-	if (items[win - 1].r)
+	if (items[win - 1].r) {
+		/* (a frame that waited long to be shown: said, on stderr, as a
+		 * window that seems frozen may be waiting on its compositor to
+		 * say it can draw again; once a second at most) */
+		static Uint64 said_at;
+		Uint64 t0 = SDL_GetTicks();
 		SDL_RenderPresent(items[win - 1].r);
+		Uint64 took = SDL_GetTicks() - t0;
+		if (took >= 400 && !scripted() && SDL_GetTicks() - said_at >= 1000) {
+			said_at = SDL_GetTicks();
+			fprintf(stderr, "cabby gui: a frame waited %llu ms to be shown (window \"%s\"): waiting on the compositor?\n",
+				(unsigned long long)took, items[win - 1].title ? items[win - 1].title : "");
+		}
+	}
 }
 
 /* a picture of the whole window, saved as a PNG file */
