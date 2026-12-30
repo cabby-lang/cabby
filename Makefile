@@ -416,6 +416,7 @@ install: all
 	install -m 755 tools/cabby-mac-app $(DESTDIR)$(PREFIX)/bin/cabby-mac-app
 	install -m 644 lib/*.hby lib/*.md lib/libcabbyrt.a $(DESTDIR)$(PREFIX)/lib/cabby/
 	install -m 644 tools/mac-app.cby $(DESTDIR)$(PREFIX)/lib/cabby/mac-app.cby
+	install -m 755 tools/build-libsmb2.sh $(DESTDIR)$(PREFIX)/lib/cabby/build-libsmb2.sh
 	@# libraries that were renamed or merged (string, stdio, stdlib)
 	rm -f $(addprefix $(DESTDIR)$(PREFIX)/lib/cabby/,string.hby string.md stdio.hby stdio.md stdlib.hby stdlib.md)
 	@# (and sdlgui, which became gui); then native code from before, so none is left over

@@ -100,7 +100,7 @@ static const Need needs[] = {
 	  "libpq5", "postgresql-libs", "libpq", "libpq5", "libpq" },
 	{ "libsmb2", "shares", LOADED, 0, NULL, "libsmb2.so.6 libsmb2.so.4 libsmb2.so.1", "libsmb2.dylib "
 	  "/opt/homebrew/lib/libsmb2.dylib /usr/local/lib/libsmb2.dylib",
-	  "libsmb2-6|libsmb2-4|libsmb2-1", "libsmb2", "libsmb2", "libsmb2", "libsmb2" },
+	  "libsmb2-6|libsmb2-4|libsmb2-1", "libsmb2", "libsmb2", "libsmb2", "" },
 	{ "xz", "archives", LOADED, 1, ".xz archives", "liblzma.so.5", "liblzma.5.dylib /usr/lib/liblzma.5.dylib "
 	  "/opt/homebrew/lib/liblzma.5.dylib",
 	  "liblzma5", "xz", "xz-libs", "liblzma5", "xz" },
@@ -123,6 +123,29 @@ static const Need needs[] = {
 typedef enum { PM_NONE, PM_APT, PM_PACMAN, PM_DNF, PM_ZYPPER, PM_BREW } Manager;
 
 static const char *const pm_names[] = { "none", "apt", "pacman", "dnf", "zypper", "Homebrew" };
+
+/* a need with no package for a package manager, built from its source by
+ * a script of Cabby's instead (in its source's tools/, and installed in
+ * lib/cabby): Homebrew has no libsmb2. What the script builds with is
+ * installed first. */
+typedef struct {
+	const char *need;
+	Manager manager;
+	const char *script;    /* the script's file name */
+	const char *needs;     /* the packages it builds with */
+} FromSource;
+
+static const FromSource from_source[] = {
+	{ "libsmb2", PM_BREW, "build-libsmb2.sh", "cmake" },
+};
+
+static const FromSource *built_from_source(const Need *n, Manager m)
+{
+	for (size_t i = 0; i < sizeof from_source / sizeof from_source[0]; i++)
+		if (from_source[i].manager == m && !strcmp(from_source[i].need, n->name))
+			return &from_source[i];
+	return NULL;
+}
 
 static int on_path(const char *cmd)
 {
@@ -147,6 +170,12 @@ static int on_path(const char *cmd)
  * first there is */
 static Manager manager(void)
 {
+	/* (CABBY_PACKAGE_MANAGER: one named, the tests' stand-in's) */
+	const char *want = getenv("CABBY_PACKAGE_MANAGER");
+	if (want && *want)
+		for (int i = 1; i <= PM_BREW; i++)
+			if (!strcmp(want, pm_names[i]) || (i == PM_BREW && !strcmp(want, "brew")))
+				return (Manager)i;
 #ifdef __APPLE__
 	return on_path("brew") ? PM_BREW : PM_NONE;
 #else
@@ -506,6 +535,8 @@ int packages_missing(const char *prog, const char *const *lib_dirs)
 		default:
 			if (*pk)
 				snprintf(where, sizeof where, "no: %s (%s)", pk, pm_names[m]);
+			else if (built_from_source(n, m))
+				snprintf(where, sizeof where, "no: built from its source (%s has no package for it)", pm_names[m]);
 			else
 				snprintf(where, sizeof where, "no");
 			if (n->optional) {
@@ -682,6 +713,53 @@ static void build_again(const char *libs, int yes)
 		printf("\nBuilding it didn't finish: the messages above say why.\n");
 }
 
+/* one of Cabby's scripts (FromSource's): in its source's tools/, or where
+ * it's installed (lib/cabby, beside bin/cabby) */
+static int find_script(const char *name, char *out, size_t room)
+{
+	char dir[PATH_MAX - 64];
+	struct stat st;
+	if (source_folder(dir, sizeof dir)) {
+		snprintf(out, room, "%s/tools/%s", dir, name);
+		if (stat(out, &st) == 0)
+			return 1;
+	}
+	char exe[PATH_MAX - 64];
+	own_path(exe, sizeof exe);
+	char *slash = strrchr(exe, '/');
+	if (slash) {
+		*slash = 0;
+		snprintf(out, room, "%s/../lib/cabby/%s", exe, name);
+		if (stat(out, &st) == 0)
+			return 1;
+	}
+	return 0;
+}
+
+/* each of a list of packages the package manager knows, the rest said
+ * and left out (one it doesn't know stops Homebrew installing any) */
+static void only_known(Manager m, const char *need, char *pk)
+{
+	char kept[400] = "", word[200];
+	for (const char *p = pk; *p;) {
+		while (*p == ' ')
+			p++;
+		size_t len = strcspn(p, " ");
+		if (!len)
+			break;
+		snprintf(word, sizeof word, "%.*s", (int)len, p);
+		p += len;
+		if (!known_package(m, word)) {
+			printf("%s: %s doesn't know the package '%s' (left out)\n", need, pm_names[m], word);
+			continue;
+		}
+		if (*kept)
+			strncat(kept, " ", sizeof kept - strlen(kept) - 1);
+		strncat(kept, word, sizeof kept - strlen(kept) - 1);
+	}
+	strcpy(pk, kept);
+}
+
 int packages_get(const char *const *what, int nwhat, const char *const *lib_dirs, int yes)
 {
 	Manager m = manager();
@@ -698,6 +776,8 @@ int packages_get(const char *const *what, int nwhat, const char *const *lib_dirs
 		uses_of(prog, uses, sizeof uses, 0);
 	char install[2000] = "";
 	char rebuild[300] = "";
+	char scripts[4][PATH_MAX + 64];   /* (built from source after the packages: FromSource's) */
+	int nscripts = 0;
 	int any = 0, known = 0;
 	for (int i = 0; i < NNEEDS; i++) {
 		const Need *n = &needs[i];
@@ -731,12 +811,29 @@ int packages_get(const char *const *what, int nwhat, const char *const *lib_dirs
 			continue;
 		char pk[400];
 		packages_for(n, m, 1, pk, sizeof pk);
+		const FromSource *fs = !*pk ? built_from_source(n, m) : NULL;
+		if (fs) {
+			/* (built from its source, by Cabby's script, once what it
+			 * builds with is installed) */
+			if (nscripts == 4 || !find_script(fs->script, scripts[nscripts], sizeof scripts[0])) {
+				printf("%s: %s has no package for it, and Cabby's %s (which builds it) wasn't found\n", n->name,
+				       pm_names[m], fs->script);
+				continue;
+			}
+			printf("%-20s built from its source: %s\n", n->name, scripts[nscripts]);
+			nscripts++;
+			snprintf(pk, sizeof pk, "%s", fs->needs);
+		}
 		if (!*pk) {
 			printf("%s: %s has no package for it\n", n->name, pm_names[m]);
 			continue;
 		}
-		printf("%-20s %s\n", n->name, pk);
-		if (strlen(install) + strlen(pk) + 2 < sizeof install) {
+		only_known(m, n->name, pk);
+		if (!*pk && !fs)
+			continue;
+		if (!fs)
+			printf("%-20s %s\n", n->name, pk);
+		if (*pk && strlen(install) + strlen(pk) + 2 < sizeof install && !has_word(install, pk)) {
 			strcat(install, " ");
 			strcat(install, pk);
 		}
@@ -756,12 +853,24 @@ int packages_get(const char *const *what, int nwhat, const char *const *lib_dirs
 		case PM_ZYPPER: snprintf(cmd, sizeof cmd, "%szypper install -y%s", sudo, install); break;
 		default: snprintf(cmd, sizeof cmd, "brew install%s", install); break;
 		}
-		printf("\n    %s\n\n", cmd);
+		if (*install)
+			printf("\n    %s\n", cmd);
+		for (int i = 0; i < nscripts; i++)
+			printf("%s    %s\n", *install || i ? "" : "\n", scripts[i]);
+		putchar('\n');
 		if (!ask("Install them now?", yes))
 			return 1;
-		if (!run(cmd)) {
+		if (*install && !run(cmd)) {
 			printf("\nThe package manager didn't finish: the messages above say why.\n");
 			return 1;
+		}
+		for (int i = 0; i < nscripts; i++) {
+			char sh[PATH_MAX + 96];
+			snprintf(sh, sizeof sh, "'%s'", scripts[i]);
+			if (!run(sh)) {
+				printf("\n%s didn't finish: the messages above say why.\n", scripts[i]);
+				return 1;
+			}
 		}
 	} else if (!*rebuild) {
 		if (prog || nwhat == 1)

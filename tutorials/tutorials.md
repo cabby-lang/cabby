@@ -21043,7 +21043,12 @@ networks...), whether it's here, and the package that has it for this
 system's package manager. `cabby --missing prog.cby` lists only what that
 program needs. `cabby --get prog.cby` (or `cabby --get pdfs`, by name)
 installs it, after showing the command and asking; when the library is
-one built into Cabby, it then offers to build Cabby again.
+one built into Cabby, it then offers to build Cabby again. A package the
+package manager doesn't know is said and left out, not stopping the
+rest. One a system has no package for at all is built from its source by
+a script of Cabby's, installed with it: on a Mac, Homebrew has no
+libsmb2 (for `use shares`), so `cabby --get shares` installs cmake and
+builds it.
 
 **Running a file directly.** With `#!/usr/bin/env cabby` as its first line,
 and `chmod +x prog.cby` once, `./prog.cby` runs it, as a shell script runs.

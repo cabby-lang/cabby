@@ -260,7 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
-| 1.136.1 | 31 December | tools/build-libsmb2.sh: libsmb2 built from its source, for a Mac (Homebrew hasn't one) |
+| 1.136.1 | 31 December | tools/build-libsmb2.sh: libsmb2 built from its source, for a Mac (Homebrew hasn't one), by cabby --get there; an unknown package left out, not stopping the rest |
 | 1.136.0 | 31 December | a compiled library's lookups, objects made from each other, and lists of its objects cross; CABBY_KEYRING=none; a Mac's alarms by their program's name |
 | 1.135.1 | 30 December | the desktop libraries' questions (wpctl, nmcli, lpstat...) stopped after 2 s unanswered, said, and rested a minute; a crash's backtrace; a frame that waits long to be shown, said |
 | 1.135.0 | 30 December | a finger drawn up or down a text area, list, table or scrolling column scrolls it (and flings); a tap is still the caret's, held still first it chooses words |
@@ -4186,6 +4186,13 @@ the dialog's run as a made-up user, with no USB drives.
 (v6.0.0, as the Android build does) and installs it in `/usr/local`,
 where the shares library finds it: Homebrew has no libsmb2, so a Mac had
 none for CabRider's network drives, though the docs said Homebrew's.
+`cabby --missing` says so on a Mac (built from its source), and `cabby
+--get` installs cmake and runs the script, installed with Cabby in
+`lib/cabby`. And a package the package manager doesn't know is said and
+left out, not stopping the rest: one unknown name had Homebrew install
+none of them (OpenSSL, asked for with libsmb2, wasn't installed). Tests:
+`tests/run_packages_tests.sh`, with a stand-in Homebrew
+(`CABBY_PACKAGE_MANAGER`).
 
 *Version 1.136.0.* More crosses into a library compiled by Cabby. A
 lookup crosses as it is, made again on the other side by the runtime's
