@@ -691,6 +691,13 @@ the mouse, as before: a drag on it is a mouse drag (one with only
 `on_hold` takes a finger as its own, so a drag doesn't drag). (gtk windows: not
 yet; their canvases take a finger as the mouse.)
 
+Lists, text areas, tables and scrolling columns longer than they show
+scroll by a finger, with no handler: drawn up or down, what's in them
+moves with it (and flings, lifted while moving). A tap is still a click
+(the caret put there, in a text area), and a finger held still on a text
+area for half a second, then drawn, chooses words, as the mouse dragged
+across them does.
+
 ### Right clicks, drags and drops
 
 A file browser's canvas: a right click for a menu, something dragged

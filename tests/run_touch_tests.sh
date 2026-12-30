@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A finger on a gui window (swipe, tap): taps click, swipes pan and
 # fling on a canvas with on_pan, a pinch reaches on_pinch, and a finger
-# held still reaches on_hold (not a tap). Skipped
+# held still reaches on_hold (not a tap); a long text area scrolled by
+# a finger. Skipped
 # without the gui library.
 #
 # Usage: run_touch_tests.sh ./cabby [run|compile]
@@ -41,6 +42,16 @@ if grep -q "tapped at 60 40" "$TMP/out"; then fail=$((fail+1)); echo "FAIL touch
 check "plain clicked" "a tap on a plain canvas: the mouse's click"
 check "panned past the finger in many steps" "a swipe pans it, and it goes on after (a fling)"
 check "pinched 1.25" "a pinch reaches on_pinch"
+# a finger drawn up a long text area scrolls it (not the caret moved); a tap's still the caret's
+scroll=("$CLI" "$ROOT/tests/touch/scroll.cby")
+if [[ "$MODE" == compile ]]; then
+	"$CLI" -c "$ROOT/tests/touch/scroll.cby" -o "$TMP/scroll" > "$TMP/err" 2>&1 && scroll=("$TMP/scroll")
+fi
+(export CABBY_GUI_SCRIPT="wait 50; tap 100 40; click Where; swipe 100 120 0 -100; pause 600; tap 100 40; click Where; close"; timeout 60 "${scroll[@]}") > "$TMP/out" 2> "$TMP/err"
+check "caret on line 1" "a tap on a text area: the caret there"
+# (the second tap's line: well past the first's, however far a fling goes here)
+if [[ $(grep "^caret on line" "$TMP/out" | tail -1 | awk '{ print $4 }') -ge 4 ]]; then pass=$((pass+1)); else
+	fail=$((fail+1)); echo "FAIL touch ($MODE): a finger drawn up a long text area scrolls it"; sed 's/^/  | /' "$TMP/out"; fi
 # on a phone, a second window's shown over the first, and Back hides it
 stack=("$CLI" "$ROOT/tests/phone/stack.cby")
 if [[ "$MODE" == compile ]]; then

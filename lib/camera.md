@@ -19,7 +19,9 @@ Cabsettings' Camera page sets and any Cabby program can ask for.
 `CABBY_CAMERA_TEST=1` adds a pretend camera, `"test"` ("Test pattern"):
 coloured bars that move, with brightness, contrast, saturation and an
 automatic exposure switch. A program can be tried with it where there's
-no camera, and its tests use it.
+no camera, and its tests use it. `CABBY_CAMERA_TEST=only` lists it alone,
+without this computer's own cameras, so a test sees the same cameras on
+any computer.
 
 <!-- check -->
 ```cabby

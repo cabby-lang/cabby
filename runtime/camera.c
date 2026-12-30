@@ -8,7 +8,8 @@
  * memory, as YUYV (turned into RGBA here) or MJPEG (each a JPEG, read by
  * the images library). Elsewhere (a Mac) there are none yet.
  *
- * CABBY_CAMERA_TEST=1 adds a pretend camera, "test" ("Test pattern"):
+ * CABBY_CAMERA_TEST=1 adds a pretend camera, "test" ("Test pattern"), and
+ * CABBY_CAMERA_TEST=only lists it alone:
  * colored bars that move, with brightness and contrast that change them,
  * for tests and for trying a program with no camera here. */
 
@@ -64,6 +65,9 @@ static const int test_kinds[] = { 1, 1, 1, 2 };      /* 1 a number, 2 a switch *
 static const int test_min[] = { -64, 0, 0, 0 }, test_max[] = { 64, 100, 100, 1 }, test_def[] = { 0, 50, 60, 1 };
 static int test_value[] = { 0, 50, 60, 1 };
 static int test_on(void) { const char *t = getenv("CABBY_CAMERA_TEST"); return t && *t && strcmp(t, "0") != 0; }
+/* (CABBY_CAMERA_TEST=only: the pretend one and none of this computer's,
+ * so a test sees the same cameras on any computer) */
+static __attribute__((unused)) int test_only(void) { const char *t = getenv("CABBY_CAMERA_TEST"); return t && strcmp(t, "only") == 0; }
 
 static int test_index(const char *name)
 {
@@ -117,7 +121,7 @@ static int numbered(const void *a, const void *b)
 int64_t cby_camera_list_length(void)
 {
 	say_reset();
-	DIR *d = opendir("/sys/class/video4linux");
+	DIR *d = test_only() ? NULL : opendir("/sys/class/video4linux");
 	if (d) {
 		char *names[64];
 		int count = 0;

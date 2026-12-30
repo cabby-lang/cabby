@@ -4578,6 +4578,62 @@ static void scroll_by(Item *it, double dy)
 	dirty((int64_t)(it - items) + 1);
 }
 
+/* how far a list, text area, table or scrolling column can scroll: its
+ * content's height and the height it shows (0 0 for anything else) */
+static void scroll_room(Item *it, double *content, double *inner)
+{
+	*content = *inner = 0;
+	if (it->kind == K_LIST) {
+		*content = it->nopts * ROW_H;
+		*inner = it->h - 2;
+	} else if (it->kind == K_TEXT_AREA) {
+		double x, y, w, h;
+		area_inside(it, &x, &y, &w, &h);
+		Wrapped wr = wrap(it->text, w);
+		*content = wr.n * lh();
+		*inner = h;
+		unwrap(&wr);
+	} else if (it->kind == K_TABLE) {
+		*content = it->nrows * ROW_H;
+		*inner = it->h - ROW_H - 2;
+	} else if (it->kind == K_BOX && it->scrolls) {
+		*content = it->content_h;
+		*inner = it->h - 12;
+	}
+}
+
+/* a list, text area, table or scrolling column scrolled dy down */
+static void scroll_item(Item *it, double dy)
+{
+	if (it->kind == K_LIST || it->kind == K_TEXT_AREA) {
+		scroll_by(it, dy);
+		return;
+	}
+	double content, inner;
+	scroll_room(it, &content, &inner);
+	it->scroll += dy;
+	if (it->scroll > content - inner)
+		it->scroll = content - inner;
+	if (it->scroll < 0)
+		it->scroll = 0;
+	items[it->win - 1].dirty = 1;
+}
+
+/* what a finger drawn up or down from here scrolls: the innermost list,
+ * text area, table or scrolling column under it that's longer than it
+ * shows (0: none) */
+static int64_t scroll_target(int64_t id)
+{
+	for (; id; id = items[id - 1].parent) {
+		Item *it = &items[id - 1];
+		double content, inner;
+		scroll_room(it, &content, &inner);
+		if (inner > 0 && content > inner + 0.5)
+			return id;
+	}
+	return 0;
+}
+
 /* ------------------------------------------------------------- drawing */
 
 static int focus_visible = 0;   /* show where the keys go (after Tab) */
@@ -5705,14 +5761,7 @@ static void wheel(int64_t win, double mx, double my, double dy)
 			return;
 		}
 		if (it->kind == K_TABLE || (it->kind == K_BOX && it->scrolls)) {
-			double content = it->kind == K_TABLE ? it->nrows * ROW_H : it->content_h;
-			double inner = it->kind == K_TABLE ? it->h - ROW_H - 2 : it->h - 12;
-			it->scroll -= dy * 3 * lh();
-			if (it->scroll > content - inner)
-				it->scroll = content - inner;
-			if (it->scroll < 0)
-				it->scroll = 0;
-			items[win - 1].dirty = 1;
+			scroll_item(it, -dy * 3 * lh());
 			return;
 		}
 	}
@@ -6578,6 +6627,12 @@ static double fling_vx, fling_vy;  /* points a second */
 static Uint64 touch_at;            /* when it moved last */
 static Uint64 touch_down_at;       /* when it went down */
 static int touch_held;             /* held still long enough: a long press, given */
+/* (a finger on a list, text area, table or scrolling column longer than
+ * it shows: drawn up or down, it scrolls it, and flings; a tap is still a
+ * click; on a text area held still first, it's the mouse from then on,
+ * choosing words, as a mouse dragged across them does) */
+static int touch_scrolls;          /* touch_on is one of those, not a canvas */
+static int touch_choosing;         /* held still on a text area: the mouse's now */
 #define HOLD_MS 500
 static int64_t fling_on;
 static int in_fling;               /* (a pan the fling made, not a finger) */
@@ -6606,8 +6661,12 @@ static int touch_mouse(int64_t win, SDL_Event *e)
 	if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT) {
 		int64_t id = at_top(win, e->button.x, e->button.y);
 		fling_on = 0;
-		if (!touch_takes(id))
-			return 0;
+		touch_scrolls = touch_choosing = 0;
+		if (!touch_takes(id)) {
+			if (items[win - 1].popup || items[win - 1].dialog || !(id = scroll_target(id)))
+				return 0;
+			touch_scrolls = 1;
+		}
 		touch_on = id;
 		touch_win = win;
 		touch_x0 = touch_lx = e->button.x;
@@ -6617,6 +6676,8 @@ static int touch_mouse(int64_t win, SDL_Event *e)
 		touch_at = touch_down_at = SDL_GetTicks();
 		return 1;
 	}
+	if (e->type == SDL_EVENT_MOUSE_MOTION && e->motion.which == SDL_TOUCH_MOUSEID && touch_on && touch_choosing)
+		return 0;
 	if (e->type == SDL_EVENT_MOUSE_MOTION && e->motion.which == SDL_TOUCH_MOUSEID && touch_on) {
 		double x = e->motion.x, y = e->motion.y;
 		if (touch_pinched || nfingers > 1) {
@@ -6637,6 +6698,10 @@ static int touch_mouse(int64_t win, SDL_Event *e)
 			touch_at = now;
 			touch_lx = x;
 			touch_ly = y;
+			if (touch_scrolls) {
+				scroll_item(&items[touch_on - 1], -dy);
+				return 1;
+			}
 			/* (where the finger is, as the mouse would say) */
 			items[touch_on - 1].mouse_x = (int)floor(x - items[touch_on - 1].x);
 			items[touch_on - 1].mouse_y = (int)floor(y - items[touch_on - 1].y);
@@ -6647,6 +6712,12 @@ static int touch_mouse(int64_t win, SDL_Event *e)
 	if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.which == SDL_TOUCH_MOUSEID && e->button.button == SDL_BUTTON_LEFT && touch_on) {
 		int64_t id = touch_on;
 		touch_on = 0;
+		if (touch_choosing) {
+			touch_choosing = 0;
+			return 0;              /* (the mouse's: let go where it is) */
+		}
+		if (touch_scrolls && !touch_panning)
+			touch_held = 0;        /* (held, then lifted, on a list: still a tap) */
 		if (touch_panning) {
 			/* (lifted while moving: it goes on, slowing; held still first: not) */
 			if (SDL_GetTicks() - touch_at < 80 && hypot(fling_vx, fling_vy) > 150.0) {
@@ -6724,7 +6795,17 @@ static void touch_finger(SDL_Event *e)
  * there is (to be looked at again soon) */
 static int touch_tick(void)
 {
-	if (touch_on && !touch_panning && !touch_pinched && !touch_held && nfingers <= 1 &&
+	/* (held still on a text area: put down there, as the mouse is, so the
+	 * finger chooses words as it's drawn on) */
+	if (touch_on && touch_scrolls && !touch_panning && !touch_choosing && nfingers <= 1 &&
+	    touch_on <= nitems && items[touch_on - 1].kind == K_TEXT_AREA) {
+		if (SDL_GetTicks() - touch_down_at < HOLD_MS)
+			return 1;
+		touch_choosing = touch_held = 1;
+		mouse_down(touch_win, touch_x0, touch_y0);
+		return 0;
+	}
+	if (touch_on && !touch_scrolls && !touch_panning && !touch_pinched && !touch_held && nfingers <= 1 &&
 	    touch_on <= nitems && items[touch_on - 1].hold.fn) {
 		if (SDL_GetTicks() - touch_down_at < HOLD_MS)
 			return 1;
@@ -6737,7 +6818,7 @@ static int touch_tick(void)
 	}
 	if (!fling_on)
 		return 0;
-	if (fling_on > nitems || items[fling_on - 1].kind != K_CANVAS || items[fling_on - 1].hidden) {
+	if (fling_on > nitems || items[fling_on - 1].hidden) {
 		fling_on = 0;
 		return 0;
 	}
@@ -6748,7 +6829,10 @@ static int touch_tick(void)
 	touch_at = now;
 	double slow = exp(-dt / 0.33);
 	in_fling = 1;
-	pan_by(fling_on, fling_vx * dt, fling_vy * dt);
+	if (items[fling_on - 1].kind == K_CANVAS)
+		pan_by(fling_on, fling_vx * dt, fling_vy * dt);
+	else
+		scroll_item(&items[fling_on - 1], -fling_vy * dt);
 	in_fling = 0;
 	fling_vx *= slow;
 	fling_vy *= slow;
