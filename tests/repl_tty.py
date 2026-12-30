@@ -13,6 +13,10 @@ CLI = sys.argv[1] if len(sys.argv) > 1 else './cabby'
 pid, fd = pty.fork()
 if pid == 0:
     os.environ['TERM'] = 'xterm-256color'
+    # (an ordinary terminal's session: run in Cabemu, its marks would be in
+    # what's looked at, and its continued lines not indented for you)
+    os.environ.pop('TERM_PROGRAM', None)
+    os.environ.pop('LC_TERMINAL', None)
     os.execv(CLI, [CLI])
 
 def pump(t):
