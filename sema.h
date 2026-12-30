@@ -345,6 +345,7 @@ Type *type_int_named(Arena *a, const Type *base, const char *name);
 bool  type_eq(const Type *a, const Type *b);
 bool  type_is_error(const Type *t);
 bool  type_is_int(const Type *t);       /* integer, char, enum (not bool) */
+bool  sema_cabby_type_ok(const Type *t, bool is_param);   /* crosses into an `extern cabby` function */
 bool  type_is_arith(const Type *t);     /* bool, integers, floats */
 bool  type_is_plain(const Type *t);     /* no str, objects or borrows inside */
 bool  type_is_copy(const Type *t);

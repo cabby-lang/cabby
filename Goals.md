@@ -223,7 +223,7 @@ newest Cabby and runs its tests).
   - [x] *Built ahead of time, beside its header: `libcabbymylib.so`
     (for the interpreter) and `.a` (for `-c`), found by `use local`
     without `CABBY_LIB` (1.133.0).*
-- [ ] Libraries written in Cabby, compiled once, used from the
+- [x] Libraries written in Cabby, compiled once, used from the
   interpreter and the interactive session at compiled speed: a library
   for Project X, used again in Project Y while trying things out.
   - [x] *`cabby -c --library`: a library built from Cabby code, loaded
@@ -231,9 +231,16 @@ newest Cabby and runs its tests).
     numbers, `bool`, `char` and `str`, each given a C function and
     wrapped in its header; the interpreter, the interactive session and
     compiled programs run them compiled (manual chapter 33).*
-  - [ ] *Lists, structs and objects across: the interpreter's values and
+  - [x] *Lists, structs and objects across: the interpreter's values and
     the compiled code agreeing on how data is laid out; a library's
-    types and methods in its header; a panic inside it caught by `else`.*
+    types and methods in its header; a panic inside it caught by `else`.
+    Done (1.134.0): `extern cabby`, a function taking and giving Cabby's
+    own values as compiled code lays them out; the header's structs,
+    enums and constants as written, and each object one holding the
+    library's own, its methods calling the library's.*
+  - [ ] *Still to cross: lookups, objects of other libraries' (json's),
+    objects made from others or into others, and lists of a library's
+    objects.*
 - [ ] WebAssembly on the Mac: wasi-sdk (arm64-macos) into `~/tools`, then
   `xattr -dr com.apple.quarantine ~/tools/wasi-sdk-*`; `make wasm`.
 
@@ -256,11 +263,12 @@ newest Cabby and runs its tests).
   - [x] *Cabemu (cabby-lang/cabemu), in cabbar's look: each command a
     card, the input line apart. Pseudo-terminals (`in_terminal`), text
     typed as text (`on_text`) and the clipboard: 1.86.0.*
-  - [ ] The input card kept for a program that marks its prompt (OSC
+  - [x] The input card kept for a program that marks its prompt (OSC
     133, as Cabemu's bash does): Cabby's REPL marking its own, and a
     shell over ssh whose `.bashrc` has the marks (Cabemu offering the
     line), each line sent to it a command with its own time, the session
     round them. Full-screen programs (vim, top) stay in the output card.
+    *Done (1.134.0): Cabemu's sessions, cabby-lang/cabemu.*
 - [x] A chord chart generator, written entirely in Cabby: a chord's name
   (G, Am7, D/F#, Cadd9...) to its diagram (the strings and frets, the
   fingers, open and muted strings, a barre, the fret it starts at),
@@ -290,9 +298,13 @@ grows to meet it.
   very simple animations (a window sliding to its place, a fade), but
   everything a tiling window manager needs (tiling, workspaces, floating
   windows, fullscreen, several screens, keys of your own).
-  - [ ] *Cabby programs and scripts as its widgets (a bar, a clock, a
+  - [x] *Cabby programs and scripts as its widgets (a bar, a clock, a
     launcher) and its settings: a settings window, which most tiling
-    window managers lack, changing what's on screen as it's changed.*
+    window managers lack, changing what's on screen as it's changed.
+    Done (1.134.0): `use widgets` and `cabpatch.widget` (Cabpatch's
+    clock, month, note and system, and your own), Cabsettings' Widgets
+    page; and Cabpatch Home's widgets on a phone, a search bar for CabWeb
+    among them.*
   - [x] *What it asks of Cabby (1.81.0): a C library of the system's
     (`extern library "wlroots-0.19"`); callbacks C keeps (a listener's
     `notify`, a struct's field); structs as C lays them out, `offsetof`,

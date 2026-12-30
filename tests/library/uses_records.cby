@@ -1,0 +1,29 @@
+use local lib/records
+
+int main {
+	list mark All
+	mark A = {.Name = "Ada", .Score = 17, .Late = false, .Grade = 'B', .Tries = {12, 17}}
+	A.Weights[1] = 0.5
+	All.add A
+	mark M = {.Name = "Mo", .Score = 19, .Late = true, .Grade = 'A', .Tries = {19}}
+	M.Weights[2] = 2.5
+	All.add M
+	mark Top = best(All)
+	println "best:", Top.Name, Top.Score, Top.Late, Top.Grade, Top.Tries.length, Top.Weights[2]
+	list list int G = grid(4)
+	println "grid:", G.length, G[3][3], G[2][1]
+	log L
+	L.say "one"
+	log Other
+	Other.say "two"
+	L.merge Other
+	println "merged:", L.all.length
+	renew L
+	println "renewed:", L.all[0]
+	L.fail_after else Why {
+		println "caught:", Why
+	}
+	println "after the panic:", L.all.length
+	println "counted:", count_to(1000)
+	return 0
+}

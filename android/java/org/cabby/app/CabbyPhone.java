@@ -147,6 +147,7 @@ class CabbyPhone {
 			switch (what) {
 			case "apps": return apps(a);
 			case "launch": return launch(a, arg);
+			case "launch with": return launchWith(a, arg);
 			case "app info": return start(a, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
 				Uri.fromParts("package", pkg(arg), null)));
 			case "uninstall": return start(a, new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg(arg))));
@@ -379,6 +380,27 @@ class CabbyPhone {
 		}
 		i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
 		return start(a, i);
+	}
+
+	// an app opened with something: "ID<tab>WHAT", a web address (or any
+	// address it opens) viewed in that app; if it doesn't take it, in
+	// whatever Android opens it with
+	private static String launchWith(Activity a, String arg) {
+		int tab = arg.indexOf('\t');
+		if (tab < 0)
+			return "";
+		String id = arg.substring(0, tab), what = arg.substring(tab + 1);
+		ComponentName c = ComponentName.unflattenFromString(id);
+		Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(what));
+		i.addCategory(Intent.CATEGORY_BROWSABLE);
+		i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+		i.setPackage(c != null ? c.getPackageName() : id);
+		String done = start(a, i);
+		if (!done.equals("1")) {
+			i.setPackage(null);
+			done = start(a, i);
+		}
+		return done;
 	}
 
 	// ---- Android's own panels and settings, by a word

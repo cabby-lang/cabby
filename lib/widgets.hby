@@ -1,0 +1,82 @@
+// widgets.hby -- a widget: a small window of a program's own on the
+// desktop, under the windows (a clock, a note, a month's calendar), in a
+// corner or along an edge of the screen. Where is the program's to say,
+// and Cabpatch's (`cabpatch.widget "clock", "top right"` in config.cby),
+// which tells it with CABBY_WIDGET_AT.
+//
+//     use widgets
+//
+//     object clock : gui.window {
+//         gui.canvas C
+//
+//         void build {
+//             widgets.place self, "top right"
+//             set_size 260, 120
+//             C = add_canvas 0, 0
+//             C.on_draw draw
+//         }
+//         ...
+//     }
+//
+// A place is the edges it's against, "top right", "bottom", "left" ...,
+// then, if wanted, the space from them in pixels: one number for every
+// edge, two for above and below then the sides, or four (top, right,
+// bottom, left): "top right 40", "bottom left 24 300".
+
+use gui
+use shell
+use look
+
+// where it goes: CABBY_WIDGET_AT if that's set, else Where
+str widgets.where const str &Where {
+	if shell.has("CABBY_WIDGET_AT") && shell.get("CABBY_WIDGET_AT").trim.length > 0 {
+		return shell.get("CABBY_WIDGET_AT").trim
+	}
+	return Where.trim
+}
+
+// the edges of a place: "top right" of "top right 40"
+str widgets.edges const str &Place {
+	str Out
+	for Word in Place.split " " {
+		if Word == "top" || Word == "bottom" || Word == "left" || Word == "right" {
+			Out += (Out.length > 0 ? " " : "") + Word
+		}
+	}
+	return Out
+}
+
+// the space from them: four numbers, top, right, bottom and left (the
+// look's gap, three times, for any not given)
+list int widgets.margins const str &Place {
+	list int Said
+	for Word in Place.split " " {
+		if Word.is_int {
+			Said.add Word.to_int
+		}
+	}
+	int Gap = (int)(look.gap * 3.0)
+	if Said.length == 1 {
+		return {Said[0], Said[0], Said[0], Said[0]}
+	} else if Said.length == 2 || Said.length == 3 {
+		return {Said[0], Said[1], Said[0], Said[1]}
+	} else if Said.length >= 4 {
+		return {Said[0], Said[1], Said[2], Said[3]}
+	}
+	return {Gap, Gap, Gap, Gap}
+}
+
+// the window made a widget, where widgets.where says: a panel against
+// those edges, on the desktop under the windows, keeping no room from
+// them, given the keys only when it's clicked, and see-through round what
+// it draws. Called in build, before it's shown.
+void widgets.place gui.window &W, const str &Where {
+	str Place = widgets.where(Where)
+	W.set_panel widgets.edges(Place)
+	W.set_layer "bottom"
+	W.set_room 0
+	W.set_keyboard "on_click"
+	list int M = widgets.margins(Place)
+	W.set_margins M[0], M[1], M[2], M[3]
+	W.set_background "transparent"
+}

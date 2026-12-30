@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.133.1 (2026-12-30).*
+*For Cabby 1.134.0 (2026-12-30).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -7382,15 +7382,85 @@ for it. Each of the file's functions is called just as before, and runs
 compiled: a loop that took the interpreter three seconds takes a third
 of a second.
 
-What crosses into a compiled library, for now, are the plainest things:
-each free function of the file whose parameters are numbers, `bool`,
-`char`, `str` or `const str &`, and which gives back one of those or
-nothing. A function of lists, structs or objects is left out, and
-`cabby` says so as it builds; it's still there for the library's own
-functions to use. The library's types, and its objects' methods, are to
-come. A panic inside the library ends the whole program (an `else`
-around the call doesn't catch it), and the header is made again whenever
-the library is: it isn't for changing by hand.
+What crosses into a compiled library is most of what a program passes
+about: numbers, `bool`, `char`, `str`; lists, and lists of lists; structs
+(with text, lists and arrays inside them); and the library's own objects.
+A library like this one:
+
+```cabby
+// a place on the page
+struct point {
+	double X
+	double Y
+}
+
+// a shape of straight sides
+object polygon {
+	list point Points
+
+	void add point P {
+		Points.add P
+	}
+
+	double area const {
+		double Twice = 0.0
+		for i in Points.length {
+			point A = Points[i]
+			point B = Points[(i + 1) % Points.length]
+			Twice += A.X * B.Y - B.X * A.Y
+		}
+		return abs(Twice) / 2.0
+	}
+}
+
+// the corners of a W by H box
+list point box double W, double H {
+	return {point{0.0, 0.0}, point{W, 0.0}, point{W, H}, point{0.0, H}}
+}
+```
+
+is used just as it's written:
+
+```cabby
+use local lib/shapes
+
+void main {
+	polygon P
+	for Corner in box(4.0, 3.0) {
+		P.add Corner
+	}
+	println P.area          // 12.0
+}
+```
+
+The header has the library's structs, enums and constants as the file
+has them, and each of its objects as one of the same name and methods.
+That one holds the library's own (its address, a field called `Native`,
+not for changing): its methods run the library's, compiled, and when it's
+dropped, so is the library's. (Each calls a function of the library's,
+declared `extern cabby`: an `extern` that takes and gives Cabby's own
+values, laid out as compiled Cabby lays them out.) A `polygon` the program makes is the
+library's from the start; lending one to a function of the library's, or
+giving one, works as it would in one program. One with no destructor of
+its own is copied with `.copy`, as the library's would be.
+
+Each call is a moment's work: what's given is laid out as compiled code
+lays it out, and what's given back the other way, so a list of a
+hundred thousand points takes a millisecond or so to cross. An object
+stays in the library, and only its address crosses, so a method called a
+million times costs very little: keep what a library works on in its
+objects, and call their methods.
+
+A panic inside the library is caught by an `else` around the call, as
+any other is ([Chapter 38](#chapter-38-a-classs-marks)), and what the
+library had made by then is dropped, its destructors run.
+
+What doesn't cross yet, `cabby` says as it builds, and leaves out of the
+header (it's still there for the library's own use): a lookup; an object
+of another library's (`json`, say), or one made from another or into
+others; an array on its own (inside a struct it crosses); and a handler.
+The header is made again whenever the library is: it isn't for changing
+by hand.
 
 #### In short
 
@@ -7402,8 +7472,9 @@ the library is: it isn't for changing by hand.
 * A `.c` beside it, with the same name, is built with the program; its
   functions are declared with `extern`.
 * `cabby -c --library mylib.cby` compiles a library of Cabby code once,
-  into `lib/`; `use local lib/mylib` runs its functions compiled, in the
-  interpreter too.
+  into `lib/`; `use local lib/mylib` runs its functions and its objects'
+  methods compiled, in the interpreter too. Lists, structs and its
+  objects cross; a panic inside it is caught by `else`.
 
 #### Try this
 
@@ -21053,6 +21124,11 @@ Session saved to adding.cby
   bold yellow. The names are `keyword`, `type`, `constant`, `special`,
   `function`, `use`, `comment` and `error`, and the numbers are the
   terminal's: 30–37 for colors, 90–97 for bright ones, 1 for bold.
+* **In Cabemu**, the session marks its prompts and each input as bash
+  marks its commands there (OSC 133), so each input is a card of its own,
+  with how long it took and whether it worked, typed in Cabemu's own line
+  (Tab there is a tab: indent a function's lines yourself). It knows Cabemu
+  by `TERM_PROGRAM`, or `LC_TERMINAL` over ssh.
 
 [Contents](#contents)
 

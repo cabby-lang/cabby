@@ -2859,7 +2859,14 @@ static Op gen_call(CG *G, Expr *e, Op *sret)
 	FnDecl *fn = e->as.call.fn;
 	if (fn->definition)
 		fn = fn->definition;
-	if (fn->is_extern) {
+	if (fn->is_cabby) {
+		/* (a library's compiled function: called as Cabby calls its own) */
+		if (mark_declared(G, astr(G, "extern.%s", fn->name))) {
+			const char *ft = fn_type(G, fn);
+			const char *paren = strchr(ft, '(');
+			out(G->decl, "declare %.*s@%s%s\n", (int)(paren - ft), ft, c_name(fn), paren);
+		}
+	} else if (fn->is_extern) {
 		Op r = gen_extern_call(G, e, fn, sret);
 		if (sret && fn->ret_type->kind != TY_STR)
 			store(G, e->ty, r, *sret, false);
@@ -4409,34 +4416,71 @@ static void gen_lookup_helper(CG *G, int id)
 
 /* ============================================================== libraries
  *
- * cabby -c --library mylib.cby: the file's functions, compiled, as a
- * library other programs use (`use mylib`), the interpreter's included,
- * at compiled speed. Each of the file's own free functions whose numbers,
- * bools, chars and strs C can carry is given a C function of its own,
- * cbl_<library>_<name> (a str as C's text: given, copied in; given back,
- * kept until the next call's), and mylib.hby declares them as extern and
- * wraps each in a Cabby function of the same name and shape as the
- * library's own. Everything else of the library stays inside it. */
+ * cabby -c --library mylib.cby: the file's functions and objects,
+ * compiled, as a library other programs use (`use mylib`), the
+ * interpreter's included, at compiled speed. Each of the file's own free
+ * functions, and each method of its objects, is given a function of its
+ * own, cbl_<library>_<name>, taking and giving what it does as compiled
+ * Cabby passes it; mylib.hby declares them `extern cabby` (the interpreter
+ * lays a value out as compiled code does to give it to one, and reads one
+ * given back) and wraps each in a Cabby function of the same name and
+ * shape as the library's own. The file's types are its header's too: its
+ * structs, enums and constants as written, and each object as one of the
+ * same name holding the library's own (its address, Native), its methods
+ * each calling the library's. */
 
 static const char *codegen_library;   /* (--library: its name; NULL: a program) */
 
-/* whether a type crosses into a library's function, or out of it */
-static bool lib_type_ok(const Type *t, bool ret)
+/* one of the library's own objects, crossing by its address: of its main
+ * file, not made from another or made into others, not a generic's */
+static bool lib_object(Sema *S, const ObjectInfo *o)
 {
-	if (t->kind_name)
-		return false;   /* (a kind of its own: not spelled in the header yet) */
-	switch (t->kind) {
-	case TY_BOOL: case TY_INT: case TY_FLOAT: case TY_STR:
-		return true;
-	case TY_VOID:
-		return ret;
-	case TY_REF:
-		return !ret && !t->is_mut && t->inner->kind == TY_STR;
-	default:
+	if (o->kind != OBJ_OBJECT || o->decl->generic || o->mro_len != 1 || o->has_derived)
 		return false;
-	}
+	const char *file = o->file >= 0 ? diag_file_name(o->file) : NULL;
+	return file && strcmp(file, S->prog->main_file) == 0;
 }
 
+static bool is_lib_object(Sema *S, const Type *t)
+{
+	return t->kind == TY_OBJECT && lib_object(S, t->obj);
+}
+
+/* whether a parameter crosses (an array alone doesn't: inside a struct, it
+ * does) */
+static bool lib_param_ok(Sema *S, const Type *t)
+{
+	if (is_lib_object(S, t))
+		return true;
+	if (t->kind == TY_REF && is_lib_object(S, t->inner))
+		return true;
+	if (t->kind == TY_ARRAY || (t->kind == TY_REF && t->inner->kind == TY_ARRAY))
+		return false;
+	return sema_cabby_type_ok(t, true);
+}
+
+static bool lib_ret_ok(Sema *S, const Type *t)
+{
+	return is_lib_object(S, t) || (t->kind != TY_ARRAY && sema_cabby_type_ok(t, false));
+}
+
+static bool lib_signature_ok(Sema *S, FnDecl *fn, const char **why)
+{
+	for (int i = 0; i < fn->params.len; i++)
+		if (!lib_param_ok(S, fn->params.items[i]->type->resolved)) {
+			*why = "a parameter that doesn't cross yet (a lookup, an object of another library's, an array, a "
+			       "handler)";
+			return false;
+		}
+	if (!lib_ret_ok(S, fn->ret_type)) {
+		*why = "it gives back what doesn't cross yet (a lookup, an object of another library's, an array, a "
+		       "reference)";
+		return false;
+	}
+	return true;
+}
+
+/* a free function of the library's file, given a function of its own */
 static bool lib_exported(Sema *S, FnDecl *fn, const char **why)
 {
 	*why = NULL;
@@ -4447,94 +4491,281 @@ static bool lib_exported(Sema *S, FnDecl *fn, const char **why)
 	const char *file = fn->loc.file >= 0 ? diag_file_name(fn->loc.file) : NULL;
 	if (!file || strcmp(file, S->prog->main_file) != 0 || strcmp(fn->name, "main") == 0)
 		return false;
-	for (int i = 0; i < fn->params.len; i++)
-		if (!lib_type_ok(fn->params.items[i]->type->resolved, false)) {
-			*why = "a parameter that isn't a number, bool, char, str or const str &";
-			return false;
-		}
-	if (!lib_type_ok(fn->ret_type, true)) {
-		*why = "it gives back something that isn't a number, bool, char, str or nothing";
-		return false;
-	}
-	return true;
+	return lib_signature_ok(S, fn, why);
 }
 
-/* its C name: cbl_mylib_beats_read for beats.read */
-static void lib_c_name(const FnDecl *fn, char *buf, size_t size)
+/* a method of one of its objects */
+static bool lib_method(Sema *S, FnDecl *m, const char **why)
+{
+	*why = NULL;
+	if (m->is_destructor || m->is_maker || m->is_inner || !m->body || m->made_for.file >= 0)
+		return false;
+	return lib_signature_ok(S, m, why);
+}
+
+/* its C name: cbl_mylib_beats_read for beats.read, cbl_mylib_shape_area
+ * for a shape's area */
+static void lib_c_name(const ObjectInfo *owner, const char *name, char *buf, size_t size)
 {
 	int n = snprintf(buf, size, "cbl_%s_", codegen_library);
-	for (const char *p = fn->name; *p && n < (int)size - 1; p++)
+	if (owner)
+		n += snprintf(buf + n, size - (size_t)n, "%s_", owner->name);
+	for (const char *p = name; *p && n < (int)size - 1; p++)
 		buf[n++] = (*p == '.' || *p == '<' || *p == '>' || *p == ' ') ? '_' : *p;
 	buf[n] = '\0';
 }
 
-/* the C functions, each calling the Cabby one */
+/* the function given for fn: as compiled Cabby calls fn, it calls fn (an
+ * object of the library's, by value, is its address; by reference, the
+ * address of that) */
+static void gen_library_export(CG *G, FnDecl *fn, const char *cname)
+{
+	const char *ft = fn_type(G, fn);
+	const char *paren = strchr(ft, '(');
+	Type *r = fn->ret_type;
+	bool sret = is_agg(r);
+	bool self = fn->self_kind != SELF_NONE && fn->owner;
+	char params[2048], args[2048];
+	size_t pn = 0, an = 0;
+	params[0] = args[0] = '\0';
+	int k = 0;
+	if (sret) {
+		pn += (size_t)snprintf(params + pn, sizeof params - pn, "ptr %%a%d", k);
+		an += (size_t)snprintf(args + an, sizeof args - an, "ptr %%a%d", k);
+		k++;
+	}
+	if (self) {
+		pn += (size_t)snprintf(params + pn, sizeof params - pn, "%sptr %%a%d", pn ? ", " : "", k);
+		an += (size_t)snprintf(args + an, sizeof args - an, "%sptr %%a%d", an ? ", " : "", k);
+		k++;
+	}
+	for (int i = 0; i < fn->params.len; i++, k++) {
+		Type *t = fn->params.items[i]->type->resolved;
+		const char *ty = is_agg(t) ? "ptr" : vty(G, t);
+		pn += (size_t)snprintf(params + pn, sizeof params - pn, "%s%s %%a%d", pn ? ", " : "", ty, k);
+		an += (size_t)snprintf(args + an, sizeof args - an, "%s%s %%a%d", an ? ", " : "", ty, k);
+	}
+	(void)paren;
+	const char *rty = sret || r->kind == TY_VOID ? "void" : vty(G, r);
+	out(G->funcs, "define %s @%s(%s) {\n", rty, cname, params);
+	if (sret || r->kind == TY_VOID)
+		out(G->funcs, "\tcall %s %s(%s)\n\tret void\n}\n\n", ft, fn_name(G, fn), args);
+	else
+		out(G->funcs, "\t%%r = call %s %s(%s)\n\tret %s %%r\n}\n\n", ft, fn_name(G, fn), args, rty);
+}
+
+/* the functions given, each calling the Cabby one; and for each of its
+ * objects, one that makes one, one that drops one, and one that copies
+ * one when it can be copied */
 static void gen_library_exports(CG *G)
 {
 	Sema *S = G->S;
+	char cname[512];
+	const char *why;
 	for (int i = 0; i < S->functions.len; i++) {
 		FnDecl *fn = S->functions.items[i];
-		const char *why;
 		if (!lib_exported(S, fn, &why))
 			continue;
-		char cname[512];
-		lib_c_name(fn, cname, sizeof cname);
-		Type *r = fn->ret_type;
-		bool sret = r->kind == TY_STR;
-		char params[2048], args[2048];
-		size_t pn = 0, an = 0;
-		params[0] = args[0] = '\0';
-		if (sret)
-			an += (size_t)snprintf(args + an, sizeof args - an, "ptr %%ret");
-		for (int k = 0; k < fn->params.len; k++) {
-			Type *t = fn->params.items[k]->type->resolved;
-			bool text = t->kind == TY_STR || t->kind == TY_REF;
-			pn += (size_t)snprintf(params + pn, sizeof params - pn, "%s%s%s %%a%d", k ? ", " : "",
-					       text ? "ptr" : vty(G, t), text ? "" : c_param_attr(t), k);
-			an += (size_t)snprintf(args + an, sizeof args - an, "%s%s %%%s%d", an ? ", " : "",
-					       text ? "ptr" : vty(G, t), text ? "s" : "a", k);
+		lib_c_name(NULL, fn->name, cname, sizeof cname);
+		gen_library_export(G, fn, cname);
+	}
+	for (int i = 0; i < S->nobjects; i++) {
+		ObjectInfo *o = S->objects[i];
+		if (!lib_object(S, o))
+			continue;
+		lib_c_name(o, "new", cname, sizeof cname);
+		out(G->funcs, "define ptr @%s() {\n\t%%h = call ptr @\"new.%d\"()\n\tret ptr %%h\n}\n\n", cname, o->id);
+		lib_c_name(o, "drop", cname, sizeof cname);
+		out(G->funcs, "define void @%s(ptr %%h) {\n\t%%none = icmp eq ptr %%h, null\n\tbr i1 %%none, label %%done, "
+			      "label %%drop\ndrop:\n\tcall void @\"drop.%d\"(ptr %%h)\n\tbr label %%done\ndone:\n\tret void\n}\n\n",
+		    cname, o->id);
+		if (type_auto_copyable(o->type, NULL, 0)) {
+			lib_c_name(o, "copy", cname, sizeof cname);
+			G->fn = NULL;
+			begin_function(G);
+			Op src = entry_alloca(G, "ptr", "src"), dst = entry_alloca(G, "ptr", "dst");
+			emit(G, "store ptr %%h, ptr %s", src.s);
+			copy_value(G, o->type, dst, src);
+			Op h = tmp(G);
+			emit(G, "%s = load ptr, ptr %s", h.s, dst.s);
+			emit_term(G, "ret ptr %s", h.s);
+			end_function(G, astr(G, "define ptr @%s(ptr %%h)", cname));
 		}
-		const char *rty = r->kind == TY_VOID ? "void" : sret ? "ptr" : vty(G, r);
-		out(G->funcs, "define%s %s @%s(%s) {\n", sret ? "" : c_param_attr(r), rty, cname, params);
-		if (sret)
-			out(G->funcs, "\t%%ret = alloca %%str\n");
-		for (int k = 0; k < fn->params.len; k++) {
-			Type *t = fn->params.items[k]->type->resolved;
-			if (t->kind == TY_STR || t->kind == TY_REF) {
-				out(G->funcs, "\t%%s%d = alloca %%str\n", k);
-				out(G->funcs, "\tcall void @cby_str_from_c(ptr %%s%d, ptr %%a%d)\n", k, k);
-			}
+		for (int m = 0; m < o->decl->methods.len; m++) {
+			FnDecl *fn = o->decl->methods.items[m];
+			if (!lib_method(S, fn, &why))
+				continue;
+			lib_c_name(o, fn->name, cname, sizeof cname);
+			gen_library_export(G, fn, cname);
 		}
-		const char *ftype = fn_type(G, fn);
-		if (r->kind == TY_VOID || sret)
-			out(G->funcs, "\tcall %s %s(%s)\n", ftype, fn_name(G, fn), args);
-		else
-			out(G->funcs, "\t%%r = call %s %s(%s)\n", ftype, fn_name(G, fn), args);
-		/* (a str lent, not given: still the wrapper's, to drop) */
-		for (int k = 0; k < fn->params.len; k++)
-			if (fn->params.items[k]->type->resolved->kind == TY_REF)
-				out(G->funcs, "\tcall void @cby_str_drop(ptr %%s%d)\n", k);
-		if (sret)
-			out(G->funcs, "\t%%p = call ptr @cby_library_keep(ptr %%ret)\n\tret ptr %%p\n}\n");
-		else if (r->kind == TY_VOID)
-			out(G->funcs, "\tret void\n}\n");
-		else
-			out(G->funcs, "\tret %s %%r\n}\n", rty);
 	}
 }
 
-/* a type as the header spells it */
-static const char *lib_spelled(const Type *t, char *buf, size_t size)
+/* ---- the header */
+
+typedef struct {
+	char **lines;
+	int n;
+} SrcLines;
+
+/* the comments just above a line of the source (counting from 1) */
+static void put_comments(FILE *h, const SrcLines *L, int line, const char *indent)
 {
+	int at = line - 1, first = at;
+	while (first > 0 && first - 1 < L->n) {
+		const char *t = L->lines[first - 1];
+		while (*t == '\t' || *t == ' ')
+			t++;
+		if (strncmp(t, "//", 2) != 0)
+			break;
+		first--;
+	}
+	for (int k = first; k < at && k < L->n; k++) {
+		const char *t = L->lines[k];
+		while (*t == '\t' || *t == ' ')
+			t++;
+		fprintf(h, "%s%s", indent, t);
+	}
+}
+
+/* a declaration as written: its comments, then its lines to where its
+ * braces close (or its one line) */
+static void put_declaration(FILE *h, const SrcLines *L, int line)
+{
+	put_comments(h, L, line, "");
+	int depth = 0;
+	bool opened = false;
+	for (int k = line - 1; k < L->n; k++) {
+		fputs(L->lines[k], h);
+		for (const char *c = L->lines[k]; *c; c++) {
+			if (*c == '"' ) {   /* (a brace in a string isn't one) */
+				for (c++; *c && *c != '"'; c++)
+					if (*c == '\\' && c[1])
+						c++;
+				if (!*c)
+					break;
+			} else if (*c == '/' && c[1] == '/') {
+				break;
+			} else if (*c == '{') {
+				depth++;
+				opened = true;
+			} else if (*c == '}') {
+				depth--;
+			}
+		}
+		if (opened ? depth <= 0 : !(k + 1 < L->n && L->lines[k + 1][0] == '{'))
+			break;
+	}
+	fputc('\n', h);
+}
+
+/* a type as the header spells it: an object of the library's is its
+ * address, to the extern functions */
+static const char *lib_spelled(Sema *S, const Type *t, bool for_extern, char *buf, size_t size)
+{
+	char inner[256];
 	if (t->kind == TY_REF) {
-		snprintf(buf, size, "const str &");
+		if (for_extern && is_lib_object(S, t->inner))
+			snprintf(buf, size, "address &");
+		else
+			snprintf(buf, size, "%s%s &", t->is_mut ? "" : "const ", type_str(t->inner, inner, sizeof inner));
+		return buf;
+	}
+	if (for_extern && is_lib_object(S, t)) {
+		snprintf(buf, size, "address");
 		return buf;
 	}
 	return type_str(t, buf, size);
 }
 
-/* the library's header: its uses, then each function, its C one declared
- * and called by a Cabby one of its own name and shape */
+/* a parameter: its type, then its name (after a reference's &, with no space) */
+static void put_param(FILE *h, bool first, const char *type, const char *name)
+{
+	size_t n = strlen(type);
+	fprintf(h, "%s %s%s%s", first ? "" : ",", type, n && type[n - 1] == '&' ? "" : " ", name);
+}
+
+/* `extern cabby` for fn: what the header's own calls */
+static void put_extern(Sema *S, FILE *h, FnDecl *fn, const char *cname)
+{
+	char tb[256];
+	Type *r = fn->ret_type;
+	fprintf(h, "extern cabby %s %s", r->kind == TY_VOID ? "void" : lib_spelled(S, r, true, tb, sizeof tb), cname);
+	int k = 0;
+	if (fn->self_kind != SELF_NONE && fn->owner)
+		fprintf(h, " address Self"), k++;
+	for (int i = 0; i < fn->params.len; i++, k++)
+		put_param(h, !k, lib_spelled(S, fn->params.items[i]->type->resolved, true, tb, sizeof tb), fn->params.items[i]->name);
+	fputc('\n', h);
+}
+
+/* the Cabby function of fn's name and shape, calling the library's: an
+ * object of the library's given (moved) is let go of, here, once it's the
+ * library's; one lent goes as its address's place, so a new one put there
+ * is the caller's; one given back is held by a new one of the header's */
+static void put_wrapper(Sema *S, FILE *h, FnDecl *fn, const char *cname, const char *indent)
+{
+	char tb[256];
+	Type *r = fn->ret_type;
+	bool obj_back = is_lib_object(S, r);
+	fprintf(h, "%s%s%s %s", indent, fn->owner && fn->self_kind == SELF_NONE ? "static " : "",
+		r->kind == TY_VOID ? "void" : lib_spelled(S, r, false, tb, sizeof tb), fn->name);
+	for (int i = 0; i < fn->params.len; i++)
+		put_param(h, !i, lib_spelled(S, fn->params.items[i]->type->resolved, false, tb, sizeof tb), fn->params.items[i]->name);
+	if (fn->self_kind == SELF_REF)
+		fprintf(h, " const");
+	fprintf(h, " {\n");
+	/* (a const object lent: its address, lent from a copy of it) */
+	for (int i = 0; i < fn->params.len; i++) {
+		Type *t = fn->params.items[i]->type->resolved;
+		if (t->kind == TY_REF && !t->is_mut && is_lib_object(S, t->inner))
+			fprintf(h, "%s\taddress Lent%d = %s.Native\n", indent, i, fn->params.items[i]->name);
+	}
+	char call[4096];
+	size_t n = (size_t)snprintf(call, sizeof call, "%s", cname);
+	int k = 0;
+	if (fn->self_kind != SELF_NONE && fn->owner)
+		n += (size_t)snprintf(call + n, sizeof call - n, " Native"), k++;
+	for (int i = 0; i < fn->params.len; i++, k++) {
+		Type *t = fn->params.items[i]->type->resolved;
+		const char *name = fn->params.items[i]->name;
+		if (t->kind == TY_REF && is_lib_object(S, t->inner))
+			n += t->is_mut ? (size_t)snprintf(call + n, sizeof call - n, "%s %s.Native", k ? "," : "", name)
+				       : (size_t)snprintf(call + n, sizeof call - n, "%s Lent%d", k ? "," : "", i);
+		else if (is_lib_object(S, t))
+			n += (size_t)snprintf(call + n, sizeof call - n, "%s %s.Native", k ? "," : "", name);
+		else
+			n += (size_t)snprintf(call + n, sizeof call - n, "%s %s", k ? "," : "", name);
+	}
+	bool given = false;
+	for (int i = 0; i < fn->params.len; i++)
+		if (is_lib_object(S, fn->params.items[i]->type->resolved))
+			given = true;
+	if (obj_back) {
+		fprintf(h, "%s\t%s Made\n", indent, lib_spelled(S, r, false, tb, sizeof tb));
+		fprintf(h, "%s\tcbl_%s_%s_drop Made.Native\n", indent, codegen_library, r->obj->name);
+		fprintf(h, "%s\tMade.Native = %s\n", indent, call);
+	} else if (r->kind == TY_VOID) {
+		fprintf(h, "%s\t%s\n", indent, call);
+	} else if (given) {
+		fprintf(h, "%s\t%s Got = %s\n", indent, lib_spelled(S, r, false, tb, sizeof tb), call);
+	} else {
+		fprintf(h, "%s\treturn %s\n", indent, call);
+	}
+	for (int i = 0; i < fn->params.len; i++)
+		if (is_lib_object(S, fn->params.items[i]->type->resolved))
+			fprintf(h, "%s\t%s.Native = addresses.none\n", indent, fn->params.items[i]->name);
+	if (obj_back)
+		fprintf(h, "%s\treturn Made\n", indent);
+	else if (given && r->kind != TY_VOID)
+		fprintf(h, "%s\treturn Got\n", indent);
+	fprintf(h, "%s}\n", indent);
+}
+
+/* the library's header: its uses; its types and constants, as written;
+ * each object as one holding the library's own; each function, its
+ * library's one declared and called by a Cabby one of its own name and
+ * shape */
 static int write_library_header(Sema *S, const char *path, const char *src_path)
 {
 	FILE *h = fopen(path, "w");
@@ -4542,17 +4773,14 @@ static int write_library_header(Sema *S, const char *path, const char *src_path)
 		fprintf(stderr, "cabby: can't write '%s'\n", path);
 		return 1;
 	}
-	/* the source's lines: its uses, and each function's comments */
-	char **lines = NULL;
-	int nlines = 0;
+	SrcLines L = { NULL, 0 };
 	FILE *src = fopen(src_path, "r");
 	if (src) {
 		char *line = NULL;
 		size_t cap = 0;
-		ssize_t len;
-		while ((len = getline(&line, &cap, src)) >= 0) {
-			lines = realloc(lines, sizeof *lines * (size_t)(nlines + 1));
-			lines[nlines++] = strdup(line);
+		while (getline(&line, &cap, src) >= 0) {
+			L.lines = realloc(L.lines, sizeof *L.lines * (size_t)(L.n + 1));
+			L.lines[L.n++] = strdup(line);
 		}
 		free(line);
 		fclose(src);
@@ -4561,64 +4789,121 @@ static int write_library_header(Sema *S, const char *path, const char *src_path)
 		codegen_library, src_path);
 	fprintf(h, "// (Cabby %s): its functions run compiled, from the interpreter and from\n", CABBY_VERSION);
 	fprintf(h, "// compiled programs alike. Made again by the same command; not to be\n// changed by hand.\n\n");
+	bool objects = false;
+	for (int i = 0; i < S->nobjects; i++)
+		if (lib_object(S, S->objects[i]))
+			objects = true;
+	bool addresses_used = false;
 	int uses = 0;
-	for (int i = 0; i < nlines; i++)
-		if (strncmp(lines[i], "use ", 4) == 0 && strncmp(lines[i], "use local ", 10) != 0) {
-			fputs(lines[i], h);
+	for (int i = 0; i < L.n; i++)
+		if (strncmp(L.lines[i], "use ", 4) == 0 && strncmp(L.lines[i], "use local ", 10) != 0) {
+			fputs(L.lines[i], h);
+			if (strncmp(L.lines[i], "use addresses", 13) == 0)
+				addresses_used = true;
 			uses++;
 		}
+	if (objects && !addresses_used) {
+		fputs("use addresses\n", h);
+		uses++;
+	}
 	if (uses)
 		fputc('\n', h);
+
+	/* its types and constants, as the file has them */
+	Program *prog = S->prog;
+	for (int i = 0; i < prog->decls.len; i++) {
+		Decl *d = prog->decls.items[i];
+		SrcLoc at = d->kind == DECL_OBJECT ? d->as.object->loc : d->loc;
+		const char *file = at.file >= 0 ? diag_file_name(at.file) : NULL;
+		if (!file || strcmp(file, prog->main_file) != 0)
+			continue;
+		bool wanted = false;
+		if (d->kind == DECL_OBJECT)
+			wanted = d->as.object->kind != OBJ_OBJECT && !d->as.object->generic;
+		else if (d->kind == DECL_ENUM || d->kind == DECL_TYPEDEF)
+			wanted = true;
+		else if (d->kind == DECL_VAR)
+			wanted = d->as.vars.len > 0 && d->as.vars.items[0]->is_const;
+		if (wanted && at.line > 0)
+			put_declaration(h, &L, at.line);
+	}
+
+	char cname[512];
+	const char *why;
 	int count = 0;
+	/* each object: one of the header's, holding the library's own */
+	for (int i = 0; i < S->nobjects; i++) {
+		ObjectInfo *o = S->objects[i];
+		if (o->kind == OBJ_OBJECT && !lib_object(S, o)) {
+			const char *file = o->file >= 0 ? diag_file_name(o->file) : NULL;
+			if (file && strcmp(file, prog->main_file) == 0 && !o->decl->generic)
+				fprintf(stderr, "cabby: the object '%s' left out of the library: one made from another, or "
+					"into others, doesn't cross yet\n", o->name);
+			continue;
+		}
+		if (!lib_object(S, o))
+			continue;
+		lib_c_name(o, "new", cname, sizeof cname);
+		fprintf(h, "extern cabby address %s\n", cname);
+		lib_c_name(o, "drop", cname, sizeof cname);
+		fprintf(h, "extern cabby void %s address Native\n", cname);
+		bool copies = type_auto_copyable(o->type, NULL, 0);
+		if (copies) {
+			lib_c_name(o, "copy", cname, sizeof cname);
+			fprintf(h, "extern cabby address %s address Native\n", cname);
+		}
+		for (int m = 0; m < o->decl->methods.len; m++) {
+			FnDecl *fn = o->decl->methods.items[m];
+			if (!lib_method(S, fn, &why)) {
+				if (why)
+					fprintf(stderr, "cabby: '%s.%s' left out of the library: %s\n", o->name, fn->name, why);
+				continue;
+			}
+			lib_c_name(o, fn->name, cname, sizeof cname);
+			put_extern(S, h, fn, cname);
+		}
+		fputc('\n', h);
+		put_comments(h, &L, o->decl->loc.line, "");
+		fprintf(h, "object %s {\n", o->name);
+		fprintf(h, "\taddress Native      // the library's own %s (not for changing)\n\n", o->name);
+		fprintf(h, "\t%s {\n\t\tNative = cbl_%s_%s_new\n\t}\n\n", o->name, codegen_library, o->name);
+		fprintf(h, "\t~%s {\n\t\tcbl_%s_%s_drop Native\n\t}\n", o->name, codegen_library, o->name);
+		if (copies) {
+			fprintf(h, "\n\t// a copy of it, its own\n\t%s copy const {\n\t\t%s Made\n", o->name, o->name);
+			fprintf(h, "\t\tcbl_%s_%s_drop Made.Native\n\t\tMade.Native = cbl_%s_%s_copy Native\n\t\treturn Made\n\t}\n",
+				codegen_library, o->name, codegen_library, o->name);
+		}
+		for (int m = 0; m < o->decl->methods.len; m++) {
+			FnDecl *fn = o->decl->methods.items[m];
+			if (!lib_method(S, fn, &why))
+				continue;
+			fputc('\n', h);
+			put_comments(h, &L, fn->loc.line, "\t");
+			lib_c_name(o, fn->name, cname, sizeof cname);
+			put_wrapper(S, h, fn, cname, "\t");
+		}
+		fputs("}\n\n", h);
+		count++;
+	}
 	for (int i = 0; i < S->functions.len; i++) {
 		FnDecl *fn = S->functions.items[i];
-		const char *why;
 		if (!lib_exported(S, fn, &why)) {
 			if (why)
 				fprintf(stderr, "cabby: '%s' left out of the library: %s\n", fn->name, why);
 			continue;
 		}
-		char cname[512], tb[256];
-		lib_c_name(fn, cname, sizeof cname);
-		/* its comments, as in the source */
-		int at = fn->loc.line - 1, first = at;
-		while (first > 0 && first - 1 < nlines && strncmp(lines[first - 1], "//", 2) == 0)
-			first--;
-		for (int k = first; k < at && k < nlines; k++)
-			fputs(lines[k], h);
-		Type *r = fn->ret_type;
-		const char *rs = r->kind == TY_VOID ? "void" : lib_spelled(r, tb, sizeof tb);
-		char rbuf[256];
-		snprintf(rbuf, sizeof rbuf, "%s", rs);
-		/* the C one: a str (given or lent) is C's text */
-		fprintf(h, "extern %s %s", rbuf, cname);
-		for (int k = 0; k < fn->params.len; k++) {
-			Type *t = fn->params.items[k]->type->resolved;
-			fprintf(h, "%s %s %s", k ? "," : "", t->kind == TY_REF ? "str" : lib_spelled(t, tb, sizeof tb),
-				fn->params.items[k]->name);
-		}
+		lib_c_name(NULL, fn->name, cname, sizeof cname);
+		put_comments(h, &L, fn->loc.line, "");
+		put_extern(S, h, fn, cname);
+		put_wrapper(S, h, fn, cname, "");
 		fputc('\n', h);
-		/* the Cabby one, as the library has it */
-		fprintf(h, "%s %s", rbuf, fn->name);
-		for (int k = 0; k < fn->params.len; k++) {
-			Type *t = fn->params.items[k]->type->resolved;
-			if (t->kind == TY_REF)
-				fprintf(h, "%s const str &%s", k ? "," : "", fn->params.items[k]->name);
-			else
-				fprintf(h, "%s %s %s", k ? "," : "", lib_spelled(t, tb, sizeof tb), fn->params.items[k]->name);
-		}
-		fprintf(h, " {\n\t%s%s", r->kind == TY_VOID ? "" : "return ", cname);
-		for (int k = 0; k < fn->params.len; k++)
-			fprintf(h, "%s %s", k ? "," : "", fn->params.items[k]->name);
-		fputs("\n}\n\n", h);
 		count++;
 	}
 	if (!count)
-		fprintf(stderr, "cabby: the library has no functions to offer: free functions of numbers, bools, chars and strs\n");
-	(void)count;
-	for (int i = 0; i < nlines; i++)
-		free(lines[i]);
-	free(lines);
+		fprintf(stderr, "cabby: the library has nothing to offer: no functions or objects of its own\n");
+	for (int i = 0; i < L.n; i++)
+		free(L.lines[i]);
+	free(L.lines);
 	fclose(h);
 	return 0;
 }

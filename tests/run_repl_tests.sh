@@ -69,6 +69,8 @@ fi
 # typed at a real terminal: the line editor and its prompts
 if command -v python3 > /dev/null; then
 	if python3 "$DIR/repl_tty.py" "$CLI" > "$TMP/tty" 2>&1; then ok; else bad tty "$(cat "$TMP/tty")"; fi
+	# (in Cabemu: each input marked, as bash marks its commands there)
+	if python3 "$DIR/repl_marks.py" "$CLI" > "$TMP/marks" 2>&1; then ok; else bad marks "$(cat "$TMP/marks")"; fi
 fi
 
 echo "session tests: $pass passed, $fail failed"

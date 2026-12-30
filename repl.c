@@ -83,7 +83,22 @@ static struct {
 	char *pushback;          /* a line read ahead that starts the next input */
 	int status;
 	bool ended;              /* `return` ran */
+	bool marks;              /* in Cabemu: each input marked, as a shell marks its commands (OSC 133) */
+	bool failed;             /* the input just run: it didn't check, or it panicked */
 } R;
+
+/* In Cabemu (its TERM_PROGRAM, or LC_TERMINAL over ssh), the session
+ * marks its prompts and each input as bash does there (OSC 133): a prompt
+ * (A; a further line's, A;k=s), an input running (C), and done (D;0, or
+ * D;1 when it didn't check or panicked), so Cabemu shows each input as a
+ * card of its own, typed in its own line. */
+static void mark(const char *what)
+{
+	if (!R.marks)
+		return;
+	printf("\033]133;%s\007", what);
+	fflush(stdout);
+}
 
 /* The session text is always the first file registered after
  * diag_clear_files(). */
@@ -1191,6 +1206,7 @@ static void run_input(int first)
 		break;
 	case IRUN_PANIC:
 	case IRUN_INTERRUPTED: {
+		R.failed = true;
 		if (r == IRUN_INTERRUPTED)
 			fprintf(stderr, R.tty ? "\ninterrupted\n" : "interrupted\n");
 		Chunk *c = &R.chunks[R.current];
@@ -1275,6 +1291,7 @@ static void process(char *text)
 				} else if (nf > 0) {
 					try_chunk(ci, false, NULL);   /* now with its messages */
 				}
+				R.failed = true;
 				pop_chunk();
 				R.current = -1;
 				return;
@@ -1289,6 +1306,7 @@ static void process(char *text)
 		R.chunks[ci].fname = fname;
 		g = try_chunk(ci, false, NULL);
 		if (!g) {
+			R.failed = true;
 			fprintf(stderr, "note: the earlier definition of '%s' is kept\n", fname);
 			free(text);
 			free(fname);
@@ -1305,6 +1323,7 @@ static void process(char *text)
 		ci = R.nchunks - 1;
 		g = try_chunk(ci, false, NULL);
 		if (!g) {
+			R.failed = true;
 			pop_chunk();
 			R.current = -1;
 			return;
@@ -1312,6 +1331,7 @@ static void process(char *text)
 	}
 
 	if (!adopt(g)) {
+		R.failed = true;
 		pop_chunk();
 		resync();
 		R.current = -1;
@@ -1679,6 +1699,7 @@ static char *read_input(void)
 			line = R.pushback;
 			R.pushback = NULL;
 		} else {
+			mark("A");
 			ReadStatus st = read_line(">>> ", "", &line);
 			if (st == RD_EOF)
 				return NULL;
@@ -1690,6 +1711,7 @@ static char *read_input(void)
 			return NULL;
 		}
 		if (session_command(line)) {
+			mark("D;0");
 			free(line);
 			continue;
 		}
@@ -1719,7 +1741,9 @@ static char *read_input(void)
 				indent[n] = '\0';
 			}
 			line_in_comment = hl_comment_open_at(text, text + strlen(text));
-			ReadStatus st = read_line("... ", indent, &line);
+			/* (in Cabemu, the line comes whole from its own: no tabs put first) */
+			mark("A;k=s");
+			ReadStatus st = read_line("... ", R.marks ? "" : indent, &line);
 			line_in_comment = false;
 			free(indent);
 			if (st == RD_EOF) {
@@ -1853,7 +1877,10 @@ static void *session_thread(void *arg)
 		char *text = read_input();
 		if (!text)
 			break;
+		mark("C");
+		R.failed = false;
 		process(text);
+		mark(R.failed ? "D;1" : "D;0");
 	}
 
 	/* drop every variable (destructors run) against the running check */
@@ -1869,6 +1896,8 @@ int repl_main(const char *const *lib_dirs)
 	memset(&R, 0, sizeof R);
 	R.lib_dirs = lib_dirs;
 	R.tty = isatty(0) && isatty(1);
+	const char *term = getenv("TERM_PROGRAM"), *lc = getenv("LC_TERMINAL");
+	R.marks = R.tty && ((term && strcmp(term, "cabemu") == 0) || (lc && strcmp(lc, "cabemu") == 0));
 	if (R.tty) {
 		const char *home = getenv("HOME");
 		char *hist = home && *home ? concat(home, "/.cabby_history", "", "") : NULL;

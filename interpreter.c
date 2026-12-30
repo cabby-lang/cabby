@@ -1854,6 +1854,147 @@ static Value decode(const Type *t, const unsigned char *src)
 	}
 }
 
+/* ============================================================== Cabby's own values, as compiled code lays them out
+ *
+ * For `extern cabby` (a library compiled by Cabby, cabby -c --library): a
+ * value given to it is made again as the compiled code keeps it (a str's
+ * text and length, a list's elements one after another, a struct's fields
+ * where C would put them), and one given back is made into the
+ * interpreter's own. Memory is malloc's, as the compiled code's is, so the
+ * library may keep or drop what it's given. */
+
+typedef struct { char *data; int64_t len, cap; } NativeList;
+
+static void to_native(const Type *t, const Value *v, unsigned char *dst)
+{
+	switch (t->kind) {
+	case TY_STR: {
+		cby_str s;
+		cby_str_dup(&s, v->as.s->data, v->as.s->len);
+		memcpy(dst, &s, sizeof s);
+		return;
+	}
+	case TY_LIST: {
+		const List *l = v->as.list;
+		uint64_t es = type_size(t->inner);
+		NativeList n = { NULL, l->len, l->len };
+		if (l->len) {
+			n.data = rt_alloc_zeroed((size_t)(es * (uint64_t)l->len));
+			for (int64_t i = 0; i < l->len; i++)
+				to_native(t->inner, &l->items[i], (unsigned char *)n.data + (uint64_t)i * es);
+		}
+		memcpy(dst, &n, sizeof n);
+		return;
+	}
+	case TY_ARRAY: {
+		uint64_t es = type_size(t->inner);
+		const Array *a = v->as.arr;
+		if (a->raw) {
+			memcpy(dst, ARR_BYTES(a), (size_t)(es * (uint64_t)a->len));
+			return;
+		}
+		for (int64_t i = 0; i < a->len; i++)
+			to_native(t->inner, &a->elems[i], dst + (uint64_t)i * es);
+		return;
+	}
+	case TY_OBJECT:
+		if (t->obj->kind == OBJ_STRUCT) {
+			memset(dst, 0, (size_t)t->obj->size);
+			for (int i = 0; i < t->obj->field_count; i++)
+				to_native(t->obj->fields[i].type, &v->as.obj->fields[i], dst + t->obj->fields[i].offset);
+			return;
+		}
+		encode(t, v, dst);
+		return;
+	default:
+		encode(t, v, dst);
+		return;
+	}
+}
+
+static Value from_native(const Type *t, const unsigned char *src)
+{
+	switch (t->kind) {
+	case TY_STR: {
+		cby_str s;
+		memcpy(&s, src, sizeof s);
+		int64_t len = s.len & ~CBY_STR_STATIC;
+		return (Value){ .kind = V_STR, .as.s = len || s.data ? str_new(s.data ? s.data : "", len) : &empty_str };
+	}
+	case TY_LIST: {
+		NativeList n;
+		memcpy(&n, src, sizeof n);
+		uint64_t es = type_size(t->inner);
+		List *l = rt_alloc(sizeof *l);
+		l->len = l->cap = n.len;
+		l->items = n.len ? rt_alloc(sizeof(Value) * (size_t)n.len) : NULL;
+		for (int64_t i = 0; i < n.len; i++)
+			l->items[i] = from_native(t->inner, (unsigned char *)n.data + (uint64_t)i * es);
+		return (Value){ .kind = V_LIST, .as.list = l };
+	}
+	case TY_ARRAY: {
+		Array *a = array_new(t->inner, (int64_t)t->len);
+		uint64_t es = type_size(t->inner);
+		if (a->raw)
+			memcpy(ARR_BYTES(a), src, (size_t)(es * t->len));
+		else
+			for (uint64_t i = 0; i < t->len; i++)
+				a->elems[i] = from_native(t->inner, src + i * es);
+		return (Value){ .kind = V_ARRAY, .as.arr = a };
+	}
+	case TY_OBJECT:
+		if (t->obj->kind == OBJ_STRUCT) {
+			ObjectInfo *o = t->obj;
+			Object *ob = rt_alloc(sizeof *ob + sizeof(Value) * (size_t)o->field_count);
+			ob->life = 0;
+			ob->cls = o;
+			for (int i = 0; i < o->field_count; i++)
+				ob->fields[i] = from_native(o->fields[i].type, src + o->fields[i].offset);
+			return (Value){ .kind = V_OBJECT, .as.obj = ob };
+		}
+		return decode(t, src);
+	default:
+		return decode(t, src);
+	}
+}
+
+/* what to_native made, let go of (the compiled code's drop, for these) */
+static void native_drop(const Type *t, unsigned char *p)
+{
+	switch (t->kind) {
+	case TY_STR: {
+		cby_str s;
+		memcpy(&s, p, sizeof s);
+		cby_str_drop(&s);
+		memset(p, 0, sizeof s);
+		return;
+	}
+	case TY_LIST: {
+		NativeList n;
+		memcpy(&n, p, sizeof n);
+		uint64_t es = type_size(t->inner);
+		for (int64_t i = 0; i < n.len; i++)
+			native_drop(t->inner, (unsigned char *)n.data + (uint64_t)i * es);
+		free(n.data);
+		memset(p, 0, sizeof n);
+		return;
+	}
+	case TY_ARRAY: {
+		uint64_t es = type_size(t->inner);
+		for (uint64_t i = 0; i < t->len; i++)
+			native_drop(t->inner, p + i * es);
+		return;
+	}
+	case TY_OBJECT:
+		if (t->obj->kind == OBJ_STRUCT)
+			for (int i = 0; i < t->obj->field_count; i++)
+				native_drop(t->obj->fields[i].type, p + t->obj->fields[i].offset);
+		return;
+	default:
+		return;
+	}
+}
+
 /* ============================================================== temporaries */
 
 static Temp *push_temp(Interp *I, Value v)
@@ -3715,6 +3856,151 @@ static Value call_extern(Interp *I, Expr *e, FnDecl *fn)
 	}
 }
 
+/* An `extern cabby` call: a function of a library compiled by Cabby,
+ * called as compiled Cabby calls its own. Numbers, bools and addresses go
+ * as they are; a str, list, array or struct (by value) as the address of
+ * one laid out as the compiled code lays it out, which the function then
+ * owns; a reference as the address of such a copy, read back after the
+ * call if it may have been changed; and what's given back, the same way,
+ * into room the caller gives first. */
+static bool native_agg(const Type *t)
+{
+	switch (t->kind) {
+	case TY_STR: case TY_LIST: case TY_ARRAY:
+		return true;
+	case TY_OBJECT:
+		return t->obj->kind != OBJ_OBJECT;
+	default:
+		return false;
+	}
+}
+
+/* the copies an `extern cabby` call lent, until it's done: a panic inside
+ * it, caught by an `else`, lets go of them (native_release) */
+typedef struct { const Type *t; unsigned char *p; } NativeLent;
+static _Thread_local NativeLent *g_lent;
+static _Thread_local int g_nlent, g_caplent;
+
+static void native_lend(const Type *t, unsigned char *p)
+{
+	if (g_nlent == g_caplent) {
+		g_caplent = g_caplent ? g_caplent * 2 : 16;
+		g_lent = rt_realloc(g_lent, sizeof *g_lent * (size_t)g_caplent);
+	}
+	g_lent[g_nlent++] = (NativeLent){ t, p };
+}
+
+static void native_release(int mark)
+{
+	while (g_nlent > mark) {
+		g_nlent--;
+		native_drop(g_lent[g_nlent].t, g_lent[g_nlent].p);
+	}
+	if (!g_nlent) {
+		rt_free(g_lent);
+		g_lent = NULL;
+		g_caplent = 0;
+	}
+}
+
+static Value call_extern_cabby(Interp *I, Expr *e, FnDecl *fn)
+{
+	if (!fn->backend) {
+		fn->backend = dlsym(RTLD_DEFAULT, fn->name);
+		if (!fn->backend)
+			panic_at(e->loc, "the compiled library's function '%s' wasn't found: is its library built (cabby -c "
+				 "--library), and beside its header?", fn->name);
+	}
+	ExprVec *args = &e->as.call.args;
+	int n = args->len;
+	Type *rt = fn->ret_type;
+	bool sret = native_agg(rt);
+	int nc = n + (sret ? 1 : 0);
+	int emark = g_next;
+	ffi_type **types = ext_keep(rt_alloc(sizeof *types * (size_t)(nc + 1)));
+	void **values = ext_keep(rt_alloc(sizeof *values * (size_t)(nc + 1)));
+	unsigned char (*slots)[16] = ext_keep(rt_alloc_zeroed(16 * (size_t)(nc + 1)));
+	unsigned char **bufs = ext_keep(rt_alloc_zeroed(sizeof *bufs * (size_t)(n + 1)));
+	Value **back = ext_keep(rt_alloc_zeroed(sizeof *back * (size_t)(n + 1)));
+	unsigned char *ret_buf = NULL;
+	int lmark = g_nlent;
+	int k = 0;
+	if (sret) {
+		ret_buf = ext_keep(rt_alloc_zeroed((size_t)type_size(rt) + 16));
+		memcpy(slots[k], &ret_buf, sizeof ret_buf);
+		types[k] = &ffi_type_pointer;
+		values[k] = slots[k];
+		k++;
+	}
+	for (int i = 0; i < n; i++, k++) {
+		Expr *a = args->items[i];
+		Type *pt = fn->params.items[i]->type->resolved;
+		types[k] = &ffi_type_pointer;
+		values[k] = slots[k];
+		if (pt->kind == TY_REF) {
+			Expr *op = a->kind == EXPR_BORROW ? a->as.borrow.operand : a;
+			Value *target = deref_all(is_place(op) ? place_to_keep(I, op) : eval_read(I, op));
+			bufs[i] = ext_keep(rt_alloc_zeroed((size_t)type_size(pt->inner) + 16));
+			to_native(pt->inner, target, bufs[i]);
+			native_lend(pt->inner, bufs[i]);
+			if (pt->is_mut)
+				back[i] = target;
+			memcpy(slots[k], &bufs[i], sizeof bufs[i]);
+		} else if (native_agg(pt)) {
+			/* (the function owns the copy; the interpreter's own goes) */
+			Value v = eval(I, a);
+			bufs[i] = ext_keep(rt_alloc_zeroed((size_t)type_size(pt) + 16));
+			to_native(pt, deref_all(&v), bufs[i]);
+			value_drop(I, &v);
+			memcpy(slots[k], &bufs[i], sizeof bufs[i]);
+			bufs[i] = NULL;   /* (not the caller's to drop) */
+		} else {
+			Value *v = deref_all(eval_read(I, a));
+			encode(pt, v, slots[k]);
+			types[k] = ffi_of(pt);
+		}
+	}
+	ffi_type *rtype = sret || rt->kind == TY_VOID ? &ffi_type_void : ffi_of(rt);
+	ffi_cif cif;
+	if (ffi_prep_cif(&cif, FFI_DEFAULT_ABI, (unsigned)nc, rtype, types) != FFI_OK)
+		panic_at(e->loc, "can't call the compiled function '%s': libffi couldn't prepare the call", fn->name);
+	union { ffi_arg a; ffi_sarg s; double d; float f; int64_t i; unsigned char raw[16]; } ret;
+	memset(&ret, 0, sizeof ret);
+	bool held = rt_gil_drop();
+	ffi_call(&cif, FFI_FN(fn->backend), &ret, values);
+	rt_gil_take(held);
+	for (int i = 0; i < n; i++) {
+		Type *pt = fn->params.items[i]->type->resolved;
+		if (bufs[i] && back[i]) {
+			Value nv = from_native(pt->inner, bufs[i]);
+			value_drop(I, back[i]);
+			*back[i] = nv;
+		}
+	}
+	native_release(lmark);
+	Value out = v_void();
+	if (sret) {
+		out = from_native(rt, ret_buf);
+		native_drop(rt, ret_buf);
+	} else if (rt->kind == TY_BOOL) {
+		out = v_bool((ret.a & 1) != 0);
+	} else if (rt->kind != TY_VOID) {
+		unsigned char raw[16];
+		memset(raw, 0, sizeof raw);
+		if (rt->kind == TY_INT && rt->bits < 64) {
+			int64_t x = rt->is_signed ? (int64_t)ret.s : (int64_t)ret.a;
+			out = v_int(norm(x, rt));
+		} else if (rt->kind == TY_FLOAT) {
+			out = v_float(rt->bits == 32 ? (double)ret.f : ret.d);
+		} else {
+			memcpy(raw, ret.raw, 8);
+			out = decode(rt, raw);
+		}
+	}
+	ext_release(emark);
+	return out;
+}
+
 /* ---- calls ---- */
 
 static Value eval_call(Interp *I, Expr *e)
@@ -3749,6 +4035,8 @@ static Value eval_call(Interp *I, Expr *e)
 	FnDecl *fn = e->as.call.fn;
 	if (fn->definition)
 		fn = fn->definition;
+	if (fn->is_cabby)
+		return call_extern_cabby(I, e, fn);
 	if (fn->is_extern)
 		return call_extern(I, e, fn);
 
@@ -4190,7 +4478,7 @@ static Exec exec_recovering(Interp *I, Stmt *s)
 	volatile int64_t used = chunk ? chunk->used : 0;
 	int ntemps = I->ntemps, depth = I->depth, drop_depth = g_drop_depth;
 	int panic_file = g_panic_file, lib_file = g_lib_call_fileid;
-	int ext_mark = g_next, nxlat = g_nxlat;
+	int ext_mark = g_next, nxlat = g_nxlat, lent_mark = g_nlent;
 	int64_t holds = g_nholds;
 	Frame *frame = I->frame;
 	RtTry t;
@@ -4206,6 +4494,7 @@ static Exec exec_recovering(Interp *I, Stmt *s)
 	g_drop_depth = drop_depth;
 	g_panic_file = panic_file;
 	g_lib_call_fileid = lib_file;
+	native_release(lent_mark);
 	ext_release(ext_mark);
 	g_nxlat = nxlat;
 	recover_to(I, chunk, used, ntemps, holds);

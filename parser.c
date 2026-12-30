@@ -47,6 +47,7 @@ typedef struct Parser {
 	bool no_init;                /* inside an if/while/for/switch header: `T{` is not an initializer */
 	bool in_switch_case;         /* a case label line is legal */
 	int layout_errors;           /* per-block indentation error budget */
+	bool extern_cabby;           /* `extern cabby`: the function about to be parsed is Cabby's own, compiled */
 	int stmt_indent;             /* the statement being read's line's indent (for an else block) */
 	/* reading a generic again, for some types: its parameters' names, the
 	 * types they stand for, and the instance's name */
@@ -903,7 +904,15 @@ static bool parse_decl_spec(Parser *P, DeclSpec *ds, bool allow_storage)
 			}
 			if (t.kind == TOK_KW_STATIC) ds->is_static = true;
 			else if (t.kind == TOK_KW_REGISTER) ds->is_register = true;
-			else ds->is_extern = true;
+			else {
+				ds->is_extern = true;
+				/* `extern cabby`: compiled by Cabby (a library's, cabby -c
+				 * --library), taking and giving Cabby's own values */
+				if (peek(P).kind == TOK_IDENT && peek(P).length == 5 && memcmp(peek(P).start, "cabby", 5) == 0) {
+					advance(P);
+					P->extern_cabby = true;
+				}
+			}
 			break;
 		case TOK_KW_AUTO:     ds->is_auto = true; break;
 		default:
@@ -2859,10 +2868,12 @@ static FnDecl *parse_fn_rest_as(Parser *P, TypeExpr *ret, const char *name, SrcL
 	fn->ret = ret;
 	fn->owner = owner;
 	fn->is_extern = is_extern;
+	fn->is_cabby = is_extern && P->extern_cabby;
+	P->extern_cabby = false;
 	fn->is_static = is_static;
 	if (owner)
 		fn->self_kind = is_static ? SELF_NONE : SELF_MUT_REF;
-	parse_params(P, fn, is_extern);
+	parse_params(P, fn, is_extern && !fn->is_cabby);
 	if (P->panic)
 		return fn;
 	if (owner && check(P, TOK_KW_CONST)) {

@@ -13,4 +13,6 @@ void main {
 	str A = greet("A", 1)
 	str B = greet("B", 1)
 	println A + " " + B
+	list long E = evens(4)
+	println E.length, E[3]
 }
