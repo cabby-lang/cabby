@@ -260,6 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
+| 1.136.0 | 31 December | a compiled library's lookups, objects made from each other, and lists of its objects cross; CABBY_KEYRING=none; a Mac's alarms by their program's name |
 | 1.135.1 | 30 December | the desktop libraries' questions (wpctl, nmcli, lpstat...) stopped after 2 s unanswered, said, and rested a minute; a crash's backtrace; a frame that waits long to be shown, said |
 | 1.135.0 | 30 December | a finger drawn up or down a text area, list, table or scrolling column scrolls it (and flings); a tap is still the caret's, held still first it chooses words |
 | 1.134.0 | 30 December | a compiled library's lists, structs and objects cross: extern cabby (Cabby's own values, as compiled code lays them out); the header's structs, enums and constants as written, its objects holding the library's own; a panic inside it caught by else; in Cabemu, the interactive session's inputs marked (OSC 133), each a card; use widgets (a window on the desktop, under the windows); desktop.launch_with |
@@ -4179,6 +4180,26 @@ counted where it would be among the places as if no USB drive were in
 be opened (one that can't isn't listed): on a computer with one in, the
 test clicked the wrong place. It now counts only those it can open, and
 the dialog's run as a made-up user, with no USB drives.
+
+*Version 1.136.0.* More crosses into a library compiled by Cabby. A
+lookup crosses as it is, made again on the other side by the runtime's
+own lookups (which the compiled code's are). The library's objects made
+from each other cross too: its header's objects are made from each other
+as the library's are, each method is the one of what the object is
+(found in its classinfo's table, as a call in the library would), and
+each is dropped as what it is. A list of its objects crosses as a list
+of their addresses: given, lent to read, or given back. And an object of
+the library's made from outside it is made as Cabby code makes one, its
+fields' defaults given (the parser adds a maker for each, which the
+library's own calls), and one given back isn't made and dropped first.
+Still to cross: an object of another library's (json's), one made from
+more than one, and a list of its objects lent for changing. From the
+apps' tests on a Mac: `CABBY_KEYRING=none` turns the keyring off for any
+program (a test's, so a Mac's Keychain, asked first, is never someone's
+own); an alarm on a Mac is kept under its program's name (getprogname:
+there's no /proc there), not "cabby"; and the tutorials' tests use
+Bluetooth's stand-in on a Mac too (a Mac with Bluetooth of its own asked
+the person to allow it, and the tutorial waited).
 
 *Version 1.135.1.* A gui window's frame that
 waits 400 ms or more to be shown is said on stderr (once a second at

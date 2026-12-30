@@ -6,8 +6,10 @@
 # said and left out; its source's own folder refused. tests/library/
 # records.cby the same: structs with lists inside, lists of lists, and an
 # object of the library's, lent, replaced and panicking inside (caught by
-# an else, what it had made dropped). And extern functions giving back a
-# str (C's text, copied).
+# an else, what it had made dropped). tests/library/families.cby: objects
+# made from each other (each method the one of what it is, each dropped as
+# what it is), lists of them, and lookups. And extern functions giving back
+# a str (C's text, copied).
 #   usage: run_library_tests.sh path/to/cabby
 set -u
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -20,16 +22,17 @@ ok() { pass=$((pass+1)); }
 bad() { fail=$((fail+1)); echo "FAIL $1"; shift; for l in "$@"; do echo "  $l"; done; }
 
 cp "$ROOT/tests/library/shapes.cby" "$ROOT/tests/library/uses.cby" "$ROOT/tests/library/fromc.cby" \
-	"$ROOT/tests/library/records.cby" "$ROOT/tests/library/uses_records.cby" "$TMP/"
+	"$ROOT/tests/library/records.cby" "$ROOT/tests/library/uses_records.cby" \
+	"$ROOT/tests/library/families.cby" "$ROOT/tests/library/uses_families.cby" "$TMP/"
 cd "$TMP"
 want=$'12.566370614359172\ntrue false\nQ\n1229\nSalvē, amīce, amīce!\nSALVE, LUCIA 12\nhello from the library\nSalvē, A! Salvē, B!\n4 6'
 
 made=$("$CLI" -c --library shapes.cby 2>&1)
 if [[ -f lib/libcabbyshapes.so && -f lib/libcabbyshapes.a && -f lib/shapes.hby ]]; then ok; else bad "the library built" "$made"; fi
-if [[ "$made" == *"'counts' left out of the library"* ]]; then ok; else bad "a lookup left out, and said" "$made"; fi
+if [[ "$made" == *"'counts' left out of the library"* ]]; then ok; else bad "an array alone left out, and said" "$made"; fi
 if grep -q "^extern cabby str cbl_shapes_greet const str &Who, int Times$" lib/shapes.hby && grep -q "^str greet const str &Who, int Times {$" lib/shapes.hby \
 	&& grep -q "^// a greeting: a str lent" lib/shapes.hby; then ok; else bad "its header: the library's function and the Cabby one, with its comment" "$(cat lib/shapes.hby)"; fi
-if ! grep -q "counts" lib/shapes.hby; then ok; else bad "the lookup's function not in the header"; fi
+if ! grep -q "counts" lib/shapes.hby; then ok; else bad "the array's function not in the header"; fi
 
 got=$("$CLI" uses.cby 2>&1)
 if [[ "$got" == "$want" ]]; then ok; else bad "the interpreter, using it" "want: $want" "got:  $got"; fi
@@ -58,6 +61,19 @@ got=$("$CLI" -c uses_records.cby -o uses_records 2>/dev/null && ./uses_records 2
 if [[ "$got" == "$rw" ]]; then ok; else bad "a compiled program, using them" "want: $rw" "got:  $got"; fi
 got=$(printf 'use local lib/records\nlog L\nL.say "hi"\nprintln L.all[0], grid(3)[2][2]\n' | "$CLI" 2>&1)
 if [[ "$got" == *"hi 4"* ]]; then ok; else bad "the interactive session, using them" "$got"; fi
+
+# objects made from each other, lists of them, lookups
+"$CLI" -c --library families.cby >/dev/null 2>&1
+if grep -q "^object circle : shape {$" lib/families.hby && grep -q "^extern cabby list address cbl_families_two_shapes$" lib/families.hby \
+	&& grep -q "^extern cabby lookup str int cbl_families_tally const list str &Words$" lib/families.hby; then ok
+else bad "its header: a circle made from a shape, a list of shapes as addresses, a lookup" "$(cat lib/families.hby)"; fi
+fam=$'circle: circle 12.0 12.0\nmade: square 4.0\ntwo: 2 circle 12.0 square 4.0 16.0\ndropped: circle\ndropped: square\nlet go: 2\ntally: 3 1 3 5\nby length: 2 [zero, four] three\ndropped: square\ndropped: circle'
+got=$("$CLI" uses_families.cby 2>&1)
+if [[ "$got" == "$fam" ]]; then ok; else bad "the interpreter, using objects made from each other, lists of them and lookups" "want: $fam" "got:  $got"; fi
+got=$("$CLI" -c uses_families.cby -o uses_families 2>/dev/null && ./uses_families 2>&1)
+if [[ "$got" == "$fam" ]]; then ok; else bad "a compiled program, using them" "want: $fam" "got:  $got"; fi
+got=$(printf 'use local lib/families\nsquare Q\nprintln Q.describe, tally({"x", "x"})["x"]\n' | "$CLI" 2>&1)
+if [[ "$got" == *"square 4.0 2"* ]]; then ok; else bad "the interactive session, using them" "$got"; fi
 
 fw=$'[word]\n[]\n:value'
 got=$(CABBY_TEST_WORD=word "$CLI" fromc.cby 2>&1)

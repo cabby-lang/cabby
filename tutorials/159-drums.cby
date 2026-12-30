@@ -73,12 +73,16 @@ void main {
 	Beat.set_tempo 160
 	Beat.play
 	int Shown = -1
-	until Beat.bar >= 2 {
-		if Beat.bar != Shown && Beat.bar >= 0 {
-			Shown = Beat.bar
+	// (the bar read once each time round: read again inside, it might be
+	// the next one by then, which the loop's here to stop before)
+	int Now = Beat.bar
+	until Now >= 2 {
+		if Now != Shown && Now >= 0 {
+			Shown = Now
 			println "bar " + Shown.text + ": pattern " + Beat.pattern.text
 		}
 		time.sleep time.milliseconds(20)
+		Now = Beat.bar
 	}
 	Beat.stop
 	println "stopped: " + Beat.playing.text

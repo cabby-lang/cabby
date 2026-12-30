@@ -2538,6 +2538,12 @@ static void alarm_folder(char *out, size_t n)
  * "cabby") */
 static void alarm_program(char *out, size_t n)
 {
+#if defined(__APPLE__)
+	/* (a Mac has no /proc: its own name for the program, the file's) */
+	const char *own = getprogname();
+	snprintf(out, n, "%s", own && *own ? own : "cabby");
+	return;
+#endif
 	char exe[4096];
 	ssize_t got = readlink("/proc/self/exe", exe, sizeof exe - 1);
 	if (got <= 0) {

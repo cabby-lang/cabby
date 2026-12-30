@@ -1,0 +1,122 @@
+// A library of objects made from each other, lookups and lists of its
+// objects (tests/run_library_tests.sh): compiled with cabby -c --library,
+// used from the interpreter and a compiled program alike.
+
+// a shape: what every shape has
+object shape {
+	str Name = "shape"
+
+	~shape {
+		println "dropped:", Name
+	}
+
+	// its area (each kind of shape has its own)
+	double area const {
+		return 0.0
+	}
+
+	// its name and its area
+	str describe const {
+		return Name + " " + area.text
+	}
+}
+
+// a circle, made from a shape
+object circle : shape {
+	double R = 1.0
+
+	circle {
+		Name = "circle"
+	}
+
+	double area const {
+		return 3.0 * R * R
+	}
+
+	// twice as wide
+	void grow {
+		R *= 2.0
+	}
+}
+
+// a square, made from a shape
+object square : shape {
+	double Side = 2.0
+
+	square {
+		Name = "square"
+	}
+
+	double area const {
+		return Side * Side
+	}
+}
+
+// a shape of the kind asked for, given back as a shape
+shape make_shape const str &Kind {
+	if Kind == "circle" {
+		circle C
+		return C
+	}
+	square S
+	return S
+}
+
+// a circle and a square, in a list of shapes
+list shape two_shapes {
+	list shape Out
+	circle C
+	C.R = 2.0
+	Out.add C
+	square S
+	Out.add S
+	return Out
+}
+
+// the areas of the shapes lent, added up
+double total_area const list shape &All {
+	double Sum = 0.0
+	for S in All {
+		Sum += S.area
+	}
+	return Sum
+}
+
+// the shapes given, kept no longer: how many there were
+long let_go list shape All {
+	return All.length
+}
+
+// how many times each word comes
+lookup str int tally const list str &Words {
+	lookup str int Out
+	for W in Words {
+		if Out.contains W {
+			Out[W] += 1
+		} else {
+			Out[W] = 1
+		}
+	}
+	return Out
+}
+
+// the counts lent, added up
+int total const lookup str int &Counts {
+	int Sum = 0
+	for K in Counts.keys {
+		Sum += Counts[K]
+	}
+	return Sum
+}
+
+// the words of each length, in a lookup given and given back
+lookup long list str by_length lookup long list str Into, const list str &Words {
+	for W in Words {
+		if !Into.contains(W.length) {
+			list str None
+			Into[W.length] = None
+		}
+		Into[W.length].add W.copy
+	}
+	return Into
+}

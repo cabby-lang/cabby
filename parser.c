@@ -4472,6 +4472,33 @@ Program *parse_program(Arena *arena, const char *path, const char *const *lib_di
 #undef ld
 }
 
+/* cabby -c --library: for each of the main file's objects, a function
+ * making one as Cabby code would (`T Made`, its fields' defaults given),
+ * which the library's own maker calls (sema puts defaults where one's
+ * declared, not in its new) */
+void parse_add_library_makers(Program *p)
+{
+	Loader *ld = p->loader;
+	Text t = { 0 };
+	tput(&t, "// each of the library's objects, made as Cabby code makes one: made by Cabby\n\n");
+	int count = 0;
+	for (int i = 0; i < p->decls.len; i++) {
+		Decl *d = p->decls.items[i];
+		if (d->kind != DECL_OBJECT || d->as.object->kind != OBJ_OBJECT || d->as.object->generic)
+			continue;
+		const char *file = d->as.object->loc.file >= 0 ? diag_file_name(d->as.object->loc.file) : NULL;
+		if (!file || strcmp(file, p->main_file) != 0)
+			continue;
+		const char *n = d->as.object->name;
+		tput(&t, "%s cabby_library_made_%s {\n\t%s Made\n\treturn Made\n}\n\n", n, n, n);
+		count++;
+	}
+	if (count)
+		parse_source(ld, "(the library's makers).cby", t.s);
+	else
+		free(t.s);
+}
+
 Program *parse_program_source(Arena *arena, const char *name, char *src, const char *const *lib_dirs)
 {
 	Loader *ldp = arena_alloc(arena, sizeof *ldp);

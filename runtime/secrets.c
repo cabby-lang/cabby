@@ -669,6 +669,14 @@ int64_t cby_secrets_unlock_bytes_key(int64_t h, const char *key)
  * found by the program's name and its own: "cabweb", "vault key". On a
  * Mac, its Keychain (keychain_mac.h). */
 
+/* CABBY_KEYRING=none: no keyring, for any program (a test's, never
+ * someone's own keyring read or written to) */
+int cby_secrets_keyring_off(void)
+{
+	const char *k = getenv("CABBY_KEYRING");
+	return k && strcmp(k, "none") == 0;
+}
+
 #if defined(__ANDROID__)
 #include <fcntl.h>
 /* On Android, a phone's apps each have a folder of their own that no other

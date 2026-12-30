@@ -34,6 +34,9 @@ const char *retired_header_hint(const char *name, int len);
  * is used in messages and `use local` resolves against the current
  * directory. `src` must be malloc'd; the Program owns it (files[0].src). */
 Program *parse_program_source(Arena *arena, const char *name, char *src, const char *const *lib_dirs);
+/* cabby -c --library: a function making each of the main file's objects
+ * as Cabby code would, for the library's maker to call */
+void parse_add_library_makers(Program *p);
 
 /* The interactive session puts its own tabs in front of what's typed (a
  * statement is inside main): this says how many, for a line of a file,

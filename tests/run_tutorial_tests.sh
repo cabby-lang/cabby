@@ -17,6 +17,10 @@ pass=0 fail=0 skipped=0
 LIBDIR=${CABBY_LIB:-$(dirname "$CLI")/lib}
 have_gui=0
 if [[ -f "$LIBDIR/libcabbygui.so" ]]; then have_gui=1; fi
+# (Bluetooth's stand-in, BlueZ over D-Bus, on a Mac too, as the bluetooth
+# tests have it: a Mac with Bluetooth of its own asks the person to allow
+# it, and the tutorial waited on that till its time ran out)
+export CABBY_BLUETOOTH=bluez
 for f in "$DIR"/*.cby; do
 	rm -rf "${CABBY_SAVE_FOLDERS:?}"/*   # (each tutorial starts with no saved games)
 	name=$(basename "$f" .cby)

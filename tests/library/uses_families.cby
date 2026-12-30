@@ -1,0 +1,20 @@
+use local lib/families
+
+int main {
+	circle C
+	C.grow
+	println "circle:", C.describe, C.area
+	shape S = make_shape "square"
+	println "made:", S.describe
+	list shape Two = two_shapes
+	println "two:", Two.length, Two[0].describe, Two[1].describe, total_area(Two)
+	println "let go:", let_go(Two)
+	lookup str int T = tally({"a", "b", "a", "c", "a"})
+	println "tally:", T["a"], T["b"], T.length, total(T)
+	lookup long list str Into
+	list str First = {"zero"}
+	Into[4] = First
+	lookup long list str L = by_length Into, {"one", "two", "three", "four"}
+	println "by length:", L[3].length, L[4], L[5][0]
+	return 0
+}

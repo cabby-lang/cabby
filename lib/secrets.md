@@ -186,7 +186,7 @@ int main {
 
 | | |
 |---|---|
-| `bool secrets.can_use_keyring` | whether there's a keyring (a Mac's Keychain; libsecret, and a desktop session: false at once where there's no session bus, rather than waiting for one to start) |
+| `bool secrets.can_use_keyring` | whether there's a keyring (a Mac's Keychain; libsecret, and a desktop session: false at once where there's no session bus, rather than waiting for one to start). With `CABBY_KEYRING=none`, false for any program: a test's, so someone's own keyring is never read or written |
 | `bool secrets.keep_in_keyring Program, Name, Secret` | keeps it (in place of one kept by that name before); false if it couldn't be |
 | `str secrets.from_keyring Program, Name` | the secret, or `""` if none's kept by that name |
 | `bool secrets.remove_from_keyring Program, Name` | true if one was there |

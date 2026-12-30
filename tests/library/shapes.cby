@@ -69,11 +69,7 @@ list long evens int N {
 	return Out
 }
 
-// a lookup: not offered by a library (yet)
-lookup str long counts const list str &Words {
-	lookup str long Out
-	for W in Words {
-		Out[W] = W.length
-	}
-	return Out
+// an array alone: not offered by a library (yet; inside a struct, it is)
+int counts int Words[3] {
+	return Words[0] + Words[1] + Words[2]
 }

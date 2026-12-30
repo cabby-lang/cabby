@@ -4432,13 +4432,41 @@ static void gen_lookup_helper(CG *G, int id)
 static const char *codegen_library;   /* (--library: its name; NULL: a program) */
 
 /* one of the library's own objects, crossing by its address: of its main
- * file, not made from another or made into others, not a generic's */
+ * file, not a generic's; made from another (one at most) of its own, or
+ * made into others, it's the same address whichever it's seen as */
 static bool lib_object(Sema *S, const ObjectInfo *o)
 {
-	if (o->kind != OBJ_OBJECT || o->decl->generic || o->mro_len != 1 || o->has_derived)
-		return false;
-	const char *file = o->file >= 0 ? diag_file_name(o->file) : NULL;
-	return file && strcmp(file, S->prog->main_file) == 0;
+	/* (made from one other at most, all the way up, each the library's:
+	 * the header's objects made from each other as the library's are) */
+	for (int i = 0; i < o->mro_len; i++) {
+		const ObjectInfo *a = o->mro[i];
+		if (a->kind != OBJ_OBJECT || a->decl->generic || a->decl->parents.len > 1)
+			return false;
+		const char *file = a->file >= 0 ? diag_file_name(a->file) : NULL;
+		if (!file || strcmp(file, S->prog->main_file) != 0)
+			return false;
+	}
+	return o->mro_len >= 1;
+}
+
+/* the one it's made from (NULL: none) */
+static const ObjectInfo *lib_parent(const ObjectInfo *o)
+{
+	return o->mro_len > 1 ? o->mro[1] : NULL;
+}
+
+/* whether one is given a copy of itself: not when it's made from
+ * another, or into others (a copy as the one it's seen as would be less
+ * than it is) */
+static bool lib_copies(const ObjectInfo *o)
+{
+	return o->mro_len == 1 && !o->has_derived && type_auto_copyable(o->type, NULL, 0);
+}
+
+/* a list of the library's objects (as a list of their addresses) */
+static bool is_lib_object_list(Sema *S, const Type *t)
+{
+	return t->kind == TY_LIST && t->inner->kind == TY_OBJECT && lib_object(S, t->inner->obj);
 }
 
 static bool is_lib_object(Sema *S, const Type *t)
@@ -4450,10 +4478,14 @@ static bool is_lib_object(Sema *S, const Type *t)
  * does) */
 static bool lib_param_ok(Sema *S, const Type *t)
 {
-	if (is_lib_object(S, t))
+	if (is_lib_object(S, t) || is_lib_object_list(S, t))
 		return true;
 	if (t->kind == TY_REF && is_lib_object(S, t->inner))
 		return true;
+	/* (a list of its objects lent to change: what it holds when it comes
+	 * back isn't the header's to know) */
+	if (t->kind == TY_REF && is_lib_object_list(S, t->inner))
+		return !t->is_mut;
 	if (t->kind == TY_ARRAY || (t->kind == TY_REF && t->inner->kind == TY_ARRAY))
 		return false;
 	return sema_cabby_type_ok(t, true);
@@ -4461,20 +4493,19 @@ static bool lib_param_ok(Sema *S, const Type *t)
 
 static bool lib_ret_ok(Sema *S, const Type *t)
 {
-	return is_lib_object(S, t) || (t->kind != TY_ARRAY && sema_cabby_type_ok(t, false));
+	return is_lib_object(S, t) || is_lib_object_list(S, t) || (t->kind != TY_ARRAY && sema_cabby_type_ok(t, false));
 }
 
 static bool lib_signature_ok(Sema *S, FnDecl *fn, const char **why)
 {
 	for (int i = 0; i < fn->params.len; i++)
 		if (!lib_param_ok(S, fn->params.items[i]->type->resolved)) {
-			*why = "a parameter that doesn't cross yet (a lookup, an object of another library's, an array, a "
-			       "handler)";
+			*why = "a parameter that doesn't cross yet (an object of another library's, an array, a handler, a "
+			       "list of its objects lent to change)";
 			return false;
 		}
 	if (!lib_ret_ok(S, fn->ret_type)) {
-		*why = "it gives back what doesn't cross yet (a lookup, an object of another library's, an array, a "
-		       "reference)";
+		*why = "it gives back what doesn't cross yet (an object of another library's, an array, a reference)";
 		return false;
 	}
 	return true;
@@ -4548,10 +4579,19 @@ static void gen_library_export(CG *G, FnDecl *fn, const char *cname)
 	(void)paren;
 	const char *rty = sret || r->kind == TY_VOID ? "void" : vty(G, r);
 	out(G->funcs, "define %s @%s(%s) {\n", rty, cname, params);
+	/* (a method one made from its object may have its own of: the one of
+	 * what the object is, found in its classinfo's table, as a call in the
+	 * library would) */
+	const char *target = fn_name(G, fn);
+	if (self && fn->vtable_slot >= 0) {
+		out(G->funcs, "\t%%ci = load ptr, ptr %%a%d\n\t%%vt = load ptr, ptr %%ci\n", sret ? 1 : 0);
+		out(G->funcs, "\t%%fp = getelementptr ptr, ptr %%vt, i64 %d\n\t%%f = load ptr, ptr %%fp\n", fn->vtable_slot);
+		target = "%f";
+	}
 	if (sret || r->kind == TY_VOID)
-		out(G->funcs, "\tcall %s %s(%s)\n\tret void\n}\n\n", ft, fn_name(G, fn), args);
+		out(G->funcs, "\tcall %s %s(%s)\n\tret void\n}\n\n", ft, target, args);
 	else
-		out(G->funcs, "\t%%r = call %s %s(%s)\n\tret %s %%r\n}\n\n", ft, fn_name(G, fn), args, rty);
+		out(G->funcs, "\t%%r = call %s %s(%s)\n\tret %s %%r\n}\n\n", ft, target, args, rty);
 }
 
 /* the functions given, each calling the Cabby one; and for each of its
@@ -4574,12 +4614,30 @@ static void gen_library_exports(CG *G)
 		if (!lib_object(S, o))
 			continue;
 		lib_c_name(o, "new", cname, sizeof cname);
-		out(G->funcs, "define ptr @%s() {\n\t%%h = call ptr @\"new.%d\"()\n\tret ptr %%h\n}\n\n", cname, o->id);
+		/* (made as Cabby code makes one, its fields' defaults given: the
+		 * function the parser added for it) */
+		char maker[300];
+		snprintf(maker, sizeof maker, "cabby_library_made_%s", o->name);
+		FnDecl *made = NULL;
+		for (int f = 0; f < S->functions.len && !made; f++)
+			if (strcmp(S->functions.items[f]->name, maker) == 0 && S->functions.items[f]->body)
+				made = S->functions.items[f];
+		if (made)
+			out(G->funcs, "define ptr @%s() {\n\t%%h = call %s %s()\n\tret ptr %%h\n}\n\n", cname, fn_type(G, made),
+			    fn_name(G, made));
+		else
+			out(G->funcs, "define ptr @%s() {\n\t%%h = call ptr @\"new.%d\"()\n\tret ptr %%h\n}\n\n", cname, o->id);
 		lib_c_name(o, "drop", cname, sizeof cname);
-		out(G->funcs, "define void @%s(ptr %%h) {\n\t%%none = icmp eq ptr %%h, null\n\tbr i1 %%none, label %%done, "
-			      "label %%drop\ndrop:\n\tcall void @\"drop.%d\"(ptr %%h)\n\tbr label %%done\ndone:\n\tret void\n}\n\n",
-		    cname, o->id);
-		if (type_auto_copyable(o->type, NULL, 0)) {
+		if (o->has_derived)   /* (dropped as what it is: its classinfo's drop) */
+			out(G->funcs, "define void @%s(ptr %%h) {\n\t%%none = icmp eq ptr %%h, null\n\tbr i1 %%none, label %%done, "
+				      "label %%drop\ndrop:\n\t%%ci = load ptr, ptr %%h\n\t%%dp = getelementptr %%classinfo, ptr %%ci, "
+				      "i32 0, i32 3\n\t%%d = load ptr, ptr %%dp\n\tcall void %%d(ptr %%h)\n\tbr label %%done\ndone:\n"
+				      "\tret void\n}\n\n", cname);
+		else
+			out(G->funcs, "define void @%s(ptr %%h) {\n\t%%none = icmp eq ptr %%h, null\n\tbr i1 %%none, label %%done, "
+				      "label %%drop\ndrop:\n\tcall void @\"drop.%d\"(ptr %%h)\n\tbr label %%done\ndone:\n\tret void\n}\n\n",
+			    cname, o->id);
+		if (lib_copies(o)) {
 			lib_c_name(o, "copy", cname, sizeof cname);
 			G->fn = NULL;
 			begin_function(G);
@@ -4667,12 +4725,18 @@ static const char *lib_spelled(Sema *S, const Type *t, bool for_extern, char *bu
 	if (t->kind == TY_REF) {
 		if (for_extern && is_lib_object(S, t->inner))
 			snprintf(buf, size, "address &");
+		else if (for_extern && is_lib_object_list(S, t->inner))
+			snprintf(buf, size, "const list address &");
 		else
 			snprintf(buf, size, "%s%s &", t->is_mut ? "" : "const ", type_str(t->inner, inner, sizeof inner));
 		return buf;
 	}
 	if (for_extern && is_lib_object(S, t)) {
 		snprintf(buf, size, "address");
+		return buf;
+	}
+	if (for_extern && is_lib_object_list(S, t)) {
+		snprintf(buf, size, "list address");
 		return buf;
 	}
 	return type_str(t, buf, size);
@@ -4707,7 +4771,7 @@ static void put_wrapper(Sema *S, FILE *h, FnDecl *fn, const char *cname, const c
 {
 	char tb[256];
 	Type *r = fn->ret_type;
-	bool obj_back = is_lib_object(S, r);
+	bool obj_back = is_lib_object(S, r), list_back = is_lib_object_list(S, r);
 	fprintf(h, "%s%s%s %s", indent, fn->owner && fn->self_kind == SELF_NONE ? "static " : "",
 		r->kind == TY_VOID ? "void" : lib_spelled(S, r, false, tb, sizeof tb), fn->name);
 	for (int i = 0; i < fn->params.len; i++)
@@ -4715,11 +4779,19 @@ static void put_wrapper(Sema *S, FILE *h, FnDecl *fn, const char *cname, const c
 	if (fn->self_kind == SELF_REF)
 		fprintf(h, " const");
 	fprintf(h, " {\n");
-	/* (a const object lent: its address, lent from a copy of it) */
 	for (int i = 0; i < fn->params.len; i++) {
 		Type *t = fn->params.items[i]->type->resolved;
+		const char *name = fn->params.items[i]->name;
+		/* (a const object lent: its address, lent from a copy of it) */
 		if (t->kind == TY_REF && !t->is_mut && is_lib_object(S, t->inner))
-			fprintf(h, "%s\taddress Lent%d = %s.Native\n", indent, i, fn->params.items[i]->name);
+			fprintf(h, "%s\taddress Lent%d = %s.Native\n", indent, i, name);
+		/* (a list of its objects: a list of their addresses) */
+		Type *lt = t->kind == TY_REF ? t->inner : t;
+		if (is_lib_object_list(S, lt)) {
+			fprintf(h, "%s\tlist address Natives%d\n", indent, i);
+			fprintf(h, "%s\tfor One%d in %s {\n%s\t\tNatives%d.add One%d.Native\n%s\t}\n", indent, i, name, indent, i,
+				i, indent);
+		}
 	}
 	char call[4096];
 	size_t n = (size_t)snprintf(call, sizeof call, "%s", cname);
@@ -4729,22 +4801,40 @@ static void put_wrapper(Sema *S, FILE *h, FnDecl *fn, const char *cname, const c
 	for (int i = 0; i < fn->params.len; i++, k++) {
 		Type *t = fn->params.items[i]->type->resolved;
 		const char *name = fn->params.items[i]->name;
+		Type *lt = t->kind == TY_REF ? t->inner : t;
 		if (t->kind == TY_REF && is_lib_object(S, t->inner))
 			n += t->is_mut ? (size_t)snprintf(call + n, sizeof call - n, "%s %s.Native", k ? "," : "", name)
 				       : (size_t)snprintf(call + n, sizeof call - n, "%s Lent%d", k ? "," : "", i);
 		else if (is_lib_object(S, t))
 			n += (size_t)snprintf(call + n, sizeof call - n, "%s %s.Native", k ? "," : "", name);
+		else if (is_lib_object_list(S, lt))
+			n += (size_t)snprintf(call + n, sizeof call - n, "%s Natives%d", k ? "," : "", i);
 		else
 			n += (size_t)snprintf(call + n, sizeof call - n, "%s %s", k ? "," : "", name);
 	}
+	/* (objects given, moved: the library's now) */
 	bool given = false;
-	for (int i = 0; i < fn->params.len; i++)
-		if (is_lib_object(S, fn->params.items[i]->type->resolved))
+	for (int i = 0; i < fn->params.len; i++) {
+		Type *t = fn->params.items[i]->type->resolved;
+		if (is_lib_object(S, t) || is_lib_object_list(S, t))
 			given = true;
+	}
 	if (obj_back) {
+		/* (made holding nothing yet: the library's own given back is
+		 * what it holds, none made and dropped first) */
+		fprintf(h, "%s\t%s_holding_none = true\n", indent, codegen_library);
 		fprintf(h, "%s\t%s Made\n", indent, lib_spelled(S, r, false, tb, sizeof tb));
-		fprintf(h, "%s\tcbl_%s_%s_drop Made.Native\n", indent, codegen_library, r->obj->name);
+		fprintf(h, "%s\t%s_holding_none = false\n", indent, codegen_library);
 		fprintf(h, "%s\tMade.Native = %s\n", indent, call);
+	} else if (list_back) {
+		/* (each address given back held by one of the header's) */
+		const char *T = r->inner->obj->name;
+		fprintf(h, "%s\tlist address Back = %s\n", indent, call);
+		fprintf(h, "%s\t%s Made\n", indent, lib_spelled(S, r, false, tb, sizeof tb));
+		fprintf(h, "%s\tfor At in Back {\n%s\t\t%s_holding_none = true\n%s\t\t%s One\n", indent, indent, codegen_library,
+			indent, T);
+		fprintf(h, "%s\t\t%s_holding_none = false\n", indent, codegen_library);
+		fprintf(h, "%s\t\tOne.Native = At\n%s\t\tMade.add One\n%s\t}\n", indent, indent, indent);
 	} else if (r->kind == TY_VOID) {
 		fprintf(h, "%s\t%s\n", indent, call);
 	} else if (given) {
@@ -4752,10 +4842,16 @@ static void put_wrapper(Sema *S, FILE *h, FnDecl *fn, const char *cname, const c
 	} else {
 		fprintf(h, "%s\treturn %s\n", indent, call);
 	}
-	for (int i = 0; i < fn->params.len; i++)
-		if (is_lib_object(S, fn->params.items[i]->type->resolved))
-			fprintf(h, "%s\t%s.Native = addresses.none\n", indent, fn->params.items[i]->name);
-	if (obj_back)
+	for (int i = 0; i < fn->params.len; i++) {
+		Type *t = fn->params.items[i]->type->resolved;
+		const char *name = fn->params.items[i]->name;
+		if (is_lib_object(S, t))
+			fprintf(h, "%s\t%s.Native = addresses.none\n", indent, name);
+		else if (is_lib_object_list(S, t))
+			fprintf(h, "%s\tfor I%d in %s.length {\n%s\t\t%s[I%d].Native = addresses.none\n%s\t}\n", indent, i, name,
+				indent, name, i, indent);
+	}
+	if (obj_back || list_back)
 		fprintf(h, "%s\treturn Made\n", indent);
 	else if (given && r->kind != TY_VOID)
 		fprintf(h, "%s\treturn Got\n", indent);
@@ -4808,6 +4904,9 @@ static int write_library_header(Sema *S, const char *path, const char *src_path)
 	}
 	if (uses)
 		fputc('\n', h);
+	if (objects)
+		fprintf(h, "// (while one of its objects is made to hold what the library gives back:\n// none of the library's own made for it first)\nbool %s_holding_none = false\n\n",
+			codegen_library);
 
 	/* its types and constants, as the file has them */
 	Program *prog = S->prog;
@@ -4837,8 +4936,8 @@ static int write_library_header(Sema *S, const char *path, const char *src_path)
 		if (o->kind == OBJ_OBJECT && !lib_object(S, o)) {
 			const char *file = o->file >= 0 ? diag_file_name(o->file) : NULL;
 			if (file && strcmp(file, prog->main_file) == 0 && !o->decl->generic)
-				fprintf(stderr, "cabby: the object '%s' left out of the library: one made from another, or "
-					"into others, doesn't cross yet\n", o->name);
+				fprintf(stderr, "cabby: the object '%s' left out of the library: one made from more than one, "
+					"or from another library's, doesn't cross yet\n", o->name);
 			continue;
 		}
 		if (!lib_object(S, o))
@@ -4847,7 +4946,7 @@ static int write_library_header(Sema *S, const char *path, const char *src_path)
 		fprintf(h, "extern cabby address %s\n", cname);
 		lib_c_name(o, "drop", cname, sizeof cname);
 		fprintf(h, "extern cabby void %s address Native\n", cname);
-		bool copies = type_auto_copyable(o->type, NULL, 0);
+		bool copies = lib_copies(o);
 		if (copies) {
 			lib_c_name(o, "copy", cname, sizeof cname);
 			fprintf(h, "extern cabby address %s address Native\n", cname);
@@ -4864,14 +4963,26 @@ static int write_library_header(Sema *S, const char *path, const char *src_path)
 		}
 		fputc('\n', h);
 		put_comments(h, &L, o->decl->loc.line, "");
-		fprintf(h, "object %s {\n", o->name);
-		fprintf(h, "\taddress Native      // the library's own %s (not for changing)\n\n", o->name);
-		fprintf(h, "\t%s {\n\t\tNative = cbl_%s_%s_new\n\t}\n\n", o->name, codegen_library, o->name);
-		fprintf(h, "\t~%s {\n\t\tcbl_%s_%s_drop Native\n\t}\n", o->name, codegen_library, o->name);
+		const ObjectInfo *par = lib_parent(o);
+		if (par) {
+			/* (made from the header's one, as the library's is: its
+			 * Native, maker and destructor are that one's, the library's
+			 * own made as this is, by library_native below) */
+			fprintf(h, "object %s : %s {\n", o->name, par->name);
+		} else {
+			fprintf(h, "object %s {\n", o->name);
+			fprintf(h, "\taddress Native      // the library's own %s (not for changing)\n\n", o->name);
+			fprintf(h, "\t%s {\n\t\tif !%s_holding_none {\n\t\t\tNative = library_native\n\t\t}\n\t}\n\n", o->name,
+				codegen_library);
+			fprintf(h, "\t~%s {\n\t\tcbl_%s_%s_drop Native\n\t}\n\n", o->name, codegen_library, o->name);
+		}
+		fprintf(h, "\t// the library's own one of it, made (one made from it has its own)\n");
+		fprintf(h, "\taddress library_native const {\n\t\treturn cbl_%s_%s_new\n\t}\n", codegen_library, o->name);
 		if (copies) {
-			fprintf(h, "\n\t// a copy of it, its own\n\t%s copy const {\n\t\t%s Made\n", o->name, o->name);
-			fprintf(h, "\t\tcbl_%s_%s_drop Made.Native\n\t\tMade.Native = cbl_%s_%s_copy Native\n\t\treturn Made\n\t}\n",
-				codegen_library, o->name, codegen_library, o->name);
+			fprintf(h, "\n\t// a copy of it, its own\n\t%s copy const {\n\t\t%s_holding_none = true\n\t\t%s Made\n",
+				o->name, codegen_library, o->name);
+			fprintf(h, "\t\t%s_holding_none = false\n\t\tMade.Native = cbl_%s_%s_copy Native\n\t\treturn Made\n\t}\n",
+				codegen_library, codegen_library, o->name);
 		}
 		for (int m = 0; m < o->decl->methods.len; m++) {
 			FnDecl *fn = o->decl->methods.items[m];
