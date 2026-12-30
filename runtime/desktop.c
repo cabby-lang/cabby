@@ -41,6 +41,7 @@
 #include <sys/utsname.h>
 #include <sys/types.h>
 #include <errno.h>
+#include <poll.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -725,12 +726,44 @@ static const char *tool(const char *name, char *buf, size_t size)
  * text without the line ends at the very end: NULL if it couldn't be
  * run or didn't work (an exit status other than 0). Freed by the caller.
  * The lock is let go of meanwhile. */
-static char *capture_from(const char *const *argv, const char *input);
-static char *capture(const char *const *argv) { return capture_from(argv, NULL); }
+static char *capture_within(const char *const *argv, const char *input, int limit_ms);
+/* (a question asked of the computer: the volume, the brightness, the
+ * Wi-Fi, the printers. Answered at once as a rule; one that hangs (a
+ * sound server or a print server that's stuck) is stopped after 5
+ * seconds, and said on stderr, not holding a program up for good: a bar
+ * asking every couple of seconds was frozen by one); and it's not asked
+ * again for a minute) */
+#define QUICK_MS 2000
+#define RESTING_S 60       /* (a program that hung: not asked again for a minute) */
+static struct { char name[64]; time_t until; } resting[8];
 
-/* the same, with a file as what it reads (stdin), if input isn't NULL */
-static char *capture_from(const char *const *argv, const char *input)
+static int is_resting(const char *name)
 {
+	time_t now = time(NULL);
+	for (int i = 0; i < 8; i++)
+		if (resting[i].until > now && strcmp(resting[i].name, name) == 0)
+			return 1;
+	return 0;
+}
+
+static void rest(const char *name)
+{
+	int k = 0;
+	for (int i = 0; i < 8; i++)
+		if (resting[i].until < resting[k].until)
+			k = i;
+	snprintf(resting[k].name, sizeof resting[k].name, "%s", name);
+	resting[k].until = time(NULL) + RESTING_S;
+}
+static char *capture(const char *const *argv) { return capture_within(argv, NULL, QUICK_MS); }
+static char *capture_from(const char *const *argv, const char *input) { return capture_within(argv, input, 0); }
+
+/* the same, with a file as what it reads (stdin), if input isn't NULL; a
+ * program that hasn't finished in limit_ms (0: no limit) stopped */
+static char *capture_within(const char *const *argv, const char *input, int limit_ms)
+{
+	if (limit_ms > 0 && is_resting(argv[0]))
+		return NULL;
 	char buf[1024];
 	const char *prog = tool(argv[0], buf, sizeof buf);
 	int fds[2];
@@ -752,7 +785,27 @@ static char *capture_from(const char *const *argv, const char *input)
 	size_t len = 0, cap = 256;
 	char *out = malloc(cap);
 	ssize_t n;
-	while ((n = read(fds[0], out + len, cap - len - 1)) != 0) {
+	struct timespec began;
+	clock_gettime(CLOCK_MONOTONIC, &began);
+	int stopped = 0;
+	for (;;) {
+		if (limit_ms > 0 && got == 0) {
+			struct timespec now;
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			long gone = (long)(now.tv_sec - began.tv_sec) * 1000 + (now.tv_nsec - began.tv_nsec) / 1000000;
+			struct pollfd pf = { fds[0], POLLIN, 0 };
+			int r = gone >= limit_ms ? 0 : poll(&pf, 1, (int)(limit_ms - gone));
+			if (r < 0 && errno == EINTR)
+				continue;
+			if (r == 0) {
+				kill(pid, SIGKILL);
+				stopped = 1;
+				break;
+			}
+		}
+		n = read(fds[0], out + len, cap - len - 1);
+		if (n == 0)
+			break;
 		if (n < 0) {
 			if (errno == EINTR)
 				continue;
@@ -767,6 +820,14 @@ static char *capture_from(const char *const *argv, const char *input)
 	if (got == 0)
 		while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
 		}
+	if (stopped) {
+		char said[512];
+		int k = snprintf(said, sizeof said, "cabby: '%s", argv[0]);
+		for (int i = 1; argv[i] && k < (int)sizeof said - 64; i++)
+			k += snprintf(said + k, sizeof said - (size_t)k, " %s", argv[i]);
+		fprintf(stderr, "%s' gave no answer in %d s: stopped (and not asked again for a minute)\n", said, limit_ms / 1000);
+		rest(argv[0]);
+	}
 	rt_gil_take(was);
 	if (got != 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
 		free(out);
@@ -1794,7 +1855,12 @@ int64_t cby_mime_of_file(const char *path)
  * them; input, if has_input, is given to it (its stdin). What it prints
  * (stdout) is kept, as capture does: its length, or -1 if it couldn't be
  * run or didn't work. */
-int64_t cby_desktop_capture(const char *line, const char *input, int has_input)
+static int64_t capture_line(const char *line, const char *input, int has_input, int limit_ms);
+int64_t cby_desktop_capture(const char *line, const char *input, int has_input) { return capture_line(line, input, has_input, 0); }
+/* the same, for a question (lpstat): stopped if it's no answer in 5 s */
+int64_t cby_desktop_ask(const char *line) { return capture_line(line, NULL, 0, QUICK_MS); }
+
+static int64_t capture_line(const char *line, const char *input, int has_input, int limit_ms)
 {
 	if (!has_input)
 		input = NULL;
@@ -1812,7 +1878,7 @@ int64_t cby_desktop_capture(const char *line, const char *input, int has_input)
 	argv[n] = NULL;
 	char *out;
 	if (!input) {
-		out = capture(argv);
+		out = capture_within(argv, NULL, limit_ms);
 	} else {
 		/* (the input from a file of its own, as stdin: no pipe to fill and
 		 * deadlock on) */

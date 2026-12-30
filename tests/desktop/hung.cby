@@ -1,0 +1,14 @@
+// A program that hangs, asked the volume (a sound server that's stuck):
+// stopped after 2 seconds, said, and not asked again for a minute (the
+// second asking's at once), so a program asking often isn't frozen.
+use volume
+use time
+
+int main {
+	moment Began = time.now
+	int First = volume.level
+	int Second = volume.level
+	double Took = (time.now - Began).seconds
+	println "level:", First, Second, "in time:", Took < 6.0
+	return 0
+}

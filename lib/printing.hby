@@ -18,6 +18,7 @@ use addresses
 // ---- the C side (runtime/desktop.c)
 
 extern long cby_desktop_capture str line, str input, int has_input
+extern long cby_desktop_ask str line
 extern void cby_desktop_take_text address char dst
 
 // What a program prints, run with its arguments (each after a "\x1f"),
@@ -29,6 +30,20 @@ static str printing_run const str &Line, const str &Input, bool Has {
 		Given = 1
 	}
 	long Length = cby_desktop_capture Line, Input, Given
+	if Length < 0 {
+		return "\x1e"
+	}
+	str Text = " ".repeat Length
+	address char Room = addresses.of_text Text
+	cby_desktop_take_text Room
+	return Text
+}
+
+// a question (lpstat): its answer, as printing_run's; stopped if it's
+// none in 2 seconds, and not asked again for a minute (a print server that's stuck doesn't hold a program
+// up: a bar asking every couple of seconds was frozen by one)
+static str printing_ask const str &Line {
+	long Length = cby_desktop_ask Line
 	if Length < 0 {
 		return "\x1e"
 	}
@@ -69,13 +84,13 @@ static list str printing_first_words const str &Text {
 
 // the printers this computer knows, by name: ["Brother_HL_L2350DW"]
 list str printing.printers {
-	str Said = printing_run "lpstat\x1f-e", "", false
+	str Said = printing_ask "lpstat\x1f-e"
 	if Said != "\x1e" {
 		return printing_lines Said
 	}
 	// (an older CUPS's: "printer Office is idle.  enabled since ...")
 	list str Names
-	for Line in printing_lines printing_run("lpstat\x1f-p", "", false) {
+	for Line in printing_lines printing_ask("lpstat\x1f-p") {
 		if Line.starts_with "printer " {
 			str Rest = Line[8 to]
 			long Space = Rest.find " "
@@ -90,7 +105,7 @@ list str printing.printers {
 
 // the one printed to when none is named ("" if there's none)
 str printing.default_printer {
-	str Said = printing_run "lpstat\x1f-d", "", false
+	str Said = printing_ask "lpstat\x1f-d"
 	long Colon = Said.find ": "
 	if Said.starts_with("no ") || Colon < 0 {
 		return ""
@@ -229,7 +244,7 @@ str printing.print_text_with const str &Text, const printing.settings &Settings 
 
 // the jobs not printed yet: ["Office-12", "Office-13"]
 list str printing.jobs {
-	return printing_first_words printing_run("lpstat\x1f-o", "", false)
+	return printing_first_words printing_ask("lpstat\x1f-o")
 }
 
 // true once a job's printed (or canceled): it's no longer waiting
