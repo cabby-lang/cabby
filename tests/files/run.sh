@@ -64,10 +64,15 @@ SHARE="$R/gvfs/smb-share:server=nas,share=pool"
 mkdir -p "$SHARE"
 echo x >"$SHARE/lesson.pdf"
 # (its place: after Home, Documents and Music, and any network drive
-# mounted here already)
-mounted=$(awk '$3 ~ /^(nfs|nfs4|cifs|smb3|smbfs|fuse.sshfs|sshfs|davfs|fuse.rclone|9p|afs|ceph|glusterfs)$/' /proc/mounts | wc -l)
+# mounted here already that can be opened; no USB drive's, as USER's a
+# made-up one)
+mounted=0
+for D in $(awk '$3 ~ /^(nfs|nfs4|cifs|smb3|smbfs|fuse.sshfs|sshfs|davfs|fuse.rclone|9p|afs|ceph|glusterfs)$/ { print $2 }' /proc/mounts); do
+	D=$(printf '%b' "$D")
+	if [ -r "$D" ] && [ -x "$D" ]; then mounted=$((mounted + 1)); fi
+done
 Y=$((87 + 32 * (3 + mounted)))
-run() { out=$(HOME=$H XDG_RUNTIME_DIR=$R CABBY_FILE_DIALOG=sheet CABBY_GUI_SCRIPT="wait 100; $1 wait 50; close" env -u SDL_VIDEO_DRIVER "$WORK/chooser" 2>&1); }
+run() { out=$(HOME=$H USER=cabby-test-nobody XDG_RUNTIME_DIR=$R CABBY_FILE_DIALOG=sheet CABBY_GUI_SCRIPT="wait 100; $1 wait 50; close" env -u SDL_VIDEO_DRIVER "$WORK/chooser" 2>&1); }
 run "click Open; wait 50; mouse 90 $Y; wait 50; press-key Down; press-key Return;"
 echo "$out" | grep -qx "opened: $SHARE/lesson.pdf" || fail "a network drive's place (pool on nas), clicked: its file opened"
 run "click Save; wait 50; mouse 90 $Y; wait 50; press-key Return;"
