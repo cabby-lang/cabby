@@ -427,6 +427,7 @@ struct FnDecl {
 	TypeExpr *ret;           /* never NULL (void is spelled out) */
 	Block *body;             /* NULL for prototypes and externs */
 	bool is_extern;
+	bool is_cabby;           /* `extern cabby`: compiled by Cabby (a library's), its values laid out as Cabby lays them out */
 	bool is_variadic;        /* extern only: trailing `...` */
 	bool is_static;          /* file-local function, or static method */
 	bool is_destructor;      /* ~name */

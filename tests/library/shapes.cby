@@ -60,11 +60,20 @@ void say_hello {
 	println "hello from the library"
 }
 
-// a list: not offered by a library (yet)
+// a list given back
 list long evens int N {
 	list long Out
 	for I in N {
 		Out.add I * 2
+	}
+	return Out
+}
+
+// a lookup: not offered by a library (yet)
+lookup str long counts const list str &Words {
+	lookup str long Out
+	for W in Words {
+		Out[W] = W.length
 	}
 	return Out
 }

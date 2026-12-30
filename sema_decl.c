@@ -477,6 +477,46 @@ static bool extern_type_ok(Type *t, bool is_param)
 	}
 }
 
+/* `extern cabby` (a library compiled by Cabby): what crosses as Cabby lays
+ * it out. Inside a list, an array or a struct: numbers, bools, chars, strs,
+ * lists, arrays, structs and unions of those */
+static bool cabby_value_ok(const Type *t)
+{
+	switch (t->kind) {
+	case TY_BOOL: case TY_INT: case TY_FLOAT: case TY_STR:
+		return true;
+	case TY_LIST: case TY_ARRAY:
+		return cabby_value_ok(t->inner);
+	case TY_OBJECT:
+		if (t->obj->kind == OBJ_UNION)
+			return true;
+		if (t->obj->kind != OBJ_STRUCT)
+			return false;
+		for (int i = 0; i < t->obj->field_count; i++)
+			if (!cabby_value_ok(t->obj->fields[i].type))
+				return false;
+		return true;
+	default:
+		return false;
+	}
+}
+
+/* ... and as a parameter or what's given back, an address too (an object
+ * of the library's, by its handle), and a reference to any of those */
+bool sema_cabby_type_ok(const Type *t, bool is_param)
+{
+	switch (t->kind) {
+	case TY_VOID:
+		return !is_param;
+	case TY_ADDRESS:
+		return true;
+	case TY_REF:
+		return is_param && (cabby_value_ok(t->inner) || t->inner->kind == TY_ADDRESS);
+	default:
+		return cabby_value_ok(t);
+	}
+}
+
 /* what a callback's functions can take and give, as C would: numbers of 32
  * bits or more, floats and doubles, and addresses (and nothing, given) */
 static bool callback_type_ok(const Type *t, bool is_param)
@@ -517,12 +557,20 @@ static void resolve_signature(Checker *C, FnDecl *fn)
 				sema_error(p->loc, "parameter '%s' is declared twice", p->name);
 		Type *t = resolve_type(C, p->type, RT_ALLOW_REF | RT_ALLOW_SLICE | (fn->is_extern ? RT_ALLOW_CALLBACK : 0),
 				       fn->is_extern ? "parameters" : "a Cabby function's parameters");
-		if (fn->is_extern && !type_is_error(t) && t->kind != TY_HANDLER && !extern_type_ok(t, true))
+		if (fn->is_cabby) {
+			if (!type_is_error(t) && !sema_cabby_type_ok(t, true))
+				sema_error(p->type->loc, "an 'extern cabby' function takes numbers, bool, char, str, lists, arrays and "
+					   "structs of those, addresses, and references to them, not '%s'", ts(t));
+		} else if (fn->is_extern && !type_is_error(t) && t->kind != TY_HANDLER && !extern_type_ok(t, true))
 			sema_error(p->type->loc, "extern functions can take numbers, bool, char, str (passed as a C "
 				   "string) or references to numbers, not '%s'", ts(t));
 	}
 	Type *r = resolve_type(C, fn->ret, RT_ALLOW_VOID, "return types");
-	if (fn->is_extern && !type_is_error(r) && !extern_type_ok(r, false))
+	if (fn->is_cabby) {
+		if (!type_is_error(r) && !sema_cabby_type_ok(r, false))
+			sema_error(fn->ret->loc, "an 'extern cabby' function gives back numbers, bool, char, str, lists, arrays "
+				   "and structs of those, an address, or nothing, not '%s'", ts(r));
+	} else if (fn->is_extern && !type_is_error(r) && !extern_type_ok(r, false))
 		sema_error(fn->ret->loc, "extern functions can only return numbers, bool, char, str (C's text, copied) or void");
 	fn->ret_type = r;
 }

@@ -1282,6 +1282,35 @@ int main {
 	return 0
 }
 
+### err_extern_cabby_lookup
+// expect: an 'extern cabby' function takes numbers, bool, char, str, lists
+extern cabby void f const lookup str int &L
+int main {
+	return 0
+}
+
+### err_extern_cabby_object
+// expect: an 'extern cabby' function gives back numbers, bool, char, str, lists
+object box {
+	int n
+}
+extern cabby box f int N
+int main {
+	return 0
+}
+
+### ok_extern_cabby_values
+// expect: ok
+use addresses
+struct point {
+	double X
+	list str Tags
+}
+extern cabby list point f const list point &Ps, str Name, address A
+int main {
+	return 0
+}
+
 ### err_no_main
 // expect: the program has no 'main' function
 void helper {

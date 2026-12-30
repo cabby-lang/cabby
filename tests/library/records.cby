@@ -1,0 +1,79 @@
+// records.cby -- a library of Cabby code, for the tests: structs with text,
+// numbers, lists and an array inside; lists of lists; an object with a
+// destructor, lent, replaced, and panicking inside
+
+struct mark {
+	str Name
+	int Score
+	bool Late
+	char Grade
+	list int Tries
+	double Weights[3]
+}
+
+object log {
+	list str Lines
+
+	~log {
+		println "log dropped with", Lines.length, "lines"
+	}
+
+	void say const str &Line {
+		Lines.add Line.copy
+	}
+
+	void merge const log &Other {
+		for L in Other.Lines {
+			Lines.add L.copy
+		}
+	}
+
+	list str all const {
+		return Lines.copy
+	}
+
+	// a panic, after something's been made that needs dropping
+	void fail_after {
+		log Inside
+		Inside.say "made inside"
+		int N = "x".to_int
+		Lines.add "never"
+	}
+}
+
+// the best of each, as a new record
+mark best const list mark &All {
+	mark Best = All[0].copy
+	for M in All {
+		if M.Score > Best.Score {
+			Best = M.copy
+		}
+	}
+	return Best
+}
+
+list list int grid int N {
+	list list int G
+	for i in N {
+		list int Row
+		for j in N {
+			Row.add i * j
+		}
+		G.add Row
+	}
+	return G
+}
+
+void renew log &L {
+	log Fresh
+	Fresh.say "fresh"
+	L = Fresh
+}
+
+long count_to long N {
+	long Sum = 0
+	for i in N {
+		Sum += i % 7
+	}
+	return Sum
+}

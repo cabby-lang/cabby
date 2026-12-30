@@ -223,7 +223,7 @@ newest Cabby and runs its tests).
   - [x] *Built ahead of time, beside its header: `libcabbymylib.so`
     (for the interpreter) and `.a` (for `-c`), found by `use local`
     without `CABBY_LIB` (1.133.0).*
-- [ ] Libraries written in Cabby, compiled once, used from the
+- [x] Libraries written in Cabby, compiled once, used from the
   interpreter and the interactive session at compiled speed: a library
   for Project X, used again in Project Y while trying things out.
   - [x] *`cabby -c --library`: a library built from Cabby code, loaded
@@ -231,9 +231,16 @@ newest Cabby and runs its tests).
     numbers, `bool`, `char` and `str`, each given a C function and
     wrapped in its header; the interpreter, the interactive session and
     compiled programs run them compiled (manual chapter 33).*
-  - [ ] *Lists, structs and objects across: the interpreter's values and
+  - [x] *Lists, structs and objects across: the interpreter's values and
     the compiled code agreeing on how data is laid out; a library's
-    types and methods in its header; a panic inside it caught by `else`.*
+    types and methods in its header; a panic inside it caught by `else`.
+    Done (1.134.0): `extern cabby`, a function taking and giving Cabby's
+    own values as compiled code lays them out; the header's structs,
+    enums and constants as written, and each object one holding the
+    library's own, its methods calling the library's.*
+  - [ ] *Still to cross: lookups, objects of other libraries' (json's),
+    objects made from others or into others, and lists of a library's
+    objects.*
 - [ ] WebAssembly on the Mac: wasi-sdk (arm64-macos) into `~/tools`, then
   `xattr -dr com.apple.quarantine ~/tools/wasi-sdk-*`; `make wasm`.
 
