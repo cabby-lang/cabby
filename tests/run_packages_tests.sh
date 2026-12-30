@@ -32,7 +32,7 @@ chmod +x "$TMP/source/tools/build-libsmb2.sh"
 export PATH="$TMP/bin:$PATH" CABBY_PACKAGE_MANAGER=brew CABBY_SOURCE="$TMP/source" CABBY_LIBSMB2=
 
 # --missing: libsmb2 isn't Homebrew's, it's built from its source
-if ! ls /usr/lib*/libsmb2.so* /usr/lib/*/libsmb2.so* >/dev/null 2>&1; then
+if ! ls /usr/lib*/libsmb2.so* /usr/lib/*/libsmb2.so* /usr/local/lib/libsmb2*.dylib /opt/homebrew/lib/libsmb2*.dylib >/dev/null 2>&1; then
 	got=$("$CLI" --missing 2>&1)
 	if grep -q "^libsmb2 .*no: built from its source (Homebrew has no package for it)$" <<< "$got"; then ok
 	else bad "--missing: libsmb2 built from its source, not Homebrew's" "$got"; fi
@@ -49,7 +49,7 @@ fi
 
 # a package the manager doesn't know (cmake, here): said and left out, not
 # stopping the rest (Homebrew installs none of a list with one it doesn't know)
-if ! ls /usr/lib*/libsmb2.so* /usr/lib/*/libsmb2.so* >/dev/null 2>&1; then
+if ! ls /usr/lib*/libsmb2.so* /usr/lib/*/libsmb2.so* /usr/local/lib/libsmb2*.dylib /opt/homebrew/lib/libsmb2*.dylib >/dev/null 2>&1; then
 	printf '#!/bin/sh\ncase "$1" in info) case "$2" in libsmb2|cmake) exit 1;; esac; exit 0;; install) shift; echo "$*" >> "%s/installed";; esac\nexit 0\n' "$TMP" > "$TMP/bin/brew"
 	rm -f "$TMP/installed" "$TMP/built"
 	got=$("$CLI" --get libsmb2 --yes 2>&1)

@@ -363,7 +363,9 @@ static int built_in(const Need *n, const char *const *lib_dirs)
 static State state_of(const Need *n, const char *const *lib_dirs)
 {
 #ifdef __APPLE__
-	if (!*n->brew && n->kind != PROGRAM)
+	/* (none of it on a Mac: no Homebrew package, and not built from its
+	 * source by a script of Cabby's, as libsmb2 is) */
+	if (!*n->brew && n->kind != PROGRAM && !built_from_source(n, PM_BREW))
 		return NOT_ON_THIS_SYSTEM;
 #endif
 	switch (n->kind) {
