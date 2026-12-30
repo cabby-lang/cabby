@@ -49,7 +49,8 @@ if [[ "$MODE" == compile ]]; then
 fi
 (export CABBY_GUI_SCRIPT="wait 50; tap 100 40; click Where; swipe 100 120 0 -100; pause 600; tap 100 40; click Where; close"; timeout 60 "${scroll[@]}") > "$TMP/out" 2> "$TMP/err"
 check "caret on line 1" "a tap on a text area: the caret there"
-if grep -q "^caret on line [1-9][0-9]" "$TMP/out"; then pass=$((pass+1)); else
+# (the second tap's line: well past the first's, however far a fling goes here)
+if [[ $(grep "^caret on line" "$TMP/out" | tail -1 | awk '{ print $4 }') -ge 4 ]]; then pass=$((pass+1)); else
 	fail=$((fail+1)); echo "FAIL touch ($MODE): a finger drawn up a long text area scrolls it"; sed 's/^/  | /' "$TMP/out"; fi
 # on a phone, a second window's shown over the first, and Back hides it
 stack=("$CLI" "$ROOT/tests/phone/stack.cby")
