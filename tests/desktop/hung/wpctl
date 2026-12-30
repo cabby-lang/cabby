@@ -1,0 +1,3 @@
+#!/bin/sh
+# a sound server that's stuck: wpctl never answers
+sleep 30

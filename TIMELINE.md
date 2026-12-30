@@ -260,6 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
+| 1.135.1 | 30 December | the desktop libraries' questions (wpctl, nmcli, lpstat...) stopped after 2 s unanswered, said, and rested a minute; a crash's backtrace; a frame that waits long to be shown, said |
 | 1.135.0 | 30 December | a finger drawn up or down a text area, list, table or scrolling column scrolls it (and flings); a tap is still the caret's, held still first it chooses words |
 | 1.134.0 | 30 December | a compiled library's lists, structs and objects cross: extern cabby (Cabby's own values, as compiled code lays them out); the header's structs, enums and constants as written, its objects holding the library's own; a panic inside it caught by else; in Cabemu, the interactive session's inputs marked (OSC 133), each a card; use widgets (a window on the desktop, under the windows); desktop.launch_with |
 | 1.129.0 | 29 December | speech on a phone: Android's text-to-speech, eSpeak NG's engine first (Latin, Ancient Greek); speech.can_speak_language |
@@ -4178,6 +4179,18 @@ counted where it would be among the places as if no USB drive were in
 be opened (one that can't isn't listed): on a computer with one in, the
 test clicked the wrong place. It now counts only those it can open, and
 the dialog's run as a made-up user, with no USB drives.
+
+*Version 1.135.1.* A gui window's frame that
+waits 400 ms or more to be shown is said on stderr (once a second at
+most): a window that seems frozen while its program runs on may be
+waiting on its compositor to say it can draw again.
+A crash (an invalid memory access) says where it was, a backtrace after
+its panic line. And the questions the desktop libraries ask by running a
+program (the volume from wpctl, the brightness, the Wi-Fi, the printers
+from lpstat) are stopped if there's no answer in 2 seconds, said on
+stderr, and that program's not asked again for a minute: a stuck sound
+server or print server had frozen cabbar's control centre, which asks
+every couple of seconds, with its clicks unheard.
 
 *Version 1.135.0.* A finger drawn up or down a text area, a list, a
 table or a scrolling column longer than it shows scrolls it, flinging

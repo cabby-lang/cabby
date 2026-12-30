@@ -1358,12 +1358,27 @@ void rt_str_slice(int64_t len, int64_t from, int64_t to, int flags, int64_t *sta
 
 static int64_t str_len(const cby_str *s) { return s->len & ~CBY_STR_STATIC; }
 
+#if (defined(__GLIBC__) || defined(__APPLE__)) && !defined(__ANDROID__)
+#include <execinfo.h>
+#define HAVE_BACKTRACE 1
+#endif
+
 static void on_segv(int sig)
 {
 	(void)sig;
 	static const char msg[] = "panic: stack overflow (or invalid memory access)\n";
 	fflush(stdout);
 	if (write(2, msg, sizeof msg - 1) < 0) { /* nothing more we can do */ }
+#ifdef HAVE_BACKTRACE
+	/* (where it was: the calls it was in, innermost first, for a crash
+	 * that's hard to make again: a program's own functions by name where
+	 * they're known, the rest as a file and an offset, for addr2line) */
+	static const char where[] = "where it was (innermost first):\n";
+	void *frames[48];
+	int n = backtrace(frames, 48);
+	if (n > 0 && write(2, where, sizeof where - 1) >= 0)
+		backtrace_symbols_fd(frames, n, 2);
+#endif
 	_exit(RT_PANIC_EXIT);
 }
 

@@ -50,3 +50,9 @@ On Linux, PipeWire (Debian 12 and later, Arch, Fedora) comes with
 `wpctl`; PulseAudio's `pactl` also works on PipeWire, through its
 `pipewire-pulse`; `amixer` (from `alsa-utils`) sets ALSA's `Master`
 control on a computer with neither.
+
+A program asked (`wpctl`, say) that hasn't answered in 2 seconds, its
+sound server stuck, is stopped and said on stderr, and isn't asked again
+for a minute: `volume.level` is `-1` meanwhile, and a program that asks
+often (a bar) isn't held up. The brightness, the Wi-Fi and the printers
+(`lpstat`) are asked the same way.
