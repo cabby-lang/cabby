@@ -4,8 +4,9 @@
  * show how far it's got), made, renamed and removed.
  *
  * It's libsmb2's (Ronnie Sahlberg's, LGPL 2.1), loaded as it's first
- * needed: the system's (libsmb2 on Arch, Debian and Homebrew), or the one
- * a phone's app carries (tools/build-android.sh builds it). Only what's
+ * needed: the system's (libsmb2 on Arch and Debian; on a Mac, which has no
+ * package of it, tools/build-libsmb2.sh builds it into /usr/local), or the
+ * one a phone's app carries (tools/build-android.sh builds it). Only what's
  * used of its header is copied here, so Cabby builds without it.
  *
  * Each share is a connection of its own, behind a lock: a program may
@@ -204,8 +205,9 @@ int cby_shares_can_use(void)
 static void need_lib(void)
 {
 	if (!cby_shares_can_use())
-		rt_panic(NULL, 0, 0, "the shares library needs libsmb2: install the 'libsmb2' package (Arch, Homebrew; "
-				     "libsmb2-6 or libsmb2-4 on Debian) and try again (shares.can_use says first)");
+		rt_panic(NULL, 0, 0, "the shares library needs libsmb2: install the 'libsmb2' package (Arch; "
+				     "libsmb2-6 or libsmb2-4 on Debian; on a Mac, Cabby's tools/build-libsmb2.sh builds it) "
+				     "and try again (shares.can_use says first)");
 }
 
 /* ---- text given back: the archives library's way (a length, then the text) */
