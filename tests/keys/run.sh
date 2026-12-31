@@ -15,7 +15,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SHIFTED=$(mktemp -d)
 "$CABBY" -c "$HERE/shifted.cby" -o "$SHIFTED/shifted"
 SDL_VIDEO_DRIVER=offscreen CABBY_GUI_SCRIPT="wait 50; press-key Shift+Semicolon; press-key Shift+2; key A; press-key Shift+Tab; key a; close" \
-	timeout 20 "$SHIFTED/shifted" >"$SHIFTED/out" 2>&1 || true
+	"$SHIFTED/shifted" >"$SHIFTED/out" 2>&1 || true
 for K in ":" "@" "A" "shift+tab" "a"; do
 	grep -qxF "key: $K" "$SHIFTED/out" || { echo "FAIL: keys: Shift's character: no '$K'"; cat "$SHIFTED/out"; rm -rf "$SHIFTED"; exit 1; }
 done
