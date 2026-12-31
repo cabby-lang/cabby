@@ -260,6 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
+| 1.137.0 | 31 December | canvas.set_typing_at: on a phone, only a touch on the box typed into brings the keyboard back; build-libsmb2.sh on a Mac: no Kerberos said up front, built for the cabby's processor |
 | 1.136.1 | 31 December | tools/build-libsmb2.sh: libsmb2 built from its source, for a Mac (Homebrew hasn't one), by cabby --get there; an unknown package left out, not stopping the rest |
 | 1.136.0 | 31 December | a compiled library's lookups, objects made from each other, and lists of its objects cross; CABBY_KEYRING=none; a Mac's alarms by their program's name |
 | 1.135.1 | 30 December | the desktop libraries' questions (wpctl, nmcli, lpstat...) stopped after 2 s unanswered, said, and rested a minute; a crash's backtrace; a frame that waits long to be shown, said |
@@ -4181,6 +4182,21 @@ counted where it would be among the places as if no USB drive were in
 be opened (one that can't isn't listed): on a computer with one in, the
 test clicked the wrong place. It now counts only those it can open, and
 the dialog's run as a made-up user, with no USB drives.
+
+*Version 1.137.0.* `canvas.set_typing_at X, Y, W, H` says where a canvas's
+box being typed into is: on a phone, a touch there brings the keyboard
+back, and a touch elsewhere on the canvas doesn't. Before, with a box
+being typed into, a touch anywhere (a menu on CabLife's event card, a
+switch) brought back a keyboard put away. A canvas that doesn't say keeps
+the old way. And `tools/build-libsmb2.sh` on a Mac: libsmb2 decides it
+has Kerberos when it finds `krb5/krb5.h`, which a Mac has, then calls
+Kerberos code that turning Kerberos off left out, so the link failed
+(on the person's Mac mini). Kerberos is said off up front now
+(`HAVE_LIBKRB5`, and the GSSAPI header), and it links where those headers
+are (tried with Debian's libkrb5-dev, linked with `--no-undefined`).
+On a Mac it's built for the processor the `cabby` that loads it is built
+for (`lipo`), not whatever the terminal runs as: one under Rosetta built
+an Intel libsmb2, which an Apple processor's cabby can't load.
 
 *Version 1.136.1.* `tools/build-libsmb2.sh` builds libsmb2 from its source
 (v6.0.0, as the Android build does) and installs it in `/usr/local`,
