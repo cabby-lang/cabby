@@ -260,6 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
+| 1.137.2 | 31 December | shares: a connection gone (a phone's app behind another) connected again as it's next used, not said to have no such folder |
 | 1.137.1 | 31 December | tools/build-libsmb2.sh: installed with sudo when some of the place it goes isn't yours (an Intel Homebrew's /usr/local holding root's include/smb2); Shift's characters given to a window's on_key as the layout makes them (Shift+; was ";": "smb;//", and a password with "#" didn't work) |
 | 1.137.0 | 31 December | canvas.set_typing_at: on a phone, only a touch on the box typed into brings the keyboard back; build-libsmb2.sh on a Mac: no Kerberos said up front, built for the cabby's processor |
 | 1.136.1 | 31 December | tools/build-libsmb2.sh: libsmb2 built from its source, for a Mac (Homebrew hasn't one), by cabby --get there; an unknown package left out, not stopping the rest |
@@ -4183,6 +4184,17 @@ counted where it would be among the places as if no USB drive were in
 be opened (one that can't isn't listed): on a computer with one in, the
 test clicked the wrong place. It now counts only those it can open, and
 the dialog's run as a made-up user, with no USB drives.
+
+*Version 1.137.2.* A share whose connection had gone (on a phone, CabRider
+in a drive while a photo was chosen in the gallery to share to it: Android
+puts an app behind another to sleep, and the connection, left idle, was
+ended) said "there's no folder" of the folder it was in, as any failure to
+look at a folder was said so. The shares library keeps what it connected
+with, and a failure that isn't the server's answer (libsmb2 names a status
+in those, "STATUS_OBJECT_NAME_NOT_FOUND"; a connection gone comes as -1,
+"Read from socket failed") connects again and asks again: listing, what's
+there, making, removing, renaming, and opening a file to copy. Its tests
+end the Samba process serving the connection and list a folder again.
 
 *Version 1.137.1.* `tools/build-libsmb2.sh` used sudo only when
 `/usr/local/lib` wasn't the person's own. An Intel Homebrew makes

@@ -247,6 +247,9 @@ typedef struct {
 	char *base;            /* the folder within the share it was opened at ("": the top) */
 	pthread_mutex_t lock;
 	int open;
+	/* (what it was connected with: to connect again, when the connection's
+	 * gone, as a phone's app finds after it's been behind another) */
+	char *server, *name, *user, *password, *domain;
 } Share;
 
 static Share **shares;
@@ -263,6 +266,46 @@ static Share *share(int64_t id)
 static void said_problem(Share *s, const char *what)
 {
 	snprintf(problem, sizeof problem, "%s: %s", what, s && s->ctx ? lib.get_error(s->ctx) : "not connected");
+}
+
+static struct smb2_context *new_context(const char *user, const char *password, const char *domain);
+static const char *reachable(const char *server, char *buf, size_t room);
+
+/* whether a failure may be the connection gone, not the server's answer.
+ * The server's answers name a status ("STATUS_OBJECT_NAME_NOT_FOUND"); a
+ * connection gone doesn't ("Read from socket failed"), and comes as -1,
+ * as permission refused would (r: libsmb2's -errno; 1 for a call that
+ * gives no number, as open's NULL) */
+static int maybe_lost(Share *s, int r)
+{
+	if (r >= 0)
+		return 0;
+	const char *said = s->ctx ? lib.get_error(s->ctx) : NULL;
+	return !said || !strstr(said, "STATUS_");
+}
+
+/* connected again, as it was (its lock held): 1 if it is. Its old
+ * connection, gone, let go of. (A phone's app behind another for a while,
+ * the server ended the connection, or the phone did: listing a folder
+ * then said there was no such folder.) */
+static int connect_again(Share *s)
+{
+	if (!s->server || !s->name)
+		return 0;
+	struct smb2_context *ctx = new_context(s->user, s->password, s->domain);
+	if (!ctx)
+		return 0;
+	char found[300];
+	const char *server = reachable(s->server, found, sizeof found);
+	if (lib.connect_share(ctx, server, s->name, s->user && *s->user ? s->user : NULL) < 0) {
+		snprintf(problem, sizeof problem, "lost the connection to %s, and couldn't connect again: %s", s->root, lib.get_error(ctx));
+		lib.destroy_context(ctx);
+		return 0;
+	}
+	if (s->ctx)
+		lib.destroy_context(s->ctx);
+	s->ctx = ctx;
+	return 1;
 }
 
 /* a path within the share: Base, then Path, its slashes as SMB's ("a/b"), no leading one */
@@ -521,6 +564,11 @@ int64_t cby_shares_connect(const char *address, const char *user, const char *pa
 	}
 	Share *s = calloc(1, sizeof *s);
 	s->ctx = ctx;
+	s->server = strdup(url->server);
+	s->name = strdup(url->share);
+	s->user = who && *who ? strdup(who) : NULL;
+	s->password = password && *password ? strdup(password) : NULL;
+	s->domain = url->domain && *url->domain ? strdup(url->domain) : NULL;
 	size_t n = strlen(url->server) + strlen(url->share) + 8;
 	s->root = malloc(n);
 	snprintf(s->root, n, "smb://%s/%s", url->server, url->share);
@@ -576,6 +624,14 @@ void cby_shares_close(int64_t id)
 	pthread_mutex_unlock(&s->lock);
 	free(s->root);
 	free(s->base);
+	free(s->server);
+	free(s->name);
+	free(s->user);
+	if (s->password) {
+		memset(s->password, 0, strlen(s->password));
+		free(s->password);
+	}
+	free(s->domain);
 	pthread_mutex_destroy(&s->lock);
 	free(s);
 	shares[id - 1] = NULL;
@@ -592,11 +648,24 @@ int64_t cby_shares_list(int64_t id, const char *folder)
 	 * what it freed, for one that isn't there) */
 	struct smb2_stat_64 st;
 	struct smb2dir *d = NULL;
-	if (*p == 0 || (lib.stat(s->ctx, p, &st) == 0 && st.smb2_type == SMB2_TYPE_DIRECTORY))
+	int r = *p ? lib.stat(s->ctx, p, &st) : 0;
+	int again = 0;
+	if (maybe_lost(s, r)) {
+		/* (the connection gone: connected again, and asked again) */
+		again = connect_again(s);
+		if (again)
+			r = lib.stat(s->ctx, p, &st);
+	}
+	if (r == 0 && (*p == 0 || st.smb2_type == SMB2_TYPE_DIRECTORY)) {
 		d = lib.opendir(s->ctx, p);
+		if (!d && !again && maybe_lost(s, -1) && connect_again(s))
+			d = lib.opendir(s->ctx, p);
+	}
 	if (!d) {
-		if (*p && (lib.stat(s->ctx, p, &st) != 0 || st.smb2_type != SMB2_TYPE_DIRECTORY))
+		if (r == -ENOENT || r == -ENOTDIR || (r == 0 && *p && st.smb2_type != SMB2_TYPE_DIRECTORY))
 			snprintf(problem, sizeof problem, "there's no folder '%s' in %s", folder, s->root);
+		else if (r < 0 && !again && strstr(problem, "lost the connection"))
+			;   /* (said: lost, and not connected again) */
 		else
 			said_problem(s, "couldn't open the folder");
 		pthread_mutex_unlock(&s->lock);
@@ -631,6 +700,8 @@ int cby_shares_kind(int64_t id, const char *path)
 	struct smb2_stat_64 st;
 	pthread_mutex_lock(&s->lock);
 	int r = lib.stat(s->ctx, p, &st);
+	if (maybe_lost(s, r) && connect_again(s))
+		r = lib.stat(s->ctx, p, &st);
 	pthread_mutex_unlock(&s->lock);
 	free(p);
 	if (r < 0)
@@ -656,7 +727,10 @@ int cby_shares_make_folder(int64_t id, const char *path)
 	Share *s = share(id);
 	char *p = within(s, path);
 	pthread_mutex_lock(&s->lock);
-	int ok = done(s, lib.mkdir(s->ctx, p), "couldn't make the folder");
+	int r = lib.mkdir(s->ctx, p);
+	if (maybe_lost(s, r) && connect_again(s))
+		r = lib.mkdir(s->ctx, p);
+	int ok = done(s, r, "couldn't make the folder");
 	free(p);
 	return ok;
 }
@@ -666,7 +740,10 @@ int cby_shares_remove(int64_t id, const char *path, int folder)
 	Share *s = share(id);
 	char *p = within(s, path);
 	pthread_mutex_lock(&s->lock);
-	int ok = done(s, folder ? lib.rmdir(s->ctx, p) : lib.unlink(s->ctx, p), "couldn't remove it");
+	int r = folder ? lib.rmdir(s->ctx, p) : lib.unlink(s->ctx, p);
+	if (maybe_lost(s, r) && connect_again(s))
+		r = folder ? lib.rmdir(s->ctx, p) : lib.unlink(s->ctx, p);
+	int ok = done(s, r, "couldn't remove it");
 	free(p);
 	return ok;
 }
@@ -676,7 +753,10 @@ int cby_shares_rename(int64_t id, const char *from, const char *to)
 	Share *s = share(id);
 	char *a = within(s, from), *b = within(s, to);
 	pthread_mutex_lock(&s->lock);
-	int ok = done(s, lib.rename(s->ctx, a, b), "couldn't rename it");
+	int r = lib.rename(s->ctx, a, b);
+	if (maybe_lost(s, r) && connect_again(s))
+		r = lib.rename(s->ctx, a, b);
+	int ok = done(s, r, "couldn't rename it");
 	free(a);
 	free(b);
 	return ok;
@@ -704,6 +784,8 @@ int64_t cby_shares_download(int64_t id, const char *from, const char *to, int64_
 	}
 	pthread_mutex_lock(&s->lock);
 	struct smb2fh *fh = lib.open(s->ctx, p, O_RDONLY);
+	if (!fh && maybe_lost(s, -1) && connect_again(s))
+		fh = lib.open(s->ctx, p, O_RDONLY);
 	free(p);
 	if (!fh) {
 		said_problem(s, "couldn't open the file");
@@ -762,7 +844,10 @@ int64_t cby_shares_upload(int64_t id, const char *from, const char *to, int64_t 
 	}
 	char *p = within(s, to);
 	pthread_mutex_lock(&s->lock);
-	struct smb2fh *fh = lib.open(s->ctx, p, offset == 0 ? (O_WRONLY | O_CREAT | O_TRUNC) : O_WRONLY);
+	int how = offset == 0 ? (O_WRONLY | O_CREAT | O_TRUNC) : O_WRONLY;
+	struct smb2fh *fh = lib.open(s->ctx, p, how);
+	if (!fh && maybe_lost(s, -1) && connect_again(s))
+		fh = lib.open(s->ctx, p, how);
 	free(p);
 	if (!fh) {
 		said_problem(s, "couldn't make the file");
