@@ -73,7 +73,15 @@ if [[ "$MODE" == compile ]]; then
 	prog=("$TMP/shares")
 fi
 mkdir -p "$TMP/here"
-SHARES_PORT=$PORT SHARES_HERE="$TMP/here" timeout 60 "${prog[@]}" > "$TMP/out" 2> "$TMP/err"
+# (SHARES_CUT: the newest smbd of this one's ended, the one serving the
+# test's connection: as a server, or a phone, ends a connection left idle)
+cat > "$TMP/cut" <<CUT
+#!/bin/sh
+kill \$(pgrep -n -P \$(cat "$TMP"/run/smbd*.pid | head -1)) 2>/dev/null
+sleep 0.5
+CUT
+chmod +x "$TMP/cut"
+SHARES_CUT="$TMP/cut" SHARES_PORT=$PORT SHARES_HERE="$TMP/here" timeout 60 "${prog[@]}" > "$TMP/out" 2> "$TMP/err"
 pass=0; fail=0
 check() {
 	if grep -qxF -- "$1" "$TMP/out"; then
@@ -93,6 +101,7 @@ check "upload: true 19" "a file copied up"
 check "rename: true true false" "renamed"
 check "remove: true true false" "removed, and the folder"
 check "missing: 0 true" "a folder that isn't there: nothing, and why"
+check "again: true " "its connection ended by the server: connected again, its folder listed"
 check "on server: [Music, Photos]" "the server's shares"
 check "bad: false true" "a share that isn't there: not connected, and why"
 # a server's name found on the network (NetBIOS: a pretend name server

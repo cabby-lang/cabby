@@ -2,7 +2,7 @@
 // port SHARES_PORT says): connected to as a guest, its top listed (the
 // folders first), a file copied down whole and a big one in pieces, a
 // folder made, a file copied up, renamed and removed; a folder that
-// isn't there; the server's shares; a share that isn't there.
+// isn't there; its connection ended, and connected again; the server's shares; a share that isn't there.
 use shares
 use files
 use shell
@@ -29,6 +29,11 @@ int main {
 	println "rename:", S.rename("New/up.txt", "New/moved.txt"), S.exists("New/moved.txt"), S.exists("New/up.txt")
 	println "remove:", S.remove("New/moved.txt"), S.remove_folder("New"), S.exists("New")
 	println "missing:", S.entries("nope").length, S.problem.length > 0
+	// (its connection ended by the server, as a phone's app finds after
+	// it's been behind another: connected again, as it's next used, and
+	// its folder listed, not said not to be there)
+	shell.run shell.get("SHARES_CUT")
+	println "again:", S.entries("Albums").length > 0, S.problem
 	println "on server:", shares.on_server("127.0.0.1:" + Port, "", "")
 	shares.share Bad = shares.connect "smb://127.0.0.1:" + Port + "/Nope", "", ""
 	println "bad:", Bad.ok, Bad.problem.length > 0
