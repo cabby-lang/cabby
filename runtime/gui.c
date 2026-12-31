@@ -197,6 +197,7 @@ typedef struct Item {
 	Handler draw, clicked, moved, keyed;
 	int typing;           /* a canvas typed into (set_typing): on a phone, the keyboard */
 	double type_x, type_y, type_w, type_h;   /* its box typed into (set_typing_at; type_w 0: not said) */
+	uint64_t type_touched;   /* (the touch that last brought its keyboard back, by set_typing_at: once each) */
 	Handler wheeled;      /* canvases: on_wheel */
 	Handler panned;       /* canvases: on_pan (a finger drawn across it) */
 	Handler pinched;      /* canvases: on_pinch (two fingers apart or together) */
@@ -3400,6 +3401,18 @@ void cby_gui_canvas_set_typing_at(int64_t id, double x, double y, double w, doub
 {
 	Item *it = item(id, K_CANVAS);
 	it->type_x = x, it->type_y = y, it->type_w = w > 0 ? w : 0, it->type_h = h > 0 ? h : 0;
+#ifdef __ANDROID__
+	/* (a box just touched, and now the one typed in: another than the box
+	 * before, as the touch came; its keyboard back, if it was put away) */
+	Item *win = &items[it->win - 1];
+	if (it->typing && it->type_w > 0 && win->sw && win->focus == id && phone_touched_at &&
+	    it->type_touched != phone_touched_at && SDL_GetTicks() - phone_touched_at <= 600 &&
+	    !SDL_TextInputActive(win->sw) && touched_typing_box(it)) {
+		it->type_touched = phone_touched_at;
+		start_typing(win->sw);
+		fresh_typing(android_input_type(it));
+	}
+#endif
 }
 
 /* The window takes what's typed itself, as text (with Shift, the
