@@ -39,6 +39,12 @@ int main {
 	}
 	println "position after:", Film.position
 
+	// a picture fitted: as big as fits, its shape kept; never bigger
+	images.picture Small = Film.picture_fitted 1.0, 80, 80
+	println "fitted:", Small.width, Small.height, color(Small, 60, 20)
+	images.picture Same = Film.picture_fitted 1.0, 1000, 1000
+	println "not bigger:", Same.width, Same.height
+
 	// its sound, as a WAV: 48000 a second, two channels, 16 bits
 	println "saved:", Film.save_sound("sound.wav")
 	bytes Wav = files.read_bytes "sound.wav"
@@ -66,6 +72,7 @@ int main {
 
 	videos.video Tone = videos.open "tone.mka"
 	about Tone
+	println "only sound, fitted: empty", Tone.picture_fitted(0.5, 80, 80).is_empty
 
 	println "can open:", videos.can_open("colors.mkv"), videos.can_open("window.cby"), videos.can_open("nowhere.mp4")
 	println "ffmpeg:", videos.ffmpeg_version.length > 0

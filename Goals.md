@@ -355,7 +355,14 @@ grows to meet it.
   back and forward, folders first, a search through every folder below,
   network drives in one floating card, no close button and no
   preferences. *See-through windows and what its canvas needs (1.83.0);
-  its first milestone. Renaming, dragging and drives' passwords to come.*
+  its first milestone. Renaming, dragging, drives' passwords, and every
+  program's Open and Save dialogs (cabrider --choose, through Cabpatch's
+  portal and Cabby's own ask_open_file, 1.116.0) since.*
+  - [x] *Files shown as they look: photos, PDFs' first pages, office
+    documents' own pictures, text, a picture from a video, and a sound's
+    waveform (sound.levels, picture_fitted, and videos on Android:
+    1.138.0).*
+  - [ ] *Videos played in its preview card.*
   - [x] *On Android, for SMB drives above all: an `smb` library (libsmb2,
     a small C SMB client, built in) connecting to them directly, as GIO
     does on Linux; files copied between the phone and a drive both ways,

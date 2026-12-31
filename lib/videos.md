@@ -13,6 +13,12 @@ It's built on FFmpeg's libraries, as most video players are, so it reads
 nearly anything: MP4 and MOV (from phones and cameras), MKV, WebM, AVI,
 and sound files too. The same on Linux and on a Mac.
 
+On a phone, Android's own reader (MediaMetadataRetriever) reads them, a
+phone having no FFmpeg: what's in one (its size, length, frame rate, and
+whether it has a picture and sound) and a picture from any moment in it,
+turned the right way up. Playing one in a window, and saving its sound,
+aren't there on a phone yet.
+
 * [Playing one in a window](#playing-one-in-a-window)
 * [What's in it](#whats-in-it)
 * [Playing](#playing)
@@ -112,6 +118,7 @@ Played after it's ended, it starts again from the start.
 | `videos.video` | |
 |---|---|
 | `images.picture picture_at Seconds` | the picture at that time, as an [images](images.md) picture: to save, or look at |
+| `images.picture picture_fitted Seconds, Width, Height` | the picture at that time, as big as fits in Width by Height (its shape kept, never made bigger): a thumbnail, quickly. On a phone, made that size by the phone. An empty picture (`is_empty`), not a panic, if there's none: only sound, or a file damaged |
 | `bool save_sound Path` | all of its sound, saved as a WAV file (48,000 samples a second, two channels): `false` if it has none |
 
 Thumbnails, a picture from every tenth of the way through:

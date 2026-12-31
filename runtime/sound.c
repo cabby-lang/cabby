@@ -3121,6 +3121,74 @@ __attribute__((destructor)) static void recordings_end_of_program(void)
 	inputs_text = NULL;
 }
 
+/* How loud a sound file is through it: count numbers, 0 to 1, each the
+ * loudest moment in its part (a waveform's bars): how many there are (0:
+ * it can't be read), each then given by cby_sound_level. Read in one
+ * channel, at the file's own rate, a block at a time; each block's
+ * loudest kept, then those gathered into count parts. (On the thread that
+ * asked: a thumbnail maker's own.) */
+static _Thread_local double *levels_found;
+static _Thread_local int64_t nlevels_found;
+
+int64_t cby_sound_levels(const char *path, int64_t count)
+{
+	free(levels_found);
+	levels_found = NULL;
+	nlevels_found = 0;
+	if (count < 1 || count > 100000)
+		return 0;
+	ma_decoder_config cfg = ma_decoder_config_init(ma_format_f32, 1, 0);
+	ma_decoder dec;
+	if (ma_decoder_init_file(path, &cfg, &dec) != MA_SUCCESS)
+		return 0;
+	enum { BLOCK = 1024 };
+	float buf[BLOCK];
+	float *peaks = NULL;
+	size_t npeaks = 0, room = 0;
+	for (;;) {
+		ma_uint64 got = 0;
+		if (ma_decoder_read_pcm_frames(&dec, buf, BLOCK, &got) != MA_SUCCESS && got == 0)
+			break;
+		if (got == 0)
+			break;
+		float most = 0;
+		for (ma_uint64 i = 0; i < got; i++) {
+			float a = buf[i] < 0 ? -buf[i] : buf[i];
+			if (a > most)
+				most = a;
+		}
+		if (npeaks == room) {
+			room = room ? room * 2 : 1024;
+			peaks = realloc(peaks, room * sizeof *peaks);
+		}
+		peaks[npeaks++] = most > 1 ? 1 : most;
+	}
+	ma_decoder_uninit(&dec);
+	if (npeaks == 0) {
+		free(peaks);
+		return 0;
+	}
+	levels_found = calloc((size_t)count, sizeof *levels_found);
+	for (int64_t b = 0; b < count; b++) {
+		size_t from = (size_t)((double)b * npeaks / count), to = (size_t)((double)(b + 1) * npeaks / count);
+		if (to <= from)
+			to = from + 1;
+		float most = 0;
+		for (size_t i = from; i < to && i < npeaks; i++)
+			if (peaks[i] > most)
+				most = peaks[i];
+		levels_found[b] = most;
+	}
+	free(peaks);
+	nlevels_found = count;
+	return count;
+}
+
+double cby_sound_level(int64_t i)
+{
+	return i >= 0 && i < nlevels_found ? levels_found[i] : 0;
+}
+
 /* A sound file (WAV, MP3, FLAC, Ogg Vorbis) saved again as a WAV file of
  * 16-bit samples, at a rate and with so many channels (resampled, and
  * mixed down or spread, as it needs): 16000 a second in one channel is
