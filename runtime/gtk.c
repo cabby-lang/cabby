@@ -1966,6 +1966,7 @@ void cby_gtk_window_on_key(int64_t win, void *obj, void *fn)
 void cby_gtk_canvas_set_typing(int64_t id, int on) { (void)id, (void)on; }
 void cby_gtk_canvas_fresh_typing(int64_t id) { (void)id; }
 void cby_gtk_canvas_set_input(int64_t id, const char *kind) { (void)id, (void)kind; }
+void cby_gtk_canvas_set_typing_at(int64_t id, double x, double y, double w, double h) { (void)id, (void)x, (void)y, (void)w, (void)h; }
 
 void cby_gtk_canvas_on_key(int64_t id, void *obj, void *fn)
 {
