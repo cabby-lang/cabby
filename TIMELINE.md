@@ -260,7 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
-| 1.137.1 | 31 December | tools/build-libsmb2.sh: installed with sudo when some of the place it goes isn't yours (an Intel Homebrew's /usr/local holding root's include/smb2) |
+| 1.137.1 | 31 December | tools/build-libsmb2.sh: installed with sudo when some of the place it goes isn't yours (an Intel Homebrew's /usr/local holding root's include/smb2); Shift's characters given to a window's on_key as the layout makes them (Shift+; was ";": "smb;//", and a password with "#" didn't work) |
 | 1.137.0 | 31 December | canvas.set_typing_at: on a phone, only a touch on the box typed into brings the keyboard back; build-libsmb2.sh on a Mac: no Kerberos said up front, built for the cabby's processor |
 | 1.136.1 | 31 December | tools/build-libsmb2.sh: libsmb2 built from its source, for a Mac (Homebrew hasn't one), by cabby --get there; an unknown package left out, not stopping the rest |
 | 1.136.0 | 31 December | a compiled library's lookups, objects made from each other, and lists of its objects cross; CABBY_KEYRING=none; a Mac's alarms by their program's name |
@@ -4190,6 +4190,16 @@ the dialog's run as a made-up user, with no USB drives.
 left `/usr/local/include/smb2` root's, so cmake couldn't set its
 permissions and stopped (on the person's Mac mini). It's installed as the
 person first now, and again with sudo if that fails.
+
+And Shift's characters: SDL gives a key unshifted, and Cabby made a letter
+a capital with Shift but left the rest, so Shift+; came to a window's
+`on_key` as ";" and Shift+3 as "3". An address typed into CabRider's
+drives card came as "smb;//", and a password with "#" in it was sent
+without it, so the server said the password was wrong (on the person's
+Mac, and on Linux; tried against Samba here). The character is now what
+the keyboard's layout makes with Shift (SDL_GetKeyFromScancode), or, for
+a layout that doesn't say, a US keyboard's. `press-key Shift+Semicolon`
+in a gui script presses it (";" ends a script's command).
 
 *Version 1.137.0.* `canvas.set_typing_at X, Y, W, H` says where a canvas's
 box being typed into is: on a phone, a touch there brings the keyboard

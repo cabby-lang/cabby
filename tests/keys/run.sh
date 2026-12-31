@@ -9,7 +9,20 @@ set -eu
 CABBY=${1:-./cabby}
 case $CABBY in /*) ;; *) CABBY=$PWD/$CABBY ;; esac
 HERE=$(cd "$(dirname "$0")" && pwd)
-command -v sway >/dev/null || { echo "keys: skipped (no sway)"; exit 0; }
+# (first, with no screen: Shift's characters, as the layout makes them,
+# given to a window's on_key. SDL's keys come unshifted: Shift+; came as
+# ";", so "smb://" typed into CabRider's drives card was "smb;//")
+SHIFTED=$(mktemp -d)
+"$CABBY" -c "$HERE/shifted.cby" -o "$SHIFTED/shifted"
+SDL_VIDEO_DRIVER=offscreen CABBY_GUI_SCRIPT="wait 50; press-key Shift+Semicolon; press-key Shift+2; key A; press-key Shift+Tab; key a; close" \
+	timeout 20 "$SHIFTED/shifted" >"$SHIFTED/out" 2>&1 || true
+for K in ":" "@" "A" "shift+tab" "a"; do
+	grep -qxF "key: $K" "$SHIFTED/out" || { echo "FAIL: keys: Shift's character: no '$K'"; cat "$SHIFTED/out"; rm -rf "$SHIFTED"; exit 1; }
+done
+rm -rf "$SHIFTED"
+echo "keys: Shift's characters given to a window (: @ A), Shift+Tab by name"
+
+command -v sway >/dev/null || { echo "keys: the rest skipped (no sway)"; exit 0; }
 WORK=$(mktemp -d)
 SWAY=
 finish() {
