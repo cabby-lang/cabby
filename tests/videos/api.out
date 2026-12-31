@@ -10,6 +10,8 @@ position: 0.0 playing: false ended: false
 2.99 -> #e84080 #0000ff 160 90
 5.0 -> #e84080 #0000ff 160 90
 position after: 3.0
+fitted: 80 45 #00ff00
+not bigger: 160 90
 saved: true
 wav: 576044 48000 2 576000
 samples: 8192 4096 -8192 0
@@ -25,5 +27,6 @@ saved: false false
 matroska,webm |  | flac | 
 0 by 0 for 1.0 seconds at 0.0
 picture: false sound: true
+only sound, fitted: empty true
 can open: true false false
 ffmpeg: true

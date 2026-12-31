@@ -37,6 +37,7 @@ extern int cby_videos_looping long id
 extern void cby_videos_set_volume long id, double level
 extern double cby_videos_volume long id
 extern long cby_videos_picture_at long id, double seconds
+extern long cby_videos_picture_fitted long id, double seconds, long width, long height
 extern int cby_videos_save_sound long id, str path
 extern long cby_videos_ffmpeg void
 
@@ -190,6 +191,14 @@ object videos.video {
 	// look at (use images). It moves the video there.
 	images.picture picture_at double Seconds const {
 		return images.picture{.Id = cby_videos_picture_at(Id, Seconds)}
+	}
+
+	// The picture at that time, as big as fits in Width by Height (its shape
+	// kept, never made bigger): a thumbnail, made quickly. On a phone it's
+	// made that size by the phone, not drawn whole and shrunk. An empty
+	// picture (is_empty) if there's none: only sound, or a file damaged.
+	images.picture picture_fitted double Seconds, int Width, int Height const {
+		return images.picture{.Id = cby_videos_picture_fitted(Id, Seconds, Width, Height)}
 	}
 
 	// its sound, all of it, saved as a WAV file (for the sound library, or

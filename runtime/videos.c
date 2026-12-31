@@ -742,6 +742,33 @@ int64_t cby_videos_picture_at(int64_t id, double t)
 	return pic;
 }
 
+/* the picture at that time, fitted into width by height (its shape kept,
+ * never bigger than it is); 0, an empty picture, if there's none (only
+ * sound, or none at that time): a thumbnail, never a panic */
+int64_t cby_image_scaled(int64_t id, int64_t w, int64_t h);
+void cby_image_free(int64_t id);
+
+int64_t cby_videos_picture_fitted(int64_t id, double t, int64_t width, int64_t height)
+{
+	Video *v = vid(id);
+	if (v->vi < 0)
+		return 0;   /* (only sound: no picture, rather than a panic) */
+	pthread_mutex_lock(&v->lock);
+	do_seek(v, t);
+	fill(v, v->base_pos);
+	int64_t pic = v->qlen > 0 ? cby_image_from_rgba(v->w, v->h, v->q[0].rgba) : 0;
+	pthread_mutex_unlock(&v->lock);
+	if (!pic)
+		return 0;   /* (none there: an empty picture, for a thumbnail left as its icon) */
+	double s = fmin((double)width / (v->w > 0 ? v->w : 1), (double)height / (v->h > 0 ? v->h : 1));
+	if (!(s < 1))
+		return pic;
+	int64_t w = (int64_t)(v->w * s + 0.5), h = (int64_t)(v->h * s + 0.5);
+	int64_t small = cby_image_scaled(pic, w > 0 ? w : 1, h > 0 ? h : 1);
+	cby_image_free(pic);
+	return small;
+}
+
 /* its sound, all of it, saved as a WAV file (48000 a second, two
  * channels, 16 bits): false if it has none, or it couldn't be written */
 static void put32(FILE *f, uint32_t n)

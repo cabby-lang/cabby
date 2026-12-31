@@ -57,6 +57,7 @@ WAV, MP3 and FLAC files.
 | `void sound.set_music_volume double Volume`, `double sound.music_volume` | How loud the music is, from 0 to 1 (1 to begin with); the effects and notes stay as they are. In a MIDI file, each note takes the volume as it starts. |
 | `sound.track sound.load const str &Path` | A sound file to control, read as it plays (so long files are fine). |
 | `void sound.convert_to_wav From, To, Rate, Channels` | A sound file (WAV, MP3, FLAC, Ogg Vorbis) saved again as a WAV file of 16-bit samples, so many a second in so many channels: `44100, 2` as a CD has it; `16000, 1` as speech recognition hears it. |
+| `list double sound.levels Path, Count` | How loud a sound file (WAV, MP3, FLAC, Ogg Vorbis) is through it: Count numbers, 0 to 1, each the loudest moment in its part of it, first to last: a waveform's bars (CabRider's thumbnails of sounds). Empty if it can't be read. |
 
 A file that isn't there, or isn't a sound file, is a panic at the line
 that played it.

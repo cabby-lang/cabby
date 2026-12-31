@@ -5790,6 +5790,28 @@ int main {
 	return 0
 }
 
+### sound_levels
+// (how loud a sound file is through it, a waveform's bars: CABBY_SOUND_IN's
+// guitar, in 8 parts, each 0 to 1, some of it heard; a file that isn't
+// there: none)
+//> 8 parts, each 0 to 1: true heard: true
+//> none: 0
+use sound
+use shell
+
+int main {
+	list double L = sound.levels shell.get("CABBY_SOUND_IN"), 8
+	bool Each = true
+	double Most = 0.0
+	for V in L {
+		Each = Each && V >= 0.0 && V <= 1.0
+		Most = V > Most ? V : Most
+	}
+	println L.length, "parts, each 0 to 1:", Each, "heard:", Most > 0.05
+	println "none:", sound.levels("/nowhere/at-all.mp3", 8).length
+	return 0
+}
+
 ### sound_recording_pitch
 // (a recording's pitch, as a tuner hears it: CABBY_SOUND_IN's guitar, its
 // last note an A, 220 Hz; heard clearly, and again a moment later)

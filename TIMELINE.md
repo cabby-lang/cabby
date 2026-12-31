@@ -260,6 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
+| 1.138.0 | 31 December | sound.levels (a waveform's bars); videos' picture_fitted (a thumbnail, never a panic); videos on Android (what one is, and a picture from it, by MediaMetadataRetriever) |
 | 1.137.2 | 31 December | shares: a connection gone (a phone's app behind another) connected again as it's next used, not said to have no such folder |
 | 1.137.1 | 31 December | tools/build-libsmb2.sh: installed with sudo when some of the place it goes isn't yours (an Intel Homebrew's /usr/local holding root's include/smb2); Shift's characters given to a window's on_key as the layout makes them (Shift+; was ";": "smb;//", and a password with "#" didn't work) |
 | 1.137.0 | 31 December | canvas.set_typing_at: on a phone, only a touch on the box typed into brings the keyboard back; build-libsmb2.sh on a Mac: no Kerberos said up front, built for the cabby's processor |
@@ -4184,6 +4185,23 @@ counted where it would be among the places as if no USB drive were in
 be opened (one that can't isn't listed): on a computer with one in, the
 test clicked the wrong place. It now counts only those it can open, and
 the dialog's run as a made-up user, with no USB drives.
+
+*Version 1.138.0.* For CabRider's thumbnails of sounds and videos.
+`sound.levels Path, Count`: how loud a sound file is through it, Count
+numbers from 0 to 1, each the loudest moment in its part: a waveform's
+bars, read by miniaudio (WAV, MP3, FLAC, Ogg Vorbis), on a computer and a
+phone alike. `picture_fitted Seconds, Width, Height` on a video: a
+picture as big as fits, made quickly, and an empty picture rather than a
+panic where there's none (only sound, or a damaged file), so a thumbnail
+maker isn't stopped by one bad file. And the videos library on Android,
+which had none (a phone has no FFmpeg, and every call was a stand-in
+that panicked): what a video is (its size, length, frame rate, picture
+and sound) and a picture from any moment in it, by Android's own
+MediaMetadataRetriever through CabbyVideo.java, as PDFs are by
+PdfRenderer; `picture_fitted` asks the phone for that size, not a whole
+4K frame shrunk, and a phone's video recorded on its side comes the right
+way up. Playing one in a window on a phone, and saving its sound, are
+still to come there. `make android` builds it as libcabbyvideos.a.
 
 *Version 1.137.2.* A share whose connection had gone (on a phone, CabRider
 in a drive while a photo was chosen in the gallery to share to it: Android

@@ -127,6 +127,12 @@ Either of these:
   its links come from Android 15 on (before that, "" and empty lists). A
   document's title, author and contents aren't given: "" and an empty
   list.
+- **Videos.** `use videos` is Android's own reader
+  (MediaMetadataRetriever), phones having no FFmpeg: a video's size,
+  length and frame rate, whether it has a picture and sound, and a
+  picture from any moment in it (`picture_at`, `picture_fitted`), the
+  right way up. Playing one in a window, and saving its sound, aren't
+  there yet.
 - **Databases.** The databases library's SQLite is built for Android
   with the rest (`make android`) and put in the app of a program that
   uses it (Android's own SQLite isn't one apps can load). PostgreSQL

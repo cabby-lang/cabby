@@ -828,6 +828,13 @@ public class CabbyActivity extends SDLActivity {
 	public static String cabbyPdfFind(int id, int page, String words) { return CabbyPdf.find(id, page, words); }
 	public static String cabbyPdfLinks(int id, int page) { return CabbyPdf.links(id, page); }
 
+	public static int cabbyVideoOpen(String path) { return CabbyVideo.open(path); }
+	public static String cabbyVideoProblem() { return CabbyVideo.problem; }
+	public static void cabbyVideoClose(int id) { CabbyVideo.close(id); }
+	public static float[] cabbyVideoFacts(int id) { return CabbyVideo.facts(id); }
+	public static String cabbyVideoText(int id, int what) { return CabbyVideo.text(id, what); }
+	public static int[] cabbyVideoPicture(int id, float seconds, int w, int h) { return CabbyVideo.picture(id, seconds, w, h); }
+
 	// ---- a page on the home screen (desktop.add_to_home): a shortcut
 	// pinned there, which opens the app with its address
 

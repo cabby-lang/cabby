@@ -112,6 +112,8 @@ extern double cby_sound_recording_pitch long id
 extern double cby_sound_recording_clarity long id
 extern void cby_sound_recording_save long id, str path
 extern void cby_sound_to_wav str from, str into, long rate, long channels
+extern long cby_sound_levels str path, long count
+extern double cby_sound_level long i
 extern void cby_sound_recording_play long id
 extern void cby_sound_recording_trim long id
 extern void cby_sound_recording_close long id
@@ -152,6 +154,21 @@ extern char cby_sound_inputs_char long i
 // CD has it; 16000 and 1, as speech recognition hears it.
 void sound.convert_to_wav const str &From, const str &To, int Rate, int Channels {
 	cby_sound_to_wav From, To, Rate, Channels
+}
+
+// How loud a sound file (WAV, MP3, FLAC, Ogg Vorbis) is through it: Count
+// numbers, 0 to 1, each the loudest moment in its part of it, first to
+// last. For a waveform: CabRider's thumbnails of sounds. Empty if it can't
+// be read.
+//
+//     list double Wave = sound.levels "lesson.mp3", 64
+list double sound.levels const str &Path, int Count {
+	list double Out
+	long Got = cby_sound_levels(Path, Count)
+	for i in Got {
+		Out.add cby_sound_level(i)
+	}
+	return Out
 }
 
 void sound.play const str &Path {
