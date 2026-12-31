@@ -25,17 +25,6 @@
 static Uint64 phone_touched_at;   /* (when the screen was last touched: handle) */
 static float phone_touched_x, phone_touched_y;   /* (where, in the window's points) */
 
-/* whether the last touch was on a canvas's box being typed into, where it
- * said where (set_typing_at): on a phone, only that brings its keyboard
- * back. Not said: anywhere on it, as before. */
-static int touched_typing_box(const Item *it)
-{
-	if (it->type_w <= 0)
-		return 1;
-	double x = phone_touched_x - it->x, y = phone_touched_y - it->y;
-	return x >= it->type_x && x < it->type_x + it->type_w && y >= it->type_y && y < it->type_y + it->type_h;
-}
-
 /* (a timer's: the window drawn again, as if uncovered) */
 static Uint32 phone_redraw(void *id, SDL_TimerID timer, Uint32 interval)
 {
@@ -311,6 +300,19 @@ typedef struct Item {
 	int page_cursor;      /* the mouse pointer's shape over it (an SDL_SystemCursor) */
 	int page_click_x, page_click_y;   /* where it was last clicked (an input method's choices shown by it) */
 } Item;
+
+#ifdef __ANDROID__
+/* whether the last touch was on a canvas's box being typed into, where it
+ * said where (set_typing_at): on a phone, only that brings its keyboard
+ * back. Not said: anywhere on it, as before. */
+static int touched_typing_box(const Item *it)
+{
+	if (it->type_w <= 0)
+		return 1;
+	double x = phone_touched_x - it->x, y = phone_touched_y - it->y;
+	return x >= it->type_x && x < it->type_x + it->type_w && y >= it->type_y && y < it->type_y + it->type_h;
+}
+#endif
 
 /* (videos: below) */
 static void videos_end(int64_t win);
