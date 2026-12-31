@@ -24,8 +24,11 @@ git -c advice.detachedHead=false clone -q --depth 1 --branch "$SMB2_TAG" https:/
 
 echo "building it"
 cpus=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
+# (no Kerberos: HAVE_LIBKRB5 and the GSSAPI header said off up front, as
+# libsmb2 looks only for krb5/krb5.h, which a Mac has, and then calls its
+# Kerberos code, which ENABLE_LIBKRB5=OFF left out: the link failed)
 cmake -S "$WORK/src" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
-	-DENABLE_LIBKRB5=OFF -DENABLE_EXAMPLES=OFF -DENABLE_UTILS=OFF \
+	-DENABLE_LIBKRB5=OFF -DHAVE_LIBKRB5=0 -DHAVE_GSSAPI_GSSAPI_H=0 -DENABLE_EXAMPLES=OFF -DENABLE_UTILS=OFF \
 	-DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_NAME_DIR="$PREFIX/lib" >"$WORK/cmake.log" 2>&1 \
 	|| { tail -30 "$WORK/cmake.log"; exit 1; }
 cmake --build "$WORK/build" -j"$cpus" >"$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }
