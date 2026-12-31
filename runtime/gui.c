@@ -5823,6 +5823,8 @@ static void wheel(int64_t win, double mx, double my, double dy)
 }
 
 /* the gui library's name for a key: a character as itself, others by name */
+static SDL_Scancode key_scancode;   /* (the key being handled: a page needs it) */
+
 static void gui_key_name(SDL_Keycode k, SDL_Keymod mods, char *out, size_t size)
 {
 	sdl_key_name(k, out, size);
@@ -5830,6 +5832,23 @@ static void gui_key_name(SDL_Keycode k, SDL_Keymod mods, char *out, size_t size)
 		snprintf(out, size, " ");
 	else if (out[0] >= 'a' && out[0] <= 'z' && !out[1] && (mods & SDL_KMOD_SHIFT))
 		out[0] = (char)(out[0] - 'a' + 'A');
+	else if (out[0] && !out[1] && (mods & SDL_KMOD_SHIFT) && !(mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT))) {
+		/* (another character with Shift: what the keyboard's layout makes
+		 * of it, as SDL's keys come unshifted. Shift+; was ";", so an
+		 * address typed into a canvas came as "smb;//") */
+		SDL_Scancode sc = key_scancode != SDL_SCANCODE_UNKNOWN ? key_scancode : SDL_GetScancodeFromKey(k, NULL);
+		SDL_Keycode made = SDL_GetKeyFromScancode(sc, SDL_KMOD_SHIFT, false);
+		if (!(made & SDLK_SCANCODE_MASK) && made > ' ' && made < 127 && made != (SDL_Keycode)(unsigned char)out[0])
+			out[0] = (char)made;
+		else {
+			/* (a layout that says nothing of Shift, as a screenless one's:
+			 * a US (and Australian) keyboard's) */
+			static const char plain[] = "1234567890-=[]\\;',./`", shifted[] = "!@#$%^&*()_+{}|:\"<>?~";
+			const char *at = strchr(plain, out[0]);
+			if (at)
+				out[0] = shifted[at - plain];
+		}
+	}
 }
 
 static int takes_text(int64_t id)
@@ -6651,7 +6670,6 @@ char cby_gui_canvas_drop_char(int64_t id, long i, long k)
 	return i >= 0 && i < it->ndrops && k >= 0 && k < (long)strlen(it->drops[i]) ? it->drops[i][k] : 0;
 }
 
-static SDL_Scancode key_scancode;   /* (the key being handled: a page needs it) */
 static int64_t page_pressed_other;   /* the page pressed with the right or middle button */
 static SDL_Keymod key_mod;
 
@@ -8376,7 +8394,8 @@ static void run_script_steps(int64_t script_win)
 				else if (strncmp(k, "Alt+", 4) == 0) { mods |= SDL_KMOD_LALT; k += 4; }
 				else break;
 			}
-			SDL_Keycode code = SDL_GetKeyFromName(k);
+			/* (";" by name: in the script, ";" ends the command) */
+			SDL_Keycode code = strcmp(k, "Semicolon") == 0 ? SDLK_SEMICOLON : SDL_GetKeyFromName(k);
 			if (code == SDLK_UNKNOWN)
 				fprintf(stderr, "gui script: no key '%s'\n", k);
 			else

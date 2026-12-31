@@ -1,0 +1,28 @@
+use gui
+
+// what a canvas is given for keys with Shift: the character Shift makes
+// (":" for Shift+;, "@" for Shift+2, "A"), and Shift said with a key by
+// name (Shift+Tab)
+object shifted : gui.window {
+	gui.canvas C
+
+	void build {
+		C = add_canvas 200, 100
+		C.on_draw draw
+		on_key keyed
+	}
+
+	void draw {
+		C.fill_with "#313244"
+	}
+
+	void keyed {
+		println "key:", key
+	}
+}
+
+int main {
+	shifted S
+	S.run
+	return 0
+}
