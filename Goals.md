@@ -451,6 +451,30 @@ cabby-lang, in one look, most on the desktop and Android alike.
     person allows usage access), each tapped to go back to it.*
 - [ ] Microcontrollers.
 - [ ] Cabby on Docker, reached through a web browser.
+- [ ] CabOS (31 December 2026, a thought experiment): the Cabby suite as
+  a Linux distro. Its board: https://claude.ai/artifact/UDwvDrQoA2DjUtUELPzXru
+  - *The base: Debian stable, for the kernel, drivers, graphics and
+    security updates. A stable, slow-moving base means a new bug is far
+    more likely to be Cabby's than the base's (on Arch, a rolling base
+    can bring bugs of its own that look like ours). On top, the Cabby
+    layer: CabGreet, Cabpatch, CabBar, CabSettings, CabApp and the apps.*
+  - *Its package manager, cab, from GitHub directly: each repo carries a
+    manifest (cab.cby: its version, what it needs, `cabby >= 1.136` and
+    the system's packages by `cabby --missing`'s names, and how it's
+    built); one registry repo lists each package's repo and each
+    version's commit and checksum, so a rewritten tag changes nothing.
+    It builds from source, or takes the binary CI already builds.*
+  - *Dependencies stay shallow: each app carries Cabby's runtime, so it
+    needs the Cabby it was built with and a few system libraries, little
+    else. The newest version meeting every minimum is chosen (no solver
+    needed); when Cabby updates, everything built with it is rebuilt.
+    Versions sit side by side (/cab/store/name/version, a "current"
+    link), so an update is undone by switching back.*
+  - [ ] 1. cab on Debian machines, replacing cabby-update.sh and the rest.
+  - [ ] 2. A cabos package: Debian's base, cab's layer, Cabpatch's first run.
+  - [ ] 3. A live, installable USB image (Debian's live-build).
+  - *Still open: Debian stable or testing; binaries, source or both;
+    whether cab is written in Cabby itself.*
 - [ ] *The name: cabby.readthedocs.io is EclecticIQ's Cabby, a Python
   client for TAXII (sharing cyber-security data), years old. A different
   field: no need to rename. A trademark search would settle it, if ever
