@@ -23,6 +23,18 @@
  * the screen's in points, its density the screen's scale, and a touch's
  * place (in pixels) is made a place in points as it comes (handle) */
 static Uint64 phone_touched_at;   /* (when the screen was last touched: handle) */
+static float phone_touched_x, phone_touched_y;   /* (where, in the window's points) */
+
+/* whether the last touch was on a canvas's box being typed into, where it
+ * said where (set_typing_at): on a phone, only that brings its keyboard
+ * back. Not said: anywhere on it, as before. */
+static int touched_typing_box(const Item *it)
+{
+	if (it->type_w <= 0)
+		return 1;
+	double x = phone_touched_x - it->x, y = phone_touched_y - it->y;
+	return x >= it->type_x && x < it->type_x + it->type_w && y >= it->type_y && y < it->type_y + it->type_h;
+}
 
 /* (a timer's: the window drawn again, as if uncovered) */
 static Uint32 phone_redraw(void *id, SDL_TimerID timer, Uint32 interval)
@@ -195,6 +207,7 @@ typedef struct Item {
 	int fills_across;     /* added 0 wide (and some height): as wide as the room */
 	Handler draw, clicked, moved, keyed;
 	int typing;           /* a canvas typed into (set_typing): on a phone, the keyboard */
+	double type_x, type_y, type_w, type_h;   /* its box typed into (set_typing_at; type_w 0: not said) */
 	Handler wheeled;      /* canvases: on_wheel */
 	Handler panned;       /* canvases: on_pan (a finger drawn across it) */
 	Handler pinched;      /* canvases: on_pinch (two fingers apart or together) */
@@ -3363,13 +3376,28 @@ void cby_gui_canvas_set_typing(int64_t id, int on)
 #ifdef __ANDROID__
 	Item *w = &items[it->win - 1];
 	if (w->sw && w->focus == id) {
-		if (on) {
+		/* (asked again, after a touch somewhere other than its box: a
+		 * keyboard put away stays away; a menu or a switch touched on a
+		 * card with a box on it brought it back) */
+		int again = it->typing && on && SDL_TextInputActive(w->sw) == 0 && phone_touched_at &&
+			    SDL_GetTicks() - phone_touched_at <= 600 && !touched_typing_box(it);
+		if (on && !again) {
 			start_typing(w->sw);
 			fresh_typing(android_input_type(it));
-		} else if (!w->texted.fn)
+		} else if (!on && !w->texted.fn)
 			SDL_StopTextInput(w->sw);
 	}
 #endif
+}
+
+/* where on a canvas its box being typed into is, in its own points: on a
+ * phone, a touch there brings the keyboard back, and a touch elsewhere on
+ * it doesn't (a menu, a switch, the card around the box). 0 0 0 0: not
+ * said, anywhere on it, as before. */
+void cby_gui_canvas_set_typing_at(int64_t id, double x, double y, double w, double h)
+{
+	Item *it = item(id, K_CANVAS);
+	it->type_x = x, it->type_y = y, it->type_w = w > 0 ? w : 0, it->type_h = h > 0 ? h : 0;
 }
 
 /* The window takes what's typed itself, as text (with Shift, the
@@ -4005,7 +4033,7 @@ static void set_focus(int64_t win, int64_t id)
 		Item *it = id ? &items[id - 1] : NULL;
 		if (it && w->sw && phone_touched_at && SDL_GetTicks() - phone_touched_at <= 600 && !SDL_TextInputActive(w->sw) &&
 		    (it->kind == K_ENTRY || it->kind == K_TEXT_AREA || it->kind == K_NUMBER || it->kind == K_PAGE ||
-		     (it->kind == K_CANVAS && it->typing)))
+		     (it->kind == K_CANVAS && it->typing && touched_typing_box(it))))
 			start_typing(w->sw);
 #endif
 		return;
@@ -6879,6 +6907,8 @@ static void handle(SDL_Event *e)
 			SDL_ConvertEventToRenderCoordinates(r, e);
 		if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN || e->type == SDL_EVENT_FINGER_DOWN)
 			phone_touched_at = SDL_GetTicks();
+		if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
+			phone_touched_x = e->button.x, phone_touched_y = e->button.y;
 		/* (a canvas being typed into, touched: the caret may be put
 		 * elsewhere in its box, so the keyboard starts again on nothing,
 		 * not adding to the word it thinks it's beside, which it isn't:
