@@ -52,10 +52,12 @@ cmake -S "$WORK/src" -B "$WORK/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_
 cmake --build "$WORK/build" -j"$cpus" >"$WORK/build.log" 2>&1 || { tail -30 "$WORK/build.log"; exit 1; }
 
 echo "installing it into $PREFIX"
-if [ -w "$PREFIX" ] || { mkdir -p "$PREFIX/lib" 2>/dev/null && [ -w "$PREFIX/lib" ]; }; then
-	cmake --install "$WORK/build" >/dev/null
-else
-	sudo cmake --install "$WORK/build" >/dev/null
+# (as you if it can be: else with sudo. A folder of yours can still hold
+# root's, as an Intel Homebrew's /usr/local does after an install with
+# sudo, so tried as you, then with sudo)
+if ! cmake --install "$WORK/build" >"$WORK/install.log" 2>&1; then
+	echo "(some of $PREFIX isn't yours: installing it with sudo)"
+	sudo cmake --install "$WORK/build" >"$WORK/install.log" 2>&1 || { tail -10 "$WORK/install.log"; exit 1; }
 fi
 
 lib=$(ls "$PREFIX"/lib/libsmb2*.dylib "$PREFIX"/lib/libsmb2.so* 2>/dev/null | head -1)
