@@ -4189,6 +4189,9 @@ Kerberos code that turning Kerberos off left out, so the link failed
 (on the person's Mac mini). Kerberos is said off up front now
 (`HAVE_LIBKRB5`, and the GSSAPI header), and it links where those headers
 are (tried with Debian's libkrb5-dev, linked with `--no-undefined`).
+On a Mac it's built for the processor the `cabby` that loads it is built
+for (`lipo`), not whatever the terminal runs as: one under Rosetta built
+an Intel libsmb2, which an Apple processor's cabby can't load.
 
 *Version 1.136.1.* `tools/build-libsmb2.sh` builds libsmb2 from its source
 (v6.0.0, as the Android build does) and installs it in `/usr/local`,
