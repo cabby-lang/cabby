@@ -125,15 +125,24 @@ ifeq ($(strip $(GAME_LIBS)),)
 endif
 
 GUI_SRC := runtime/gui.c runtime/video_source.h runtime/accessibility.h version.h runtime/sdl_common.h runtime/svg_pictures.h runtime/third_party/nanosvg.h runtime/third_party/nanosvgrast.h runtime/text_layout.h runtime/gui_layer.h runtime/gui_drag.h runtime/gui_snap.h runtime/gui_keys.h runtime/gui_look.h runtime/gui_files.h runtime/colors.h runtime/game_font.h runtime/third_party/stb_image.h runtime/third_party/stb_image_write.h runtime/third_party/stb_truetype.h
-lib/libcabbygui.so: $(GUI_SRC)
-	$(CC) -std=c11 -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(GAME_CFLAGS) runtime/gui.c -o $@ $(GAME_LIBS) -lm -ldl
+# (on a Mac, files dragged out of a window to another program: AppKit's
+# dragging session, in Objective-C, built in beside it)
+ifeq ($(UNAME),Darwin)
+GUI_MAC_OBJ := $(BUILD)/gui_drag_mac.o
+GUI_MAC_LIBS := -framework AppKit -framework Foundation -lobjc
+endif
+$(BUILD)/gui_drag_mac.o: runtime/gui_drag_mac.m | $(BUILD)
+	$(CC) -x objective-c -fobjc-arc -O2 -fPIC -Wall -Wno-deprecated-declarations -c runtime/gui_drag_mac.m -o $@
 
-lib/libcabbygui.a: $(GUI_SRC) | $(BUILD)
+lib/libcabbygui.so: $(GUI_SRC) $(GUI_MAC_OBJ)
+	$(CC) -std=c11 -O2 -fPIC -shared $(PLATFORM_SHARED) $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(GAME_CFLAGS) runtime/gui.c $(GUI_MAC_OBJ) -o $@ $(GAME_LIBS) $(GUI_MAC_LIBS) -lm -ldl
+
+lib/libcabbygui.a: $(GUI_SRC) $(GUI_MAC_OBJ) | $(BUILD)
 	$(CC) -std=c11 -O2 -fPIC $(GUI_WARN) -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L $(PLATFORM_DEFS) $(GAME_CFLAGS) -c runtime/gui.c -o $(BUILD)/gui_lib.o
-	ar rcs $@ $(BUILD)/gui_lib.o
+	ar rcs $@ $(BUILD)/gui_lib.o $(GUI_MAC_OBJ)
 
 lib/gui.link: Makefile
-	echo "$(GAME_LIBS) -ldl" > $@
+	echo "$(GAME_LIBS) $(GUI_MAC_LIBS) -ldl" > $@
 
 # the gtk library (`use gtk`): the same objects and methods, drawn by GTK 4.
 # Its header is made from gui's, with gtk. names (always, so `use gtk` can
@@ -417,6 +426,7 @@ install: all
 	install -m 644 lib/*.hby lib/*.md lib/libcabbyrt.a $(DESTDIR)$(PREFIX)/lib/cabby/
 	install -m 644 tools/mac-app.cby $(DESTDIR)$(PREFIX)/lib/cabby/mac-app.cby
 	install -m 755 tools/build-libsmb2.sh $(DESTDIR)$(PREFIX)/lib/cabby/build-libsmb2.sh
+	install -m 755 tools/mac-signing.sh $(DESTDIR)$(PREFIX)/lib/cabby/mac-signing.sh
 	@# libraries that were renamed or merged (string, stdio, stdlib)
 	rm -f $(addprefix $(DESTDIR)$(PREFIX)/lib/cabby/,string.hby string.md stdio.hby stdio.md stdlib.hby stdlib.md)
 	@# (and sdlgui, which became gui); then native code from before, so none is left over

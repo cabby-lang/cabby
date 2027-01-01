@@ -138,6 +138,8 @@ extern char cby_gui_window_text_char long win, long i
 extern long cby_gui_clipboard_length void
 extern char cby_gui_clipboard_char long i
 extern void cby_gui_set_clipboard str text
+extern void cby_gui_set_clipboard_files str paths, int cut
+extern long cby_gui_clipboard_files void
 extern long cby_gui_window_key_length long win
 extern char cby_gui_window_key_char long win, long i
 extern void cby_gui_set_min_size long widget, int width, int height
@@ -1819,4 +1821,38 @@ str gui.clipboard {
 // text put on the clipboard, for pasting anywhere
 void gui.set_clipboard const str &Text {
 	cby_gui_set_clipboard Text
+}
+
+// files put on the clipboard, as a file browser puts them: copied, or (Cut)
+// to be moved. Another CabRider window, or another file browser, pastes
+// them; their paths are its text too.
+void gui.set_clipboard_files const list str &Paths, bool Cut {
+	cby_gui_set_clipboard_files Paths.join("\n"), Cut ? 1 : 0
+}
+
+// the files on the clipboard (none: it has none), as a file browser put
+// them there; gui.clipboard_cut says whether they're to be moved
+list str gui.clipboard_files {
+	list str Out
+	str All = gui.clipboard_files_text
+	list str Lines = All.split "\n"
+	for i in Lines.length {
+		if i > 0 && Lines[i].length > 0 {
+			Out.add Lines[i].copy
+		}
+	}
+	return Out
+}
+
+// whether the files on the clipboard are to be moved (cut), not copied
+bool gui.clipboard_cut {
+	return gui.clipboard_files_text.starts_with "cut\n"
+}
+
+str gui.clipboard_files_text {
+	str s = ""
+	for i in cby_gui_clipboard_files {
+		s += cby_gui_clipboard_char i
+	}
+	return s
 }

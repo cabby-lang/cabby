@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <sys/utsname.h>
+#include <fcntl.h>
 
 #include "diag.h"
 #include "runtime/rt.h"
@@ -5088,6 +5089,49 @@ static int run(char *const argv[])
 	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+#ifdef __APPLE__
+/* run, its output (and its messages) dropped */
+static int run_quietly(char *const argv[])
+{
+	pid_t pid = fork();
+	if (pid < 0)
+		return -1;
+	if (pid == 0) {
+		int null = open("/dev/null", O_WRONLY);
+		if (null >= 0) {
+			dup2(null, 1);
+			dup2(null, 2);
+		}
+		execvp(argv[0], argv);
+		_exit(127);
+	}
+	int status;
+	if (waitpid(pid, &status, 0) < 0)
+		return -1;
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+/* What a program's signed with, on a Mac: CABBY_SIGN, or Cabby's own
+ * identity ("Cabby Code Signing", made once by tools/mac-signing.sh) when
+ * the keychain has it, else "-" (ad hoc). An ad hoc signature is new with
+ * each build, and the keychain knows a program by its signature: each
+ * build, Cabweb's and CabLife's kept sync keys were asked for again, or
+ * refused. One identity's signature is the same program to it, build after
+ * build. */
+static const char *mac_signing_identity(void)
+{
+	static char found[256];
+	const char *asked = getenv("CABBY_SIGN");
+	if (asked && *asked)
+		return asked;
+	if (!found[0]) {
+		char *find[] = { "security", "find-certificate", "-c", "Cabby Code Signing", NULL };
+		snprintf(found, sizeof found, "%s", run_quietly(find) == 0 ? "Cabby Code Signing" : "-");
+	}
+	return found;
+}
+#endif
+
 static const char *find_runtime(const char *const *dirs, char *buf, size_t size)
 {
 	for (const char *const *d = dirs; d && *d; d++) {
@@ -5583,18 +5627,27 @@ int compile_program(Sema *S, const char *src_path, const CompileOptions *opt)
 		return 1;
 	}
 #ifdef __APPLE__
-	/* (on a Mac, signed again, ad hoc, under the program's name: the
-	 * linker's own signature ("linker-signed") gives the keychain nothing
-	 * to know the program by, so a secret it keeps (Cabweb's) was asked
-	 * for at every start, "Always Allow" or not. A signature of its own
-	 * is remembered, till the program's built again) */
+	/* (on a Mac, signed again under the program's name: the linker's own
+	 * signature ("linker-signed") gives the keychain nothing to know the
+	 * program by, so a secret it keeps (Cabweb's) was asked for at every
+	 * start, "Always Allow" or not. Signed by Cabby's own identity, it's
+	 * the same program to the keychain build after build; ad hoc, only
+	 * till it's built again) */
 	{
 		const char *base = strrchr(out_name, '/');
 		base = base ? base + 1 : out_name;
 		char ident[512];
 		snprintf(ident, sizeof ident, "org.cabby.%s", base);
-		char *sign[] = { "codesign", "--force", "--sign", "-", "--identifier", ident, out_name, NULL };
-		if (run(sign) != 0)
+		const char *by = mac_signing_identity();
+		char *sign[] = { "codesign", "--force", "--sign", (char *)by, "--identifier", ident, out_name, NULL };
+		int signed_ = run_quietly(sign) == 0;
+		if (!signed_ && strcmp(by, "-") != 0) {
+			/* (the identity there but not usable: ad hoc, as before) */
+			char *adhoc[] = { "codesign", "--force", "--sign", "-", "--identifier", ident, out_name, NULL };
+			fprintf(stderr, "cabby: couldn't sign %s as '%s' (codesign): signed ad hoc, so the keychain will ask again after each build\n", out_name, by);
+			signed_ = run(adhoc) == 0;
+		}
+		if (!signed_)
 			fprintf(stderr, "cabby: couldn't sign %s for the keychain (codesign): it still runs\n", out_name);
 	}
 #endif

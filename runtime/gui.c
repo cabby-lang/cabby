@@ -3459,6 +3459,135 @@ void cby_gui_set_clipboard(const char *text)
 	SDL_SetClipboardText(text);
 }
 
+/* Files on the clipboard, as file browsers put them: text/uri-list (a
+ * file:// URI a line), x-special/gnome-copied-files ("copy" or "cut", then
+ * the URIs: GNOME's, Nautilus's and others'), and their paths as plain
+ * text. Another CabRider window, or Nautilus, pastes them. */
+typedef struct {
+	char *uris, *gnome, *plain;
+} ClipFiles;
+
+static const char *clip_file_kinds[] = { "text/uri-list", "x-special/gnome-copied-files", "text/plain;charset=utf-8", "text/plain", "UTF8_STRING" };
+
+static const void *clip_files_give(void *data, const char *mime, size_t *size)
+{
+	ClipFiles *f = data;
+	const char *what = !mime ? NULL : strcmp(mime, "text/uri-list") == 0 ? f->uris : strcmp(mime, "x-special/gnome-copied-files") == 0 ? f->gnome : f->plain;
+	*size = what ? strlen(what) : 0;
+	return what;
+}
+
+static void clip_files_done(void *data)
+{
+	ClipFiles *f = data;
+	free(f->uris);
+	free(f->gnome);
+	free(f->plain);
+	free(f);
+}
+
+/* a path as a file:// URI (its odd bytes as %XX) */
+static void file_uri_add(char **out, size_t *len, const char *path, const char *after)
+{
+	static const char hex[] = "0123456789ABCDEF";
+	*out = realloc(*out, *len + strlen(path) * 3 + 16);
+	char *o = *out + *len;
+	o += sprintf(o, "file://");
+	for (const unsigned char *p = (const unsigned char *)path; *p; p++) {
+		if (isalnum(*p) || strchr("/-._~!$&'()*+,;=:@", *p))
+			*o++ = (char)*p;
+		else {
+			*o++ = '%';
+			*o++ = hex[*p >> 4];
+			*o++ = hex[*p & 15];
+		}
+	}
+	o += sprintf(o, "%s", after);
+	*len = (size_t)(o - *out);
+}
+
+/* paths (a line each) put on the clipboard as files; cut: to be moved */
+void cby_gui_set_clipboard_files(const char *paths, int cut)
+{
+	start_sdl();
+	ClipFiles *f = calloc(1, sizeof *f);
+	size_t ulen = 0, glen = 0;
+	f->gnome = strdup(cut ? "cut" : "copy");
+	glen = strlen(f->gnome);
+	f->plain = strdup(paths ? paths : "");
+	char *copy = strdup(paths ? paths : "");
+	for (char *save = NULL, *p = strtok_r(copy, "\n", &save); p; p = strtok_r(NULL, "\n", &save)) {
+		file_uri_add(&f->uris, &ulen, p, "\r\n");
+		f->gnome = realloc(f->gnome, glen + 2);
+		f->gnome[glen++] = '\n';   /* (each on a line of its own, after "copy" or "cut") */
+		f->gnome[glen] = 0;
+		file_uri_add(&f->gnome, &glen, p, "");
+	}
+	free(copy);
+	if (!f->uris)
+		f->uris = strdup("");
+	SDL_SetClipboardData(clip_files_give, clip_files_done, f, clip_file_kinds, SDL_arraysize(clip_file_kinds));
+}
+
+static int hex_value(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : 0; }
+
+/* the files on the clipboard, if it has any: "cut" or "copy", then their
+ * paths, a line each ("" if it has none); given as the clipboard's text
+ * is, a character at a time */
+int64_t cby_gui_clipboard_files(void)
+{
+	start_sdl();
+	free(clip_text);
+	clip_text = NULL;
+	size_t n = 0;
+	int cut = 0;
+	char *got = NULL;
+	if (SDL_HasClipboardData("x-special/gnome-copied-files")) {
+		got = SDL_GetClipboardData("x-special/gnome-copied-files", &n);
+		cut = got && n >= 3 && strncmp(got, "cut", 3) == 0;
+	}
+	if ((!got || !n) && SDL_HasClipboardData("text/uri-list")) {
+		SDL_free(got);
+		got = SDL_GetClipboardData("text/uri-list", &n);
+	}
+	size_t room = n + 8, len = 0;
+	char *out = malloc(room);
+	len = (size_t)sprintf(out, "%s", cut ? "cut" : "copy");
+	int found = 0;
+	char *text = malloc(n + 1);
+	memcpy(text, got ? got : "", n);
+	text[n] = 0;
+	SDL_free(got);
+	for (char *save = NULL, *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+		if (strncmp(line, "file://", 7) != 0)
+			continue;   /* (gnome's first line, "copy" or "cut"; a comment; another kind) */
+		const char *p = line + 7;
+		if (*p != '/') {
+			p = strchr(p, '/');   /* (file://host/path) */
+			if (!p)
+				continue;
+		}
+		out[len++] = '\n';
+		for (; *p; p++) {
+			if (*p == '%' && p[1] && p[2]) {
+				out[len++] = (char)(hex_value(p[1]) * 16 + hex_value(p[2]));
+				p += 2;
+			} else
+				out[len++] = *p;
+		}
+		found++;
+	}
+	out[len] = 0;
+	free(text);
+	if (!found) {
+		free(out);
+		clip_text = strdup("");
+		return 0;
+	}
+	clip_text = out;
+	return (int64_t)len;
+}
+
 static void canvas_event(int64_t id, int which, double x, double y)
 {
 	Item *it = &items[id - 1];

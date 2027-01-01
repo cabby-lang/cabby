@@ -18,8 +18,25 @@
  * The icon dragged is a little card, drawn here into shared memory: the
  * number of files on it.
  *
- * Elsewhere (X11, a Mac, a test's offscreen window) there's no drag: the
- * call says it didn't begin. */
+ * On a Mac, AppKit's dragging session does it (gui_drag_mac.m). Elsewhere
+ * (X11, a test's offscreen window) there's no drag: the call says it
+ * didn't begin. */
+
+/* CABBY_DEBUG=drags: each drag out, whether it began, and if not, why
+ * (on stderr): a drag to another program that doesn't go, followed */
+static int debug_drags(void)
+{
+	static int known = -1;
+	if (known < 0) {
+		const char *d = getenv("CABBY_DEBUG");
+		known = d && (strstr(d, "drags") || strstr(d, "all"));
+	}
+	return known;
+}
+
+#define DRAGS_SAY(...) do { if (debug_drags()) { \
+	fprintf(stderr, "[%.3f] cabby drags: ", SDL_GetTicks() / 1000.0); \
+	fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); } } while (0)
 
 #ifdef HAVE_LAYER_SHELL
 
@@ -48,8 +65,10 @@ static void pointer_leave(void *d, struct wl_proxy *p, uint32_t serial, struct w
 static void pointer_motion(void *d, struct wl_proxy *p, uint32_t time, int32_t x, int32_t y) { }
 static void pointer_button(void *d, struct wl_proxy *p, uint32_t serial, uint32_t time, uint32_t button, uint32_t state)
 {
-	if (state == 1)
+	if (state == 1) {
 		dr.press_serial = serial;
+		DRAGS_SAY("a press heard (serial %u)", serial);
+	}
 }
 static void pointer_axis(void *d, struct wl_proxy *p, uint32_t time, uint32_t axis, int32_t value) { }
 static void pointer_frame(void *d, struct wl_proxy *p) { }
@@ -132,7 +151,7 @@ static int drag_ready(void)
 }
 
 /* the drag's source: what's asked of it, and how it ends */
-static void source_target(void *d, struct wl_proxy *s, const char *mime) { }
+static void source_target(void *d, struct wl_proxy *s, const char *mime) { DRAGS_SAY("over something that takes %s", mime ? mime : "nothing"); }
 static void source_send(void *d, struct wl_proxy *s, const char *mime, int32_t fd)
 {
 	const char *what = mime && strncmp(mime, "text/plain", 10) == 0 ? dr.paths : dr.uris;
@@ -153,9 +172,17 @@ static void source_send(void *d, struct wl_proxy *s, const char *mime, int32_t f
 	close(fd);
 }
 static void drag_over(int dropped);
-static void source_cancelled(void *d, struct wl_proxy *s) { drag_over(0); }
+static void source_cancelled(void *d, struct wl_proxy *s)
+{
+	DRAGS_SAY("over: dropped where nothing took it (or let go)");
+	drag_over(0);
+}
 static void source_drop_performed(void *d, struct wl_proxy *s) { dr.dropped = 1; }
-static void source_finished(void *d, struct wl_proxy *s) { drag_over(1); }
+static void source_finished(void *d, struct wl_proxy *s)
+{
+	DRAGS_SAY("over: taken (%s)", dr.action == DND_MOVE ? "moved" : dr.action == DND_COPY ? "copied" : "as it chose");
+	drag_over(1);
+}
 static void source_action(void *d, struct wl_proxy *s, uint32_t action) { dr.action = (int)action; }
 static void (*source_listener[])(void) = {
 	(void (*)(void))source_target, (void (*)(void))source_send, (void (*)(void))source_cancelled,
@@ -297,11 +324,16 @@ static int drag_out(int64_t canvas, char **paths, int n)
 {
 	Item *c = &items[canvas - 1];
 	Item *w = &items[c->win - 1];
-	if (n <= 0 || dr.source || !w->sw || !drag_ready() || !dr.pointer || !dr.press_serial)
+	if (n <= 0 || dr.source || !w->sw || !drag_ready() || !dr.pointer || !dr.press_serial) {
+		DRAGS_SAY("not begun: %s", n <= 0 ? "nothing to drag" : dr.source ? "a drag already going" : !w->sw ? "no window" :
+			  !drag_ready() ? "not on Wayland, or no seat or data device manager" : !dr.pointer ? "no pointer of our own" : "no press heard");
 		return 0;
+	}
 	struct wl_proxy *origin = SDL_GetPointerProperty(SDL_GetWindowProperties(w->sw), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, NULL);
-	if (!origin)
+	if (!origin) {
+		DRAGS_SAY("not begun: the window has no Wayland surface");
 		return 0;
+	}
 	free(dr.uris);
 	free(dr.paths);
 	dr.uris = NULL;
@@ -340,6 +372,7 @@ static int drag_out(int64_t canvas, char **paths, int n)
 	dr.action = 0;
 	dr.dropped = 0;
 	dr.over = 0;
+	DRAGS_SAY("begun: %d file(s), from the press of serial %u", n, dr.press_serial);
 	return 1;
 }
 
@@ -360,9 +393,71 @@ static void drag_tick(void)
 		call(it->dragged_out, it->win);
 }
 
+#elif defined(__APPLE__)
+
+/* On a Mac: AppKit's dragging session (gui_drag_mac.m), begun from the
+ * window SDL made, and told here how it ended. */
+int cby_mac_drag_out(void *window, const char **paths, int n);
+
+static struct {
+	int64_t canvas;   /* told when it's over */
+	int action;       /* what was taken: 1 copy, 2 move (0: nothing) */
+	int over;         /* 1: done, the canvas to be told */
+} mdr;
+
+void cby_mac_drag_over(int dropped, int action)
+{
+	DRAGS_SAY("over: %s", !dropped ? "dropped where nothing took it (or let go)" : action == 2 ? "taken, moved" : "taken, copied");
+	mdr.action = dropped ? action : 0;
+	mdr.over = 1;
+}
+
+static int drag_out(int64_t canvas, char **paths, int n)
+{
+	Item *c = &items[canvas - 1];
+	Item *w = &items[c->win - 1];
+	void *nswindow = w->sw ? SDL_GetPointerProperty(SDL_GetWindowProperties(w->sw), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, NULL) : NULL;
+	if (n <= 0 || !nswindow || mdr.canvas) {
+		DRAGS_SAY("not begun: %s", n <= 0 ? "nothing to drag" : !nswindow ? "no Mac window" : "a drag already going");
+		return 0;
+	}
+	if (!cby_mac_drag_out(nswindow, (const char **)paths, n)) {
+		DRAGS_SAY("not begun: AppKit didn't begin it");
+		return 0;
+	}
+	DRAGS_SAY("begun: %d file(s)", n);
+	mdr.canvas = canvas;
+	mdr.action = 0;
+	mdr.over = 0;
+	return 1;
+}
+
+/* at the loop's turn: a drag that's over told to its canvas */
+static void drag_tick(void)
+{
+	if (!mdr.over)
+		return;
+	mdr.over = 0;
+	int64_t id = mdr.canvas;
+	mdr.canvas = 0;
+	if (id < 1 || id > nitems || items[id - 1].kind != K_CANVAS)
+		return;
+	Item *it = &items[id - 1];
+	it->drag_action = mdr.action;
+	items[it->win - 1].dirty = 1;
+	if (it->dragged_out.fn)
+		call(it->dragged_out, it->win);
+}
+
+static int drag_ready(void) { return 1; }
+
 #else
 
-static int drag_out(int64_t canvas, char **paths, int n) { return 0; }
+static int drag_out(int64_t canvas, char **paths, int n)
+{
+	DRAGS_SAY("not begun: no drags out here (not Wayland, or a Mac)");
+	return 0;
+}
 static void drag_tick(void) { }
 static int drag_ready(void) { return 0; }
 
