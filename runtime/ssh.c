@@ -598,8 +598,8 @@ int64_t cby_ssh_run(int64_t id, const char *command, const char *input, int has_
 	long wait_ms = timeout > 0 ? (long)timeout * 1000 : -1;
 	struct timespec began;
 	clock_gettime(CLOCK_MONOTONIC, &began);
-	int timed_out = 0;
-	while (!lib.channel_is_eof(ch)) {
+	int timed_out = 0, ended = 0;
+	while (!ended && !lib.channel_is_eof(ch)) {
 		int got_any = 0;
 		for (int e = 0; e < 2; e++) {
 			char chunk[8192];
@@ -614,7 +614,9 @@ int64_t cby_ssh_run(int64_t id, const char *command, const char *input, int has_
 				len[e] += (size_t)n;
 				got_any = 1;
 			} else if (n < 0) {
-				goto read_done;
+				/* (the channel closed by the other side: what's left of
+				 * both is still read, below, stderr's too) */
+				ended = 1;
 			}
 		}
 		if (wait_ms >= 0 && !got_any) {
@@ -641,7 +643,6 @@ int64_t cby_ssh_run(int64_t id, const char *command, const char *input, int has_
 			len[e] += (size_t)n;
 		}
 	}
-read_done:;
 	int status = timed_out ? -1 : lib.channel_get_exit_status(ch);
 	lib.channel_close(ch);
 	lib.channel_free(ch);
