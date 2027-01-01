@@ -260,6 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
+| 1.139.1 | 1 January 2027 | files on the clipboard on a Mac: the pasteboard's own file URLs, so Finder and another program see them |
 | 1.139.0 | 1 January 2027 | files dragged out of a window on a Mac; files on the clipboard; CABBY_DEBUG=drags; Mac programs signed by Cabby's own identity (their kept secrets stay theirs through rebuilds); the packages tests beside a real libsmb2 |
 | 1.138.0 | 31 December | sound.levels (a waveform's bars); videos' picture_fitted (a thumbnail, never a panic); videos on Android (what one is, and a picture from it, by MediaMetadataRetriever) |
 | 1.137.2 | 31 December | shares: a connection gone (a phone's app behind another) connected again as it's next used, not said to have no such folder |
@@ -4218,6 +4219,15 @@ The packages tests' check that libsmb2 wasn't installed (ls of four
 places, failing if any one wasn't there) said it wasn't on the person's
 Mac, which has it: each place is looked at alone now.
 
+
+*Version 1.139.1.* Files put on the clipboard on a Mac
+(`gui.set_clipboard_files`) went as SDL's mime types (text/uri-list and
+GNOME's), which a Mac's pasteboard doesn't know: copied in one CabRider
+window, another had nothing to paste, nor had Finder. On a Mac they're now
+the pasteboard's own file URLs (gui_drag_mac.m), as Finder puts them, and
+read back the same way, so a copy in Finder pastes in CabRider too. A cut
+is marked with Cabby's own kind beside them (Finder, which has no cut,
+pastes a copy).
 *Version 1.138.0.* For CabRider's thumbnails of sounds and videos.
 `sound.levels Path, Count`: how loud a sound file is through it, Count
 numbers from 0 to 1, each the loudest moment in its part: a waveform's
