@@ -261,6 +261,7 @@ a section of their own.
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
 | 1.140.0 | 1 January 2027 | libraries of Cabby code: objects made from more than one, lists of them lent for changing, and json, cross; the ssh library (libssh's: host keys checked as OpenSSH checks them, commands, SFTP); tutorial 160, scp |
+| 1.140.1 | 2 January 2027 | a window run by a test's script (CABBY_GUI_SCRIPT) draws the usual fonts (sans, serif, monospace) with DejaVu's, where it's installed: what a test presses is where it was, whatever the computer's own fonts |
 | 1.139.2 | 1 January 2027 | shell.run, shell.status and shell.program let the lock go while their command runs: a worker's commands no longer hold up the window's thread |
 | 1.139.1 | 1 January 2027 | files on the clipboard on a Mac: the pasteboard's own file URLs, so Finder and another program see them |
 | 1.139.0 | 1 January 2027 | files dragged out of a window on a Mac; files on the clipboard; CABBY_DEBUG=drags; Mac programs signed by Cabby's own identity (their kept secrets stay theirs through rebuilds); the packages tests beside a real libsmb2 |
@@ -4293,6 +4294,16 @@ PdfRenderer; `picture_fitted` asks the phone for that size, not a whole
 4K frame shrunk, and a phone's video recorded on its side comes the right
 way up. Playing one in a window on a phone, and saving its sound, are
 still to come there. `make android` builds it as libcabbyvideos.a.
+
+*Version 1.140.1.* A window run by a test's script (CABBY_GUI_SCRIPT)
+drew its words in the computer's own fonts, so where a test pressed
+depended on the computer it ran on: with a wider sans (Liberation Sans,
+Open Sans, Fira Sans) a word in a button was longer, whatever came after
+it moved along, and a press missed (CabLife's color dots, after its
+Automatic button). With a test's script, the usual families (sans,
+sans-serif, serif, mono, monospace) are now DejaVu's, as on the computers
+the tests are written and checked on; a computer without DejaVu draws
+them as before.
 
 *Version 1.137.2.* A share whose connection had gone (on a phone, CabRider
 in a drive while a photo was chosen in the gallery to share to it: Android

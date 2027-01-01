@@ -414,9 +414,28 @@ static int font_cache_find(const char *pattern, char *path, size_t n) { return 0
 static void font_cache_keep(const char *pattern, const char *path) { }
 #endif
 
+/* Run by a test's script (CABBY_GUI_SCRIPT): the usual families are
+ * DejaVu's, as on the computers the tests are written on and checked on,
+ * so what's pressed is where it was, whatever the desktop's own font (a
+ * wider one moved the things after a word along). Without DejaVu, the
+ * desktop's. */
+static const char *font_family_for_tests(const char *family)
+{
+	if (!getenv("CABBY_GUI_SCRIPT"))
+		return family;
+	if (!strcasecmp(family, "sans") || !strcasecmp(family, "sans-serif"))
+		return "DejaVu Sans";
+	if (!strcasecmp(family, "serif"))
+		return "DejaVu Serif";
+	if (!strcasecmp(family, "mono") || !strcasecmp(family, "monospace"))
+		return "DejaVu Sans Mono";
+	return family;
+}
+
 static char *font_file(const char *family, int bold, int italic)
 {
 	char pattern[200], cmd[300], path[1024] = "";
+	family = font_family_for_tests(family);
 	snprintf(pattern, sizeof pattern, "%s%s%s", family, bold ? ":bold" : "", italic ? ":italic" : "");
 	if (font_cache_find(pattern, path, sizeof path))
 		return strdup(path);
