@@ -3073,20 +3073,29 @@ char *rt_shell_run(const char *c, int64_t n, int64_t *len, const char *file, int
 {
 	char *z = tmp_z(c, n);
 	before_command();
+	/* (the lock let go as it runs: a worker's command, as a bar's, doesn't
+	 * hold up the window's thread meanwhile) */
+	bool held = rt_gil_drop();
 	FILE *p = popen(z, "r");
-	if (!p)
-		rt_panic(file, line, col, "can't run '%s': %s", z, reason(errno));
+	if (!p) {
+		int e = errno;
+		rt_gil_take(held);
+		rt_panic(file, line, col, "can't run '%s': %s", z, reason(e));
+	}
 	size_t cap = 256, used = 0;
-	char *out = rt_alloc(cap);
+	char *out = malloc(cap);
 	size_t got;
-	while ((got = fread(out + used, 1, cap - used - 1, p)) > 0) {
+	while (out && (got = fread(out + used, 1, cap - used - 1, p)) > 0) {
 		used += got;
 		if (cap - used < 2) {
 			cap *= 2;
-			out = rt_realloc(out, cap);
+			out = realloc(out, cap);
 		}
 	}
 	int st = pclose(p);
+	rt_gil_take(held);
+	if (!out)
+		rt_panic(file, line, col, "out of memory");
 	if (st == -1)
 		rt_panic(file, line, col, "can't run '%s': %s", z, reason(errno));
 	if (st != 0) {
@@ -3107,7 +3116,9 @@ int32_t rt_shell_status(const char *c, int64_t n, const char *file, int line, in
 {
 	char *z = tmp_z(c, n);
 	before_command();
+	bool held = rt_gil_drop();   /* (as shell.run: others carry on meanwhile) */
 	int st = system(z);
+	rt_gil_take(held);
 	if (st == -1)
 		rt_panic(file, line, col, "can't run '%s': %s", z, reason(errno));
 	tmp_free(z);
@@ -3235,6 +3246,8 @@ int64_t cby_shell_program(const char *joined, int through_shell, const char *inp
 	if ((capture && pipe(out) != 0) || pipe(err) != 0)
 		rt_panic(NULL, 0, 0, "'%s' couldn't be run: %s", name, reason(errno));
 	fcntl(err[1], F_SETFD, FD_CLOEXEC);
+	/* (the lock let go till it's ended, as shell.run: others carry on) */
+	bool held = rt_gil_drop();
 	pid_t pid = fork();
 	if (pid == 0) {
 		if (in >= 0)
@@ -3278,6 +3291,7 @@ int64_t cby_shell_program(const char *joined, int through_shell, const char *inp
 	if (pid > 0)
 		while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
 		}
+	rt_gil_take(held);
 	if (not_run) {
 		free(text);
 		if (must_work || e != ENOENT) {

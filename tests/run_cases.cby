@@ -4694,6 +4694,44 @@ int main {
 	return 0
 }
 
+### threads_worker_commands
+//> done 0 the window's thread ran meanwhile
+use threads
+use shell
+use time
+
+// (a worker's commands, as a bar's questions of the computer: the lock let
+// go while each runs, so the program's own thread carries on)
+object asker : threads.worker {
+	str Said
+	int Status
+
+	void work {
+		Said = shell.run "sleep 0.5; echo done"
+		Status = shell.status "sleep 0.5"
+		list str P = {"sh", "-c", "sleep 0.5"}
+		Status += shell.program_status(P)
+	}
+}
+
+int main {
+	asker A
+	A.start
+	// (the longest this thread went between turns: held up, it's a command's
+	// whole half second)
+	double Longest = 0.0
+	moment Last = time.now
+	while !A.is_done {
+		time.sleep time.milliseconds(20)
+		double Gap = time.since(Last).seconds
+		Longest = Gap > Longest ? Gap : Longest
+		Last = time.now
+	}
+	A.wait
+	println A.Said, A.Status, Longest < 0.35 ? "the window's thread ran meanwhile" : "held up for " + Longest.text(2) + " s"
+	return 0
+}
+
 ### threads_workers
 //> before: true
 //> 4 workers: 0 1 2 3
