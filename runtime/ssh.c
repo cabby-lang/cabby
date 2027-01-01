@@ -74,6 +74,8 @@ enum {
 	SSH_OPTIONS_PORT = 1,
 	SSH_OPTIONS_USER = 4,
 	SSH_OPTIONS_SSH_DIR = 5,
+	SSH_OPTIONS_ADD_IDENTITY = 7,
+	SSH_OPTIONS_KNOWNHOSTS = 8,
 	SSH_OPTIONS_TIMEOUT = 9,
 	SSH_OPTIONS_LOG_VERBOSITY = 13,
 	SSH_OPTIONS_PROCESS_CONFIG = 38,
@@ -397,8 +399,20 @@ int64_t cby_ssh_connect(const char *host, int64_t port, const char *user, int64_
 	/* (another folder for ~/.ssh: its known_hosts, keys and config; a
 	 * test's, so this computer's own aren't touched) */
 	const char *dir = getenv("CABBY_SSH_DIR");
-	if (dir && *dir)
+	if (dir && *dir) {
+		/* (its known_hosts and keys named too: a newer libssh works
+		 * those out from ~/.ssh as the session's made, before this) */
+		char path[4096];
 		lib.options_set(c->s, SSH_OPTIONS_SSH_DIR, dir);
+		snprintf(path, sizeof path, "%s/known_hosts", dir);
+		lib.options_set(c->s, SSH_OPTIONS_KNOWNHOSTS, path);
+		static const char *const keys[] = { "id_ed25519", "id_ecdsa", "id_rsa" };
+		for (size_t k = 0; k < sizeof keys / sizeof *keys; k++) {
+			snprintf(path, sizeof path, "%s/%s", dir, keys[k]);
+			if (access(path, R_OK) == 0)
+				lib.options_set(c->s, SSH_OPTIONS_ADD_IDENTITY, path);
+		}
+	}
 	if (lib.connect(c->s) != SSH_OK) {
 		said_ssh(c, "couldn't connect");
 		free_conn(c);
