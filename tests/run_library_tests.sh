@@ -23,7 +23,8 @@ bad() { fail=$((fail+1)); echo "FAIL $1"; shift; for l in "$@"; do echo "  $l"; 
 
 cp "$ROOT/tests/library/shapes.cby" "$ROOT/tests/library/uses.cby" "$ROOT/tests/library/fromc.cby" \
 	"$ROOT/tests/library/records.cby" "$ROOT/tests/library/uses_records.cby" \
-	"$ROOT/tests/library/families.cby" "$ROOT/tests/library/uses_families.cby" "$TMP/"
+	"$ROOT/tests/library/families.cby" "$ROOT/tests/library/uses_families.cby" \
+	"$ROOT/tests/library/mixed.cby" "$ROOT/tests/library/uses_mixed.cby" "$TMP/"
 cd "$TMP"
 want=$'12.566370614359172\ntrue false\nQ\n1229\nSalvē, amīce, amīce!\nSALVE, LUCIA 12\nhello from the library\nSalvē, A! Salvē, B!\n4 6'
 
@@ -52,7 +53,7 @@ if [[ $? -eq 0 ]]; then ok; else bad "--check --library: no main needed" "$got";
 
 # structs, lists of lists, and an object of the library's
 "$CLI" -c --library records.cby >/dev/null 2>&1
-if grep -q "^struct mark {$" lib/records.hby && grep -q "^object log {$" lib/records.hby && grep -q "^	address Native" lib/records.hby; then ok
+if grep -q "^struct mark {$" lib/records.hby && grep -q "^object log : records_held {$" lib/records.hby && grep -q "^	address Native" lib/records.hby; then ok
 else bad "its header: the struct as written, the object holding the library's own" "$(cat lib/records.hby)"; fi
 rw=$'best: Mo 19 true A 1 2.5\ngrid: 4 9 2\nmerged: 2\nlog dropped with 2 lines\nrenewed: fresh\nlog dropped with 1 lines\ncaught: "x" is not a whole number (check first with .is_int)\nafter the panic: 1\ncounted: 2997\nlog dropped with 1 lines\nlog dropped with 1 lines'
 got=$("$CLI" uses_records.cby 2>&1)
@@ -74,6 +75,22 @@ got=$("$CLI" -c uses_families.cby -o uses_families 2>/dev/null && ./uses_familie
 if [[ "$got" == "$fam" ]]; then ok; else bad "a compiled program, using them" "want: $fam" "got:  $got"; fi
 got=$(printf 'use local lib/families\nsquare Q\nprintln Q.describe, tally({"x", "x"})["x"]\n' | "$CLI" 2>&1)
 if [[ "$got" == *"square 4.0 2"* ]]; then ok; else bad "the interactive session, using them" "$got"; fi
+
+# an object made from two of its own, a list of its objects lent for
+# changing (what's taken out dropped by the library, what's put in held by
+# the header's), and another library's objects (json's, by their node)
+made=$("$CLI" -c --library mixed.cby 2>&1)
+if [[ "$made" != *"left out"* ]]; then ok; else bad "all of mixed.cby crosses" "$made"; fi
+if grep -q "^object tally : named, counter {$" lib/mixed.hby && grep -q "^extern cabby void cbl_mixed_tidy list address &All$" lib/mixed.hby \
+	&& grep -q "^extern cabby long cbl_mixed_with_total long J$" lib/mixed.hby; then ok
+else bad "its header: a tally made from two, a list lent to change, a json by its node" "$(cat lib/mixed.hby)"; fi
+mx=$'tally: called sheep at 3 called sheep 3\ncounted: called sheep at 4\nas named: called goat\ndropped: let go\ndropped: let go\ntidied: 2 ann fresh\nshouted: ANN FRESH\ncounts: {"a":2,"b":1} 2\ntotal: 3 {"a":2,"b":1,"total":3}\ndropped: ANN\ndropped: FRESH\ndropped: goat\ndropped: sheep'
+got=$("$CLI" uses_mixed.cby 2>&1)
+if [[ "$got" == "$mx" ]]; then ok; else bad "the interpreter, using an object made from two, a list lent to change, and json" "want: $mx" "got:  $got"; fi
+got=$("$CLI" -c uses_mixed.cby -o uses_mixed 2>/dev/null && ./uses_mixed 2>&1)
+if [[ "$got" == "$mx" ]]; then ok; else bad "a compiled program, using them" "want: $mx" "got:  $got"; fi
+got=$(printf 'use local lib/mixed\nuse json\ntally T = make_tally("x", 2)\nprintln T.said, names_in(word_counts({"p", "q"}))\n' | "$CLI" 2>&1)
+if [[ "$got" == *"called x at 2 2"* ]]; then ok; else bad "the interactive session, using them" "$got"; fi
 
 fw=$'[word]\n[]\n:value'
 got=$(CABBY_TEST_WORD=word "$CLI" fromc.cby 2>&1)

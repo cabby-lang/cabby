@@ -1,6 +1,6 @@
 # The Cabby Manual
 
-*For Cabby 1.139.2 (2027-01-01).*
+*For Cabby 1.140.0 (2027-01-01).*
 
 A book for learning Cabby one idea at a time, and a reference to come back
 to afterwards.
@@ -271,6 +271,10 @@ int main {
 **[Part XXI: Drums](#part-xxi-drums)**
 
 159. [A beat, made of steps](#chapter-159-a-beat-made-of-steps): a sequencer; rows of steps, accents, patterns in an order; swing and a count-in; WAV and MIDI
+
+**[Part XXII: Other computers](#part-xxii-other-computers)**
+
+160. [scp](#chapter-160-scp): copies to and from another computer over SSH; its key checked (a new one asked about, a changed one refused); keys, then a password
 
 **[Appendices](#appendices)**
 
@@ -7469,20 +7473,29 @@ void main {
 
 Each method is the one of what the object is, wherever it's called from,
 and each object is dropped as what it is (its destructors, then its
-shape's). A list of them crosses as a list of their addresses: given, the
-library has them; lent, it reads them; given back, each is held by one of
-the header's. A lookup crosses as it is, every key and value, made again
-on the other side.
+shape's). An object made from more than one of the library's (a `tally`
+made from a `named` and a `counter`) crosses the same way, one address
+whichever it's seen as. A list of them crosses as a list of their
+addresses: given, the library has them; lent, it reads them; lent for
+changing, what it takes out it drops, what it puts in comes back held by
+the header's ones, and the list is the caller's again; given back, each
+is held by one of the header's. A lookup crosses as it is, every key and
+value, made again on the other side.
+
+An object of another library's that has a C node to share crosses by that
+node: a `json`, given, lent or given back, is the same value on both
+sides, each holding it (json's `shared_node` and `adopt`), so nothing is
+copied and nothing is freed twice.
 
 A panic inside the library is caught by an `else` around the call, as
 any other is ([Chapter 38](#chapter-38-a-classs-marks)), and what the
 library had made by then is dropped, its destructors run.
 
-What doesn't cross yet, `cabby` says as it builds, and leaves out of the
+What doesn't cross, `cabby` says as it builds, and leaves out of the
 header (it's still there for the library's own use): an object of
-another library's (`json`, say), or one made from more than one; a list
-of the library's objects lent for changing; an array on its own (inside
-a struct it crosses); and a handler.
+another library's with no C node to share, or one of them lent for
+changing (a new one put there wouldn't come back); an array on its own
+(inside a struct it crosses); and a handler.
 The header is made again whenever the library is: it isn't for changing
 by hand.
 
@@ -7498,8 +7511,9 @@ by hand.
 * `cabby -c --library mylib.cby` compiles a library of Cabby code once,
   into `lib/`; `use local lib/mylib` runs its functions and its objects'
   methods compiled, in the interpreter too. Lists, lookups, structs, its
-  objects (made from each other too) and lists of them cross; a panic
-  inside it is caught by `else`.
+  objects (made from one or more of each other) and lists of them (lent
+  for changing too), and `json`, cross; a panic inside it is caught by
+  `else`.
 
 #### Try this
 
@@ -20994,7 +21008,90 @@ a MIDI file that a music program opens as a drum track.
 * A waltz: `Beat.set_steps 12, 4`, and rows of twelve.
 * A drum of your own: `Beat.add_sample "clap.wav", "clap"`.
 
-[← Chapter 158](#chapter-158-rm) · [Contents](#contents) · [Appendices →](#appendices)
+[← Chapter 158](#chapter-158-rm) · [Contents](#contents) · [Chapter 160 →](#chapter-160-scp)
+
+---
+
+## Part XXII: Other computers
+
+### Chapter 160: scp
+
+*Program: `160-scp.cby`, copies to and from another computer, over SSH. Libraries: `use ssh`, `use files`, `use directories`.*
+
+`scp` copies files as `cp` does ([Chapter 156](#chapter-156-cp)), but one
+side can be another computer, named `host:path`, or `user@host:path`:
+
+```text
+$ cabby 160-scp.cby notes.txt thomas@homeserv:          (up, to its home folder)
+$ cabby 160-scp.cby -rp homeserv:Music/Albums .        (a folder down, its times kept)
+```
+
+With no host on either side, it copies here, as `cp` would.
+
+| Option | |
+|---|---|
+| `-r` | folders too, and everything in them |
+| `-p` | each file's time and permissions kept |
+| `-q` | nothing said about how it's going |
+| `-v` | each file said as it's copied |
+| `-P PORT` | the other computer's SSH port, if it isn't 22 |
+
+#### The ssh library
+
+The other computer is reached with `use ssh` ([ssh.md](#appendix-i-library-reference-pages)):
+
+```cabby
+ssh.connection Server = ssh.connect "thomas@homeserv"
+Server.log_in
+Server.upload "notes.txt", "notes.txt"
+println Server.run("uptime").Output
+```
+
+A connection runs commands there (`run`, which gives back what the command
+printed and its exit status) and copies its files (`upload`, `download`,
+`entries`, `make_folder` and the rest), by SFTP, as OpenSSH's own `scp`
+does now. A name in `~/.ssh/config` works as it does for `ssh`.
+
+#### Is it really that computer?
+
+SSH is only as safe as the check that the computer answering is the one
+meant. Each server has a key, and the first time it's connected to, its
+fingerprint is shown (`SHA256:...`) and kept in `~/.ssh/known_hosts`, as
+`ssh` keeps it, in the same file:
+
+* A **new** host isn't logged in to until it's trusted. `scp` asks, as
+  `ssh` does ("Are you sure you want to continue connecting (yes/no)?"),
+  with the fingerprint to check against the server's own. With nobody to
+  ask (run from a script), it refuses.
+* A host whose key has **changed** is refused, always, and there's
+  nothing to turn that off: someone may be pretending to be it. If the
+  server was reinstalled, its old line is taken out of `known_hosts`
+  (`ssh-keygen -R homeserv`, which the problem says), and it's trusted
+  again.
+
+Then your keys log in, `ssh-agent`'s first, then `~/.ssh`'s, as `ssh`
+does. If none is taken, `scp` asks for a password, typed unseen (`stty
+-echo` while it's typed), three tries.
+
+#### Which way, and where to
+
+What decides everything is which side the host is on: on the last name,
+it's up; on the others, it's down (all from one computer). A folder as
+the last name is copied into, each by its own name, as `cp` copies; a
+folder copied needs `-r`, and goes down a level at a time, as `cp -r`
+does. Each file that can't be copied is said, and the rest still are;
+the exit status says whether anything went wrong.
+
+#### Try this
+
+* `cabby 160-scp.cby poem.txt yourserver:`: up to your home folder there.
+* `cabby 160-scp.cby -rp yourserver:Documents backup`, then `ls -l
+  backup`: the times as they were there.
+* Connect to a server you haven't used before: its key is asked about.
+* Add `-l`: a limit on how fast it copies (`upload_piece`, a piece at a
+  time, with a pause between).
+
+[← Chapter 159](#chapter-159-a-beat-made-of-steps) · [Contents](#contents) · [Appendices →](#appendices)
 
 ---
 
@@ -21475,6 +21572,7 @@ folder):
 | `screens.md` | the monitors: resolution, refresh, rotation, scale, position, on and off (`use screens`) |
 | `mouse.md` | the mouse, the touchpad and the cursor: speed, scrolling, tapping, the cursor's size (`use mouse`) |
 | `keyboard.md` | the keyboard's layouts, how a held key repeats, and the lock keys (`use keyboard`) |
+| `ssh.md` | other computers over SSH: commands run there, files copied, listed and removed; host keys checked (`use ssh`) |
 
 ```sh
 less /usr/local/lib/cabby/gui.md

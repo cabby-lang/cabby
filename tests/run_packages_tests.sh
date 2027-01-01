@@ -35,7 +35,7 @@ export PATH="$TMP/bin:$PATH" CABBY_PACKAGE_MANAGER=brew CABBY_SOURCE="$TMP/sourc
 # isn't). Any one of the places: ls of them all fails if one isn't there.
 have_libsmb2() {
 	local f
-	for f in /usr/lib*/libsmb2.so* /usr/lib/*/libsmb2.so* /usr/local/lib/libsmb2*.dylib /opt/homebrew/lib/libsmb2*.dylib; do
+	for f in /usr/lib*/libsmb2.so* /usr/lib/*/libsmb2.so* /usr/local/lib/libsmb2.so* /usr/local/lib/libsmb2*.dylib /opt/homebrew/lib/libsmb2*.dylib; do
 		[[ -e "$f" ]] && return 0
 	done
 	return 1

@@ -1,0 +1,116 @@
+// A library of what crossed last (tests/run_library_tests.sh): an object
+// made from more than one, a list of its objects lent for changing, and
+// another library's objects (json's).
+use json
+
+// something with a name
+object named {
+	str Name = "nobody"
+
+	~named {
+		println "dropped:", Name
+	}
+
+	// its name, as said
+	str called const {
+		return "called " + Name
+	}
+
+	// its name
+	str name const {
+		return Name.copy
+	}
+
+	// called something else
+	void rename const str &To {
+		Name = To.copy
+	}
+}
+
+// something that counts
+object counter {
+	int Count
+
+	// one more
+	void count {
+		Count++
+	}
+
+	// how many so far
+	int counted const {
+		return Count
+	}
+}
+
+// a tally: named, and counting, made from both
+object tally : named, counter {
+	tally {
+		Name = "tally"
+	}
+
+	// its name and its count
+	str said const {
+		return called + " at " + Count.text
+	}
+}
+
+// a tally of that name, counted to N
+tally make_tally const str &Called, int N {
+	tally T
+	T.Name = Called.copy
+	for i in N {
+		T.count
+	}
+	return T
+}
+
+// the named ones lent, tidied: those called "old" taken out, and a new one
+// put at the end
+void tidy list named &All {
+	list named Kept
+	for N in All {
+		if N.Name != "old" {
+			named Same
+			Same.Name = N.Name.copy
+			Kept.add Same
+		}
+	}
+	for i in All.length {
+		All[i].Name = "let go"
+	}
+	named Fresh
+	Fresh.Name = "fresh"
+	Kept.add Fresh
+	All = Kept
+}
+
+// the named ones lent, each renamed in place (none taken out or added)
+void shout list named &All {
+	for i in All.length {
+		All[i].Name = All[i].Name.upper
+	}
+}
+
+// how many times each word comes, as a json lookup
+json word_counts const list str &Words {
+	json Out = json.lookup
+	for W in Words {
+		Out[W] = Out.has(W) ? Out[W].long_or(0) + 1 : 1
+	}
+	return Out
+}
+
+// how many names a json lookup lent has
+long names_in const json &J {
+	return J.keys.length
+}
+
+// a json given, a total added to it, and given back
+json with_total json J {
+	long Sum = 0
+	for K in J.keys {
+		Sum += J[K].long_or 0
+	}
+	J["total"] = Sum
+	return J
+}

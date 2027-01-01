@@ -48,6 +48,8 @@ $t/run_look_tests.sh ./cabby run
 $t/run_look_tests.sh ./cabby compile
 $t/run_shares_tests.sh ./cabby run
 $t/run_shares_tests.sh ./cabby compile
+$t/run_ssh_tests.sh ./cabby run
+$t/run_ssh_tests.sh ./cabby compile
 $t/run_accessibility_tests.sh ./cabby run
 $t/run_accessibility_tests.sh ./cabby compile
 $t/run_world_tests.sh ./cabby run

@@ -1,0 +1,27 @@
+use local lib/mixed
+use json
+
+int main {
+	tally T = make_tally "sheep", 3
+	println "tally:", T.said, T.called, T.counted
+	T.count
+	println "counted:", T.said
+	named N = make_tally("goat", 1)
+	println "as named:", N.called
+	list named All
+	named A
+	A.rename "ann"
+	All.add A
+	named B
+	B.rename "old"
+	All.add B
+	tidy All
+	println "tidied:", All.length, All[0].name, All[1].name
+	shout All
+	println "shouted:", All[0].name, All[1].name
+	json C = word_counts({"a", "b", "a"})
+	println "counts:", C.text, names_in(C)
+	json D = with_total(C)
+	println "total:", D["total"].long_or(0), D.text
+	return 0
+}

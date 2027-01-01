@@ -244,14 +244,19 @@ newest Cabby and runs its tests).
     each other as the library's are, each method the one of what the
     object is, each dropped as what it is; a list of its objects as a
     list of their addresses.*
-  - [ ] *Still to cross: objects of other libraries' (json's), one made
-    from more than one, and a list of its objects lent for changing.*
+  - [x] *Objects of other libraries' (json's), one made from more than
+    one, and a list of its objects lent for changing. Done (1.140.0):
+    another library's object with a C node to share (json's shared_node
+    and adopt) crosses by it, held on each side; the header's objects all
+    made from one holding the library's own, so one made from two holds
+    one; a list lent for changing made the header's ones again as it
+    comes back.*
 - [ ] WebAssembly on the Mac: wasi-sdk (arm64-macos) into `~/tools`, then
   `xattr -dr com.apple.quarantine ~/tools/wasi-sdk-*`; `make wasm`.
 
 ## Tools written in Cabby
 
-- [ ] The main Linux command-line tools, made again in Cabby, each a
+- [x] The main Linux command-line tools, made again in Cabby, each a
   small program (and a tutorial): `cp`, `mv`, `rm`, `ls`, `cat`, `grep`,
   `find`, `wc`, `head` and `tail`; and `scp`, copying over SSH.
   - [x] *`cat`, `head`, `tail` and `wc`. Done (1.61.0, tutorials 149 to
@@ -259,8 +264,10 @@ newest Cabby and runs its tests).
   - [x] *`grep`. Done (1.62.0, tutorial 153).*
   - [x] *`ls` and `find`. Done (1.63.0, tutorials 154 and 155).*
   - [x] *`cp`, `mv` and `rm`. Done (1.64.0, tutorials 156 to 158).*
-  - [ ] *`scp`, copying over SSH: it needs SSH first (a library, or
-    `ssh` itself run as a process).*
+  - [x] *`scp`, copying over SSH. Done (1.140.0, tutorial 160): the ssh
+    library (libssh's) first, its host keys checked as OpenSSH checks
+    them, then scp made with it (`-rpqv -P`), a new host asked about, a
+    changed one refused, a password typed unseen.*
 - [x] A terminal emulator: a window that runs a shell (through a
   pseudo-terminal), with the colors, cursor movement and screen-clearing
   a terminal program expects; in a gui window, and with `use tui` inside

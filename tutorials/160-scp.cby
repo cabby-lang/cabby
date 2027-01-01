@@ -1,0 +1,360 @@
+// Tutorial 160: scp — copies to and from another computer, over SSH
+//
+// Run it:      cabby 160-scp.cby notes.txt thomas@homeserv:   (up, to its home folder)
+// Or compile:  cabby -c 160-scp.cby -o scp && ./scp -r homeserv:Music/Albums .
+//
+// scp copies files as cp does, but one side can be another computer,
+// named host:path (or user@host:path). From here to there:
+// `scp poem.txt homeserv:poems/`; from there to here: `scp
+// homeserv:poems/poem.txt .`. With no host on either side, it copies here,
+// as cp would.
+//
+//   -r        folders too, and everything in them
+//   -p        each file's time and permissions kept
+//   -q        nothing said about how it's going
+//   -v        each file said as it's copied
+//   -P PORT   the other computer's SSH port, if it isn't 22
+//
+// It's the ssh library's (use ssh), whose files are copied by SFTP, as
+// OpenSSH's own scp copies them now. The server's key is checked as ssh
+// checks it (~/.ssh/known_hosts); a new one is asked about, a changed one
+// refused. Your keys log in (ssh-agent's, then ~/.ssh's); if none is
+// taken, it asks for a password, typed unseen.
+
+use ssh
+use files
+use directories
+use shell
+use os
+
+// files: tools
+// args: poem.txt copied.txt
+
+bool Into                       // -r
+bool Keep                       // -p
+bool Quiet                      // -q
+bool Verbose                    // -v
+int Port                        // -P (0: its own)
+int Status                      // 1 once anything hasn't worked
+
+int usage const str &Why {
+	stderr println "scp: " + Why
+	stderr println "usage: scp [-rpqv] [-P port] SOURCE... TARGET   (either: [user@]host:path, or a path here)"
+	return 1
+}
+
+// something that didn't work: said, the rest still done
+void went_wrong const str &What {
+	stderr println "scp: " + What
+	Status = 1
+}
+
+// ---- names: here, or there (host:path)
+
+// where a name is: "" for here, or its [user@]host; a colon before any
+// slash means a host ("./a:b" is a file here called a:b)
+str host_of const str &Name {
+	long Colon = Name.find ":"
+	long Slash = Name.find "/"
+	if Colon <= 0 || (Slash >= 0 && Slash < Colon) {
+		return ""
+	}
+	return Name[0 to Colon - 1]
+}
+
+// the path of a name there (after its host): "" is the home folder, as
+// is ~/ at its start
+str path_of const str &Name {
+	long Colon = Name.find ":"
+	str Path = Name[Colon + 1 to]
+	if Path == "~" {
+		return ""
+	}
+	if Path.starts_with "~/" {
+		return Path[2 to]
+	}
+	return Path
+}
+
+// a path and a name in it, joined ("" is the home folder there)
+str joined const str &Path, const str &Name {
+	if Path == "" || Path == "." {
+		return Name.copy
+	}
+	if Path.ends_with "/" {
+		return Path + Name
+	}
+	return Path + "/" + Name
+}
+
+// the last part of a path: "notes/todo.txt" is "todo.txt"
+str base_name const str &Path {
+	str Trimmed = Path.copy
+	while Trimmed.length > 1 && Trimmed.ends_with("/") {
+		Trimmed = Trimmed[0 to Trimmed.length - 2]
+	}
+	long At = Trimmed.length - 1
+	while At >= 0 && Trimmed[At] != '/' {
+		At--
+	}
+	return Trimmed[At + 1 to]
+}
+
+// how it's going, to a terminal: a file's name and its size, once it's there
+void copied const str &From, const str &To, long Bytes {
+	if Verbose {
+		println "'" + From + "' -> '" + To + "'"
+	} else if !Quiet && os.to_terminal {
+		println base_name(From).pad_right(40), (Bytes.text + " bytes").pad_left(16)
+	}
+}
+
+// ---- the other computer: connected, trusted, logged in
+
+// whether what's typed comes from a person (a terminal), who can be asked
+bool person_there {
+	return shell.status("[ -t 0 ]") == 0
+}
+
+// a line typed with nothing shown (a password)
+str typed_unseen const str &Prompt {
+	shell.status "stty -echo 2>/dev/null"
+	str Said = input Prompt
+	shell.status "stty echo 2>/dev/null"
+	stderr println ""
+	return Said
+}
+
+// connected to Where ([user@]host), its key checked (a new one asked
+// about, as ssh asks), and logged in: whether it worked
+bool reach ssh.connection &C, const str &Where {
+	str User = ""
+	str Host = Where.copy
+	long At = Where.find "@"
+	if At > 0 {
+		User = Where[0 to At - 1]
+		Host = Where[At + 1 to]
+	}
+	C = ssh.connect_to Host, Port, User
+	if C.host_is_new {
+		// (a host not known yet: ask, as ssh asks, or refuse, with nobody to ask)
+		if !person_there {
+			went_wrong "Host key verification failed (" + Host + " isn't known: connect with ssh once first)"
+			return false
+		}
+		stderr println "The authenticity of host '" + Host + "' can't be established."
+		stderr println C.key_kind.upper + " key fingerprint is " + C.fingerprint + "."
+		str Answer = input "Are you sure you want to continue connecting (yes/no)? "
+		if Answer.trim.lower != "yes" {
+			went_wrong "Host key verification failed."
+			return false
+		}
+		C.trust_host
+	}
+	if !C.ok {
+		went_wrong C.problem
+		return false
+	}
+	if C.log_in {
+		return true
+	}
+	// (no key taken: a password, three tries, if there's a person to type it)
+	if person_there {
+		for Try in 3 {
+			str Password = typed_unseen (User.length > 0 ? User + "@" : "") + Host + "'s password: "
+			if C.log_in_with_password Password {
+				return true
+			}
+			stderr println "Permission denied, please try again."
+		}
+	}
+	went_wrong "Permission denied (" + C.problem + ")"
+	return false
+}
+
+// ---- up: from here to there
+
+// a file, or (-r) a folder, copied up to To
+void upload_one ssh.connection &C, const str &From, const str &To {
+	if directories.exists From {
+		if !Into {
+			went_wrong "'" + From + "': not a regular file (a folder: -r copies it)"
+			return
+		}
+		if !C.is_folder(To) && !C.make_folder(To) {
+			went_wrong C.problem
+			return
+		}
+		directory D = directories.open From
+		for Name in D.names {
+			upload_one C, From + "/" + Name, joined(To, Name)
+		}
+		return
+	}
+	if !files.exists From {
+		went_wrong From + ": No such file or directory"
+		return
+	}
+	bool Worked = Keep ? C.upload_keeping(From, To) : C.upload(From, To)
+	if !Worked {
+		went_wrong C.problem
+		return
+	}
+	copied From, C.host + ":" + To, files.size(From)
+}
+
+// ---- down: from there to here
+
+// a file, or (-r) a folder, copied down to To
+void download_one ssh.connection &C, const str &From, const str &To {
+	if C.is_folder From {
+		if !Into {
+			went_wrong "'" + From + "': not a regular file (a folder: -r copies it)"
+			return
+		}
+		if !directories.exists(To) {
+			directories.make To
+		}
+		for E in C.entries From {
+			if !E.Link {
+				download_one C, joined(From, E.Name), To + "/" + E.Name
+			}
+		}
+		return
+	}
+	if !C.exists(From) {
+		went_wrong From + ": No such file or directory"
+		return
+	}
+	bool Worked = Keep ? C.download_keeping(From, To) : C.download(From, To)
+	if !Worked {
+		went_wrong C.problem
+		return
+	}
+	copied C.host + ":" + From, To, files.size(To)
+}
+
+// ---- here to here, as cp
+
+void copy_here const str &From, const str &To {
+	if directories.exists From {
+		if !Into {
+			went_wrong "'" + From + "': not a regular file (a folder: -r copies it)"
+			return
+		}
+		if !directories.exists(To) {
+			directories.make To
+		}
+		directory D = directories.open From
+		for Name in D.names {
+			copy_here From + "/" + Name, To + "/" + Name
+		}
+		return
+	}
+	if !files.exists From {
+		went_wrong From + ": No such file or directory"
+		return
+	}
+	files.copy From, To
+	copied From, To, files.size(To)
+}
+
+int main int Argc, str Argv[] {
+	list str Names
+	bool Options = true
+	long I = 1
+	while I < Argc {
+		str Arg = Argv[I].copy
+		I++
+		if Options && Arg == "--" {
+			Options = false
+		} else if Options && Arg.length > 1 && Arg[0] == '-' {
+			for J in 1 to Arg.length - 1 {
+				char Letter = Arg[J]
+				if Letter == 'r' {
+					Into = true
+				} else if Letter == 'p' {
+					Keep = true
+				} else if Letter == 'q' {
+					Quiet = true
+				} else if Letter == 'v' {
+					Verbose = true
+				} else if Letter == 'P' {
+					if I >= Argc || !Argv[I].is_int {
+						return usage "-P needs a port number"
+					}
+					Port = Argv[I].to_int
+					I++
+				} else {
+					return usage "there's no option -" + Letter
+				}
+			}
+		} else {
+			Names.add Arg
+		}
+	}
+	if Names.length < 2 {
+		return usage "it needs something to copy, and where to"
+	}
+	str Dest = Names.take_last
+	str DestHost = host_of Dest
+	str FromHost = ""
+	for N in Names {
+		str H = host_of N
+		if H.length > 0 && FromHost.length > 0 && H != FromHost {
+			return usage "the files to copy are all from one computer"
+		}
+		if H.length > 0 {
+			FromHost = H.copy
+		}
+		if H.length == 0 && FromHost.length > 0 {
+			return usage "the files to copy are all from one place (here, or one computer)"
+		}
+	}
+	if FromHost.length > 0 && DestHost.length > 0 {
+		return usage "from one computer to another isn't done here: copy it here first"
+	}
+	if FromHost.length == 0 && DestHost.length == 0 {
+		// (here to here, as cp: into a folder, if Dest is one)
+		for N in Names {
+			copy_here N, directories.exists(Dest) ? Dest + "/" + base_name(N) : Dest
+		}
+		return Status
+	}
+	ssh.connection C
+	if !reach(C, DestHost.length > 0 ? DestHost : FromHost) {
+		return 1
+	}
+	if DestHost.length > 0 {
+		// up: into Dest, if it's a folder there (the home folder, for "host:")
+		str To = path_of Dest
+		bool IntoFolder = To == "" || C.is_folder(To)
+		if Names.length > 1 && !IntoFolder {
+			return usage "'" + To + "' there isn't a folder, for more than one file"
+		}
+		for N in Names {
+			upload_one C, N, IntoFolder ? joined(To, base_name(N)) : To
+		}
+	} else {
+		// down: into Dest, if it's a folder here
+		bool IntoFolder = directories.exists Dest
+		if Names.length > 1 && !IntoFolder {
+			return usage "'" + Dest + "' isn't a folder, for more than one file"
+		}
+		for N in Names {
+			str From = path_of N
+			download_one C, From, IntoFolder ? Dest + "/" + base_name(From) : Dest
+		}
+	}
+	return Status
+}
+
+// Try this:
+//  - `cabby 160-scp.cby poem.txt yourserver:`: up to your home folder there.
+//  - `cabby 160-scp.cby -rp yourserver:Documents backup`: a folder down,
+//    its times kept (`ls -l backup` shows them as they were there).
+//  - Connect to a server you've not used before: its key is asked about.
+//  - Add -l: a limit on how fast it copies (upload_piece, a piece at a time,
+//    with a pause between).
+
+// ---------------------------------------------------------------- output

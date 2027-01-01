@@ -36,6 +36,7 @@ extern long cby_json_from_str str s
 extern long cby_json_from_double double d
 extern long cby_json_from_bool int b
 extern void cby_json_release long node
+extern void cby_json_hold long node
 extern long cby_json_get long node, str key
 extern long cby_json_at long node, long i
 extern int cby_json_has long node, str key
@@ -84,6 +85,13 @@ object json {
 
 	// (for libraries: this value, as its C side knows it)
 	long node const {
+		return Node
+	}
+
+	// (for libraries of Cabby code: this value's C node, held once more
+	// for another json to adopt, the same value, shared)
+	long shared_node const {
+		cby_json_hold Node
 		return Node
 	}
 
