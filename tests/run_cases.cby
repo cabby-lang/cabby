@@ -4717,13 +4717,18 @@ object asker : threads.worker {
 int main {
 	asker A
 	A.start
-	int Turns = 0
+	// (the longest this thread went between turns: held up, it's a command's
+	// whole half second)
+	double Longest = 0.0
+	moment Last = time.now
 	while !A.is_done {
-		Turns++
 		time.sleep time.milliseconds(20)
+		double Gap = time.since(Last).seconds
+		Longest = Gap > Longest ? Gap : Longest
+		Last = time.now
 	}
 	A.wait
-	println A.Said, A.Status, Turns >= 45 ? "the window's thread ran meanwhile" : "held up: " + Turns.text + " turns"
+	println A.Said, A.Status, Longest < 0.35 ? "the window's thread ran meanwhile" : "held up for " + Longest.text(2) + " s"
 	return 0
 }
 
