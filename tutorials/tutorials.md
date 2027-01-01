@@ -7469,20 +7469,29 @@ void main {
 
 Each method is the one of what the object is, wherever it's called from,
 and each object is dropped as what it is (its destructors, then its
-shape's). A list of them crosses as a list of their addresses: given, the
-library has them; lent, it reads them; given back, each is held by one of
-the header's. A lookup crosses as it is, every key and value, made again
-on the other side.
+shape's). An object made from more than one of the library's (a `tally`
+made from a `named` and a `counter`) crosses the same way, one address
+whichever it's seen as. A list of them crosses as a list of their
+addresses: given, the library has them; lent, it reads them; lent for
+changing, what it takes out it drops, what it puts in comes back held by
+the header's ones, and the list is the caller's again; given back, each
+is held by one of the header's. A lookup crosses as it is, every key and
+value, made again on the other side.
+
+An object of another library's that has a C node to share crosses by that
+node: a `json`, given, lent or given back, is the same value on both
+sides, each holding it (json's `shared_node` and `adopt`), so nothing is
+copied and nothing is freed twice.
 
 A panic inside the library is caught by an `else` around the call, as
 any other is ([Chapter 38](#chapter-38-a-classs-marks)), and what the
 library had made by then is dropped, its destructors run.
 
-What doesn't cross yet, `cabby` says as it builds, and leaves out of the
+What doesn't cross, `cabby` says as it builds, and leaves out of the
 header (it's still there for the library's own use): an object of
-another library's (`json`, say), or one made from more than one; a list
-of the library's objects lent for changing; an array on its own (inside
-a struct it crosses); and a handler.
+another library's with no C node to share, or one of them lent for
+changing (a new one put there wouldn't come back); an array on its own
+(inside a struct it crosses); and a handler.
 The header is made again whenever the library is: it isn't for changing
 by hand.
 
@@ -7498,8 +7507,9 @@ by hand.
 * `cabby -c --library mylib.cby` compiles a library of Cabby code once,
   into `lib/`; `use local lib/mylib` runs its functions and its objects'
   methods compiled, in the interpreter too. Lists, lookups, structs, its
-  objects (made from each other too) and lists of them cross; a panic
-  inside it is caught by `else`.
+  objects (made from one or more of each other) and lists of them (lent
+  for changing too), and `json`, cross; a panic inside it is caught by
+  `else`.
 
 #### Try this
 
