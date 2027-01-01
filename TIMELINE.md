@@ -260,6 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
+| 1.139.0 | 1 January 2027 | files dragged out of a window on a Mac; files on the clipboard; CABBY_DEBUG=drags; Mac programs signed by Cabby's own identity (their kept secrets stay theirs through rebuilds); the packages tests beside a real libsmb2 |
 | 1.138.0 | 31 December | sound.levels (a waveform's bars); videos' picture_fitted (a thumbnail, never a panic); videos on Android (what one is, and a picture from it, by MediaMetadataRetriever) |
 | 1.137.2 | 31 December | shares: a connection gone (a phone's app behind another) connected again as it's next used, not said to have no such folder |
 | 1.137.1 | 31 December | tools/build-libsmb2.sh: installed with sudo when some of the place it goes isn't yours (an Intel Homebrew's /usr/local holding root's include/smb2); Shift's characters given to a window's on_key as the layout makes them (Shift+; was ";": "smb;//", and a password with "#" didn't work) |
@@ -4185,6 +4186,37 @@ counted where it would be among the places as if no USB drive were in
 be opened (one that can't isn't listed): on a computer with one in, the
 test clicked the wrong place. It now counts only those it can open, and
 the dialog's run as a made-up user, with no USB drives.
+
+*Version 1.139.0.* From a morning of CabRider on a Mac.
+
+Files dragged out of a window on a Mac: `drag_out` begins AppKit's
+dragging session (runtime/gui_drag_mac.m, built into the gui library on
+a Mac, with AppKit), the files as file URLs, each shown by its own icon,
+and tells the canvas how it ended as on Wayland. Before, a Mac had none:
+a drag into Safari, or between two CabRider windows, did nothing.
+`CABBY_DEBUG=drags` says on stderr, for each drag out, whether it began
+and if not why (no press heard, no Wayland surface, not Wayland), and how
+it ended: a drag to another program that doesn't go, followed.
+
+Files on the clipboard: `gui.set_clipboard_files Paths, Cut`,
+`gui.clipboard_files` and `gui.clipboard_cut`, as file browsers put them
+(`text/uri-list`, GNOME's `x-special/gnome-copied-files` with "copy" or
+"cut", and the paths as text), so CabRider's Copy in one window pastes
+in another, or in Nautilus. gtk's puts the paths as text.
+
+On a Mac, the keychain knows a program by its signature, and Cabby signed
+ad hoc: a signature new with each build. Since the programs are built
+again with each newer Cabby (1.136), each update lost Cabweb's and
+CabLife's kept sync token and key (asked for again, or refused: the sync
+page came back). `tools/mac-signing.sh` makes Cabby's own code-signing
+identity once ("Cabby Code Signing", in the login keychain, only codesign
+may use its key), and `cabby -c` and `cabby-mac-app` sign with it when
+it's there (or `CABBY_SIGN`'s), ad hoc only when it isn't: a program is
+then the same program to the keychain, build after build.
+
+The packages tests' check that libsmb2 wasn't installed (ls of four
+places, failing if any one wasn't there) said it wasn't on the person's
+Mac, which has it: each place is looked at alone now.
 
 *Version 1.138.0.* For CabRider's thumbnails of sounds and videos.
 `sound.levels Path, Count`: how loud a sound file is through it, Count

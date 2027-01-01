@@ -21,7 +21,8 @@
 //                     its square is put so, unless this says not)
 //
 // The icon's drawn at each size a Mac wants (16 to 1024) and made into an
-// .icns (iconutil); the app's signed ad hoc (codesign -s -), so macOS will
+// .icns (iconutil); the app's signed (by Cabby's own identity, where
+// tools/mac-signing.sh has made it; else ad hoc, codesign -s -), so macOS will
 // open it. Elsewhere than a Mac, the app's made without the .icns or the
 // signing (for a look at it), and says so.
 
@@ -171,8 +172,20 @@ int main int Argc, str Argv[] {
 	if Mac {
 		list str Make = {"iconutil", "-c", "icns", Set.copy, "-o", Contents + "/Resources/icon.icns"}
 		shell.run_program Make
-		list str Sign = {"codesign", "--force", "--sign", "-", App.copy}
-		shell.run_program Sign
+		// (signed by Cabby's own identity if the keychain has it, made once
+		// by tools/mac-signing.sh, or CABBY_SIGN's: the keychain then knows
+		// the app build after build, and its kept secrets, Cabweb's sync
+		// key, stay its. Else ad hoc, till it's built again)
+		str By = shell.has("CABBY_SIGN") ? shell.get("CABBY_SIGN") : "-"
+		if By == "-" && shell.run("security find-certificate -c 'Cabby Code Signing' >/dev/null 2>&1; echo $?").trim == "0" {
+			By = "Cabby Code Signing"
+		}
+		list str Sign = {"codesign", "--force", "--sign", By.copy, App.copy}
+		if shell.program_status(Sign) != 0 && By != "-" {
+			println "cabby-mac-app: couldn't sign it as '" + By + "': signed ad hoc"
+			list str AdHoc = {"codesign", "--force", "--sign", "-", App.copy}
+			shell.run_program AdHoc
+		}
 	} else {
 		// (a look at it, elsewhere: the biggest picture, as it is)
 		list str Big = {"cp", Set + "/icon_512x512@2x.png", Contents + "/Resources/icon.png"}

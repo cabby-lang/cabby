@@ -484,6 +484,9 @@ without sound, so `wait 1500` is a second and a half of it.
 | `bool gui.caps_lock` | Whether Caps Lock is on now, for a password typed in a canvas to say so (`look.caps_lock_sign`). A text box for a password (`set_input "password"`) shows the sign itself while it has the keys. A window is drawn again when Caps Lock is pressed. (A script's `caps on` and `caps off` set it, for tests.) |
 | `str gui.clipboard` | The clipboard's text: what was last copied, here or in any program (`""` if it has none, or has something that isn't text). |
 | `void gui.set_clipboard const str &Text` | Puts text on the clipboard, to paste anywhere. |
+| `void gui.set_clipboard_files const list str &Paths, bool Cut` | Puts files on the clipboard, as a file browser does (`text/uri-list`, GNOME's `x-special/gnome-copied-files`, and their paths as text): another CabRider window, or Nautilus, pastes them. `Cut`: to be moved. |
+| `list str gui.clipboard_files` | The files on the clipboard (none if it has none), as a file browser put them there. |
+| `bool gui.clipboard_cut` | Whether those are to be moved (cut), not copied. |
 
 ## gui.canvas: drawing
 
@@ -604,7 +607,7 @@ that isn't one is a panic that says so.
 | `void on_release handler h` | Calls `h` when the button pressed on the canvas is let go, wherever the mouse is then (`mouse_x` and `mouse_y`, which can be outside it): the end of something dragged. |
 | `void on_drop handler h` | Calls `h` when files are dropped on the canvas from another program (a file browser's); `list str dropped const` says which, by their paths, and `mouse_x` and `mouse_y` where. |
 | `void on_drag_over handler h` | Calls `h` as files from another program are dragged over the canvas (`mouse_x` and `mouse_y`: where), and once more when they leave it or are dropped, with both `-1`: to light where they'd go. |
-| `bool drag_out const list str &Paths` | Files dragged out of the window, to another program (a file browser's, to Firefox): called from `on_mouse_move` while the button pressed on the canvas is held (out past the window's edge, say). `true` if the drag began: the desktop has the pointer then, and shows a little card with how many, and the program they're dropped on takes them. `false` where it can't be: on Wayland only, for now. |
+| `bool drag_out const list str &Paths` | Files dragged out of the window, to another program (a file browser's, to Firefox): called from `on_mouse_move` while the button pressed on the canvas is held (out past the window's edge, say). `true` if the drag began: the desktop has the pointer then, and shows a little card with how many, and the program they're dropped on takes them. `false` where it can't be: on Wayland and on a Mac (AppKit's dragging session), not yet on X11. `CABBY_DEBUG=drags` says on stderr whether each began, and if not, why. |
 | `void on_dragged_out handler h` | Calls `h` when a drag out of the canvas is over; `str dragged_as const` says how it was taken: `"copy"`, `"move"`, or `""` (let go where nothing took it). |
 | `int mouse_x const`, `int mouse_y const` | Where the mouse was then, in the canvas's pixels. |
 | `void on_key handler h` | Calls `h` when a key is pressed while the canvas has the keys (after it's been clicked, or Tab has moved to it). Tab still moves on. |

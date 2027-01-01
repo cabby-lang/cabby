@@ -3263,6 +3263,21 @@ void cby_gtk_set_clipboard(const char *text)
 		gdk_clipboard_set_text(gdk_display_get_clipboard(d), text);
 }
 
+/* files on the clipboard: here, their paths as its text (gui's puts them
+ * as file browsers do); and none read back as files */
+void cby_gtk_set_clipboard_files(const char *paths, int cut)
+{
+	(void)cut;
+	cby_gtk_set_clipboard(paths);
+}
+
+int64_t cby_gtk_clipboard_files(void)
+{
+	free(clip_text);
+	clip_text = strdup("");
+	return 0;
+}
+
 /* a canvas's clipping: what's drawn after shows only inside the rectangle,
  * until unclip */
 void cby_gtk_canvas_clip(int64_t id, double x, double y, double w, double h)
