@@ -3507,9 +3507,31 @@ static void file_uri_add(char **out, size_t *len, const char *path, const char *
 }
 
 /* paths (a line each) put on the clipboard as files; cut: to be moved */
+#ifdef __APPLE__
+/* (gui_drag_mac.m: the pasteboard's own file URLs, which SDL's mime types
+ * don't reach, so Finder and another program see them) */
+void cby_mac_set_clipboard_files(const char **paths, int n, int cut);
+char *cby_mac_clipboard_files(void);
+#endif
+
 void cby_gui_set_clipboard_files(const char *paths, int cut)
 {
 	start_sdl();
+#ifdef __APPLE__
+	{
+		char *copy = strdup(paths ? paths : "");
+		const char **list = NULL;
+		int n = 0;
+		for (char *save = NULL, *p = strtok_r(copy, "\n", &save); p; p = strtok_r(NULL, "\n", &save)) {
+			list = realloc(list, sizeof *list * (size_t)(n + 1));
+			list[n++] = p;
+		}
+		cby_mac_set_clipboard_files(list, n, cut);
+		free(list);
+		free(copy);
+		return;
+	}
+#endif
 	ClipFiles *f = calloc(1, sizeof *f);
 	size_t ulen = 0, glen = 0;
 	f->gnome = strdup(cut ? "cut" : "copy");
@@ -3539,6 +3561,17 @@ int64_t cby_gui_clipboard_files(void)
 	start_sdl();
 	free(clip_text);
 	clip_text = NULL;
+#ifdef __APPLE__
+	{
+		char *mac = cby_mac_clipboard_files();
+		if (!mac) {
+			clip_text = strdup("");
+			return 0;
+		}
+		clip_text = mac;
+		return (int64_t)strlen(mac);
+	}
+#endif
 	size_t n = 0;
 	int cut = 0;
 	char *got = NULL;
