@@ -1,0 +1,425 @@
+// ssh.hby — other computers reached over SSH: commands run there, and
+// their files copied, listed, made, renamed and removed (SFTP), as ssh,
+// scp and sftp do.
+//
+//     use ssh
+//
+//     ssh.connection Server = ssh.connect "thomas@homeserv"
+//     if Server.host_is_new {
+//         // never seen before: its key shown, to check, before it's trusted
+//         println "homeserv's key is", Server.fingerprint
+//         Server.trust_host                  // kept in ~/.ssh/known_hosts
+//     }
+//     Server.log_in                          // your keys: ssh-agent's, then ~/.ssh's
+//     if !Server.ok {
+//         println Server.problem
+//     }
+//     ssh.result Said = Server.run "uptime"
+//     println Said.Output, Said.Status
+//     Server.upload "notes.txt", "notes.txt"
+//     Server.download "backup.tar", "/tmp/backup.tar"
+//     for E in Server.entries("Music") {
+//         println E.Name, E.Folder ? "(a folder)" : E.Size.text + " bytes"
+//     }
+//
+// Kept safe as OpenSSH keeps it. The server's key is checked against
+// ~/.ssh/known_hosts (ssh's own, so a host trusted by one is trusted by
+// the other). A key that has changed is refused, with nothing to turn that
+// off: someone may be in between. A host not known yet isn't logged in to
+// until it's trusted. Names in ~/.ssh/config work as they do for ssh.
+//
+// It needs libssh (ssh.can_use says): libssh on Arch and Homebrew, libssh-4
+// on Debian. The full reference is ssh.md, next to this file.
+
+use addresses
+
+extern int cby_ssh_can_use void
+extern long cby_ssh_connect str host, long port, str user, long timeout
+extern long cby_ssh_host long id
+extern long cby_ssh_fingerprint long id
+extern int cby_ssh_trust_host long id
+extern int cby_ssh_log_in long id
+extern int cby_ssh_log_in_password long id, str password
+extern int cby_ssh_logged_in long id
+extern void cby_ssh_close long id
+extern long cby_ssh_problem void
+extern long cby_ssh_run long id, str command, str input, int has_input, long timeout
+extern long cby_ssh_list long id, str folder
+extern int cby_ssh_kind long id, str path
+extern long cby_ssh_last_size void
+extern long cby_ssh_last_time void
+extern long cby_ssh_last_mode void
+extern int cby_ssh_make_folder long id, str path
+extern int cby_ssh_remove long id, str path, int folder
+extern int cby_ssh_rename long id, str source, str dest
+extern long cby_ssh_download long id, str source, str dest, long offset, long count, int keep
+extern long cby_ssh_upload long id, str source, str dest, long offset, long count, int keep
+extern long cby_ssh_said void
+extern long cby_ssh_said_length long i
+extern void cby_ssh_said_take long i, address char dst
+
+// (what the C said, the I-th: text)
+str ssh.said long I {
+	long Length = cby_ssh_said_length(I)
+	str Text = " ".repeat(Length)
+	if Length > 0 {
+		address char Room = addresses.of_text Text
+		cby_ssh_said_take I, Room
+	}
+	return Text
+}
+
+// whether SSH can be used here: libssh is there
+bool ssh.can_use {
+	return cby_ssh_can_use() != 0
+}
+
+// what a command run there gave: what it printed, what it said on
+// stderr, and its exit status (0: it worked; -1: it couldn't be run, or
+// didn't finish in time)
+struct ssh.result {
+	str Output
+	str Errors
+	int Status
+}
+
+// what's in a folder there: its name; a folder, a link, or a file of
+// Size bytes; when it was last changed (seconds since 1970); its
+// permissions (0o644, say)
+struct ssh.entry {
+	str Name
+	bool Folder
+	bool Link
+	long Size
+	long Modified
+	int Mode
+}
+
+// (entries sorted by name)
+str ssh_entry_key const ssh.entry &E {
+	return E.Name.lower
+}
+
+// A connection to another computer (ssh.connect). It's closed as it's
+// dropped.
+object ssh.connection {
+	long Id
+	str Host
+	str Problem
+
+	~ssh.connection {
+		if Id > 0 {
+			cby_ssh_close Id
+		}
+	}
+
+	// whether it's connected, and trusted (logged in or not): if not,
+	// problem says why
+	bool ok const {
+		return Id > 0 && Problem.length == 0
+	}
+
+	// why the last thing didn't work ("" if it did)
+	str problem const {
+		return Problem.copy
+	}
+
+	// (what went wrong, as the C said)
+	void went_wrong {
+		cby_ssh_problem
+		Problem = ssh.said(0)
+	}
+
+	// the computer it's connected to, as it was asked for
+	str host const {
+		return Host.copy
+	}
+
+	// whether its key wasn't known (not in ~/.ssh/known_hosts): it isn't
+	// logged in to until it's trusted (trust_host)
+	bool host_is_new const {
+		return Id > 0 && cby_ssh_host(Id) == 2
+	}
+
+	// its key's fingerprint, as ssh shows it ("SHA256:..."): the one to
+	// check against the server's own (ssh-keygen -lf on it) before it's
+	// trusted
+	str fingerprint const {
+		if Id <= 0 {
+			return ""
+		}
+		cby_ssh_fingerprint Id
+		return ssh.said(0)
+	}
+
+	// its key's kind ("ssh-ed25519")
+	str key_kind const {
+		if Id <= 0 {
+			return ""
+		}
+		cby_ssh_fingerprint Id
+		return ssh.said(1)
+	}
+
+	// a new host trusted: its key kept in ~/.ssh/known_hosts, as ssh
+	// keeps one it's told yes to; true if it was
+	bool trust_host {
+		if Id <= 0 {
+			return false
+		}
+		if cby_ssh_trust_host(Id) == 0 {
+			went_wrong
+			return false
+		}
+		Problem = ""
+		return true
+	}
+
+	// logged in with your keys (ssh-agent's, then ~/.ssh's): true if one
+	// was taken
+	bool log_in {
+		if Id <= 0 {
+			return false
+		}
+		if cby_ssh_log_in(Id) == 0 {
+			went_wrong
+			return false
+		}
+		Problem = ""
+		return true
+	}
+
+	// logged in with a password (it isn't kept): true if it was taken
+	bool log_in_with_password const str &Password {
+		if Id <= 0 {
+			return false
+		}
+		if cby_ssh_log_in_password(Id, Password) == 0 {
+			went_wrong
+			return false
+		}
+		Problem = ""
+		return true
+	}
+
+	// whether it's logged in
+	bool logged_in const {
+		return Id > 0 && cby_ssh_logged_in(Id) != 0
+	}
+
+	// ---- commands
+
+	// a command run there (by the login shell there, as ssh runs one):
+	// what it printed, what it said on stderr, and its exit status
+	ssh.result run const str &Command {
+		return ask Command, "", false, 0
+	}
+
+	// the same, given Input (its stdin)
+	ssh.result run_with_input const str &Command, const str &Input {
+		return ask Command, Input, true, 0
+	}
+
+	// the same, stopped if it hasn't finished in Seconds (its Status -1)
+	ssh.result run_within const str &Command, int Seconds {
+		return ask Command, "", false, Seconds
+	}
+
+	// (run, as asked)
+	ssh.result ask const str &Command, const str &Input, bool Has, int Seconds {
+		ssh.result R = {.Status = -1}
+		if Id <= 0 {
+			return R
+		}
+		long Status = cby_ssh_run(Id, Command, Input, Has ? 1 : 0, (long)Seconds)
+		R.Output = ssh.said(0)
+		R.Errors = ssh.said(1)
+		R.Status = (int)Status
+		if Status < 0 {
+			went_wrong
+		} else {
+			Problem = ""
+		}
+		return R
+	}
+
+	// ---- files (paths there: from the home folder, or / for the top)
+
+	// what's in a folder there ("": the home folder), folders first, then
+	// by name
+	list ssh.entry entries const str &Folder {
+		list ssh.entry Out
+		if Id <= 0 {
+			return Out
+		}
+		long N = cby_ssh_list(Id, Folder)
+		if N < 0 {
+			went_wrong
+			return Out
+		}
+		Problem = ""
+		list ssh.entry Files
+		for I in N {
+			long At = I * 5
+			str Kind = ssh.said(At + 1)
+			ssh.entry E = {.Name = ssh.said(At), .Folder = Kind == "d", .Link = Kind == "l", .Size = ssh.said(At + 2).to_long, .Modified = ssh.said(At + 3).to_long, .Mode = ssh.said(At + 4).to_int}
+			if E.Folder {
+				Out.add E
+			} else {
+				Files.add E
+			}
+		}
+		Out.sort_by ssh_entry_key
+		Files.sort_by ssh_entry_key
+		for F in Files {
+			Out.add F.copy
+		}
+		return Out
+	}
+
+	// whether a path is there (a file or a folder)
+	bool exists const str &Path {
+		return Id > 0 && cby_ssh_kind(Id, Path) != 0
+	}
+
+	// whether it's a folder
+	bool is_folder const str &Path {
+		return Id > 0 && cby_ssh_kind(Id, Path) == 2
+	}
+
+	// a file's size, in bytes (-1 if it isn't there)
+	long size_of const str &Path {
+		if Id <= 0 || cby_ssh_kind(Id, Path) == 0 {
+			return -1
+		}
+		return cby_ssh_last_size()
+	}
+
+	// when it was last changed, in seconds since 1970 (-1 if it isn't there)
+	long modified const str &Path {
+		if Id <= 0 || cby_ssh_kind(Id, Path) == 0 {
+			return -1
+		}
+		return cby_ssh_last_time()
+	}
+
+	// a folder made there: true if it was
+	bool make_folder const str &Path {
+		return Id > 0 && done(cby_ssh_make_folder(Id, Path) != 0)
+	}
+
+	// a file removed there
+	bool remove const str &Path {
+		return Id > 0 && done(cby_ssh_remove(Id, Path, 0) != 0)
+	}
+
+	// an empty folder removed there
+	bool remove_folder const str &Path {
+		return Id > 0 && done(cby_ssh_remove(Id, Path, 1) != 0)
+	}
+
+	// something renamed (or moved) there
+	bool rename const str &Source, const str &Dest {
+		return Id > 0 && done(cby_ssh_rename(Id, Source, Dest) != 0)
+	}
+
+	// (whether it worked: problem said if not)
+	bool done bool Worked {
+		if Worked {
+			Problem = ""
+		} else {
+			went_wrong
+		}
+		return Worked
+	}
+
+	// a file copied down, there to here, made with its permissions: true
+	// if it was
+	bool download const str &Source, const str &Dest {
+		return download_piece(Source, Dest, 0, -1) >= 0
+	}
+
+	// the same, its time and permissions kept (scp -p)
+	bool download_keeping const str &Source, const str &Dest {
+		return Id > 0 && copied(cby_ssh_download(Id, Source, Dest, 0, -1, 1))
+	}
+
+	// a piece of a file copied down, from Offset, Count bytes (-1: the
+	// rest): how many were (0 at its end), or -1. From 0, the file here is
+	// made again; after, added to (for a program showing how far it's got)
+	long download_piece const str &Source, const str &Dest, long Offset, long Count {
+		if Id <= 0 {
+			return -1
+		}
+		long Got = cby_ssh_download(Id, Source, Dest, Offset, Count, 0)
+		copied Got
+		return Got
+	}
+
+	// a file copied up, here to there, made with its permissions: true if
+	// it was
+	bool upload const str &Source, const str &Dest {
+		return upload_piece(Source, Dest, 0, -1) >= 0
+	}
+
+	// the same, its time and permissions kept (scp -p)
+	bool upload_keeping const str &Source, const str &Dest {
+		return Id > 0 && copied(cby_ssh_upload(Id, Source, Dest, 0, -1, 1))
+	}
+
+	// a piece of a file copied up, as download_piece copies down
+	long upload_piece const str &Source, const str &Dest, long Offset, long Count {
+		if Id <= 0 {
+			return -1
+		}
+		long Sent = cby_ssh_upload(Id, Source, Dest, Offset, Count, 0)
+		copied Sent
+		return Sent
+	}
+
+	// (a copy's bytes: problem said, if it didn't work)
+	bool copied long Bytes {
+		if Bytes < 0 {
+			went_wrong
+			return false
+		}
+		Problem = ""
+		return true
+	}
+}
+
+// (a connection as connect_to makes it)
+ssh.connection ssh_made const str &Host, long Id {
+	ssh.connection C = {.Id = Id, .Host = Host.copy}
+	if Id < 0 {
+		C.went_wrong
+	} else if C.host_is_new {
+		C.Problem = Host + " isn't known yet: check its key (" + C.fingerprint + "), then trust_host"
+	}
+	return C
+}
+
+// connected to a computer: "homeserv", "thomas@homeserv", or a name in
+// ~/.ssh/config, its key checked. Not logged in yet (log_in, or
+// log_in_with_password); a host not known yet, not trusted yet either
+// (host_is_new)
+ssh.connection ssh.connect const str &Where {
+	long At = Where.find "@"
+	if At > 0 {
+		str Host = Where[At + 1 to]
+		str User = Where[0 to At - 1]
+		return ssh.connect_to Host, 0, User
+	}
+	return ssh.connect_to Where, 0, ""
+}
+
+// connected to Host, on Port (0: its own, or 22), as User ("": yours, or
+// ~/.ssh/config's)
+ssh.connection ssh.connect_to const str &Host, int Port, const str &User {
+	if !ssh.can_use {
+		ssh.connection None = {.Id = -1, .Host = Host.copy, .Problem = "SSH needs libssh: install it (libssh on Arch and Homebrew; libssh-4 on Debian)"}
+		return None
+	}
+	long Id = cby_ssh_connect(Host, (long)Port, User, 15)
+	return ssh_made Host, Id
+}

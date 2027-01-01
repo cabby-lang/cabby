@@ -260,6 +260,7 @@ a section of their own.
 | 1.132.0 | 29 December | speech.start_hearing: a phone's own speech recognizer, what's said heard as it's said (speech.hearing, heard_all); --app-assist: the phone's digital assistant app, opened by holding Home; CabAsk built on them |
 | 1.133.0 | 30 December | cabby -c --library: a library of Cabby code compiled once (libcabby<name>.so, .a and its header), run compiled by the interpreter, the interactive session and compiled programs; use local finds a built library beside its header; extern functions give back a str (C's text, copied); the part under the mouse lit, the same in every program (each pressable canvas part; look.hover for the rest) |
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
+| 1.140.0 | 1 January 2027 | libraries of Cabby code: objects made from more than one, lists of them lent for changing, and json, cross; the ssh library (libssh's: host keys checked as OpenSSH checks them, commands, SFTP); tutorial 160, scp |
 | 1.139.2 | 1 January 2027 | shell.run, shell.status and shell.program let the lock go while their command runs: a worker's commands no longer hold up the window's thread |
 | 1.139.1 | 1 January 2027 | files on the clipboard on a Mac: the pasteboard's own file URLs, so Finder and another program see them |
 | 1.139.0 | 1 January 2027 | files dragged out of a window on a Mac; files on the clipboard; CABBY_DEBUG=drags; Mac programs signed by Cabby's own identity (their kept secrets stay theirs through rebuilds); the packages tests beside a real libsmb2 |
@@ -4239,6 +4240,43 @@ and waiting for events already did), and take it back before anything
 of the program's is touched. tests/run_cases.cby's
 threads_worker_commands: the main thread carries on while a worker's
 commands run.
+
+*Version 1.140.0.* The last of what couldn't cross a library of Cabby
+code's edge, and SSH, with scp made from it.
+
+Libraries (`cabby -c --library`): an object made from more than one of
+the library's crosses by its one address, as one made from one did (a
+parent's fields are found by the object's own table, and a method's slot
+is the same for every object). The header's objects are all made from
+one that holds the library's own (`LIB_held`, its `Native`), so one made
+from two of them holds one address, not two, dropped once, as what it
+is. A list of the library's objects lent for changing crosses as a list
+of their addresses, the header's ones letting go of theirs while the
+library has them; what comes back is held by the header's ones again, so
+what the library took out it dropped, and nothing is dropped twice. And
+an object of another library's with a C node to share crosses by it: a
+`json`, given, lent or given back, is the same value on both sides, each
+holding it (json's new `shared_node`, and its `adopt`). tests/library's
+mixed.cby: all three, interpreted, compiled and in the interactive
+session, and under valgrind, nothing lost.
+
+The ssh library (`use ssh`, lib/ssh.md): another computer reached over
+SSH, libssh's, loaded as it's first needed. The server's key is checked
+against ~/.ssh/known_hosts, ssh's own; a changed key is refused, with
+nothing to turn that off; a host not known yet isn't logged in to until
+the program trusts it (`trust_host`, after showing its `fingerprint`).
+`log_in` uses your keys (ssh-agent's, then ~/.ssh's), and
+`log_in_with_password` a password, which isn't kept. `run` runs a
+command (what it printed, what it said on stderr, its exit status, given
+input if it's asked for); `upload`, `download` (whole, keeping times, or
+a piece at a time), `entries`, `make_folder`, `rename` and `remove` work
+on its files by SFTP. `CABBY_SSH_DIR` is another folder for ~/.ssh, so
+the tests (tests/run_ssh_tests.sh, on an sshd of their own) touch
+nothing of the computer's.
+
+Tutorial 160 is `scp`, made with it (`-rpqv -P`): a new host asked about
+as ssh asks, refused with nobody to ask; a changed one refused; your keys,
+then a password typed unseen. And `cabby --missing` knows libssh.
 *Version 1.138.0.* For CabRider's thumbnails of sounds and videos.
 `sound.levels Path, Count`: how loud a sound file is through it, Count
 numbers from 0 to 1, each the loudest moment in its part: a waveform's

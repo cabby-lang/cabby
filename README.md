@@ -1805,6 +1805,15 @@ show how far it's got), and `make_folder`, `rename` and `remove` change
 it. `shares.on_server` says what a server shares. It's libsmb2's, loaded
 as it's needed. The reference page is `lib/shares.md`.
 
+**Other computers: `use ssh`.** `ssh.connect "thomas@homeserv"` reaches
+another computer over SSH, its key checked against `~/.ssh/known_hosts`
+as ssh checks it (a new one isn't logged in to until `trust_host`; a
+changed one is refused). `log_in` uses your keys (ssh-agent's, then
+`~/.ssh`'s), or `log_in_with_password`. Then `run` runs a command there,
+and `upload`, `download`, `entries`, `make_folder`, `rename` and `remove`
+work on its files (SFTP). It's libssh's, loaded as it's needed. The
+reference page is `lib/ssh.md`; tutorial 160 is `scp`, made with it.
+
 **Users: `use users`.** Who's running the program (`users.name`,
 `users.full_name`, `users.groups`), anyone else by name, and, run with
 `sudo`, making them: `users.make "ada", "Ada Lovelace", Password`,

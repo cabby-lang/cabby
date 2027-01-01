@@ -1,0 +1,10 @@
+// (the server's key changed since it was trusted: refused)
+use ssh
+use shell
+
+int main {
+	ssh.connection C = ssh.connect_to "127.0.0.1", shell.get("SSH_PORT").to_int, shell.get("SSH_USER")
+	println "changed:", C.ok, C.log_in
+	println C.problem
+	return 0
+}

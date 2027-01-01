@@ -1,0 +1,40 @@
+// The ssh library against a server of the test's own (tests/run_ssh_tests.sh):
+// its key not known, not logged in to until trusted; trusted, logged in
+// with a key; commands run (what they print, on stderr, their status, what
+// they're given); files made, copied up and down (in pieces too, and
+// their times kept), listed, renamed and removed. SSH_PORT, SSH_USER and
+// SSH_AREA (a folder there) say where.
+use ssh
+use shell
+use files
+
+int main {
+	int Port = shell.get("SSH_PORT").to_int
+	str User = shell.get "SSH_USER"
+	str Area = shell.get "SSH_AREA"
+	ssh.connection C = ssh.connect_to "127.0.0.1", Port, User
+	println "new:", C.host_is_new, C.ok
+	println "key:", C.fingerprint, C.key_kind
+	println "before trusting:", C.log_in
+	println "trusted:", C.trust_host, C.ok
+	println "logged in:", C.log_in, C.logged_in
+	ssh.result R = C.run "echo out; echo err >&2; exit 3"
+	println "run:", R.Output.trim, R.Errors.trim, R.Status
+	println "given:", C.run_with_input("wc -c", "12345").Output.trim
+	println "folder:", C.make_folder(Area + "/up"), C.is_folder(Area + "/up")
+	println "up:", C.upload("here.txt", Area + "/up/there.txt"), C.size_of(Area + "/up/there.txt")
+	println "kept:", C.upload_keeping("old.txt", Area + "/up/old.txt"), C.modified(Area + "/up/old.txt")
+	for E in C.entries(Area + "/up") {
+		println "entry:", E.Name, E.Folder, E.Size
+	}
+	println "down:", C.download(Area + "/up/there.txt", "back.txt"), files.read("back.txt").trim
+	long First = C.download_piece(Area + "/up/there.txt", "piece.txt", 0, 4)
+	long Rest = C.download_piece(Area + "/up/there.txt", "piece.txt", 4, -1)
+	println "pieces:", First, Rest, files.read("piece.txt").trim
+	println "missing:", C.download(Area + "/up/nothing.txt", "x.txt"), C.problem
+	println "renamed:", C.rename(Area + "/up/there.txt", Area + "/up/moved.txt"), C.exists(Area + "/up/moved.txt"), C.exists(Area + "/up/there.txt")
+	println "removed:", C.remove(Area + "/up/moved.txt"), C.remove(Area + "/up/old.txt"), C.remove_folder(Area + "/up"), C.exists(Area + "/up")
+	ssh.connection Again = ssh.connect_to "127.0.0.1", Port, User
+	println "known now:", Again.host_is_new, Again.ok, Again.log_in
+	return 0
+}

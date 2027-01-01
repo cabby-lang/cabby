@@ -22,7 +22,8 @@ jobs:
           apt-get install -y build-essential clang pkg-config libffi-dev git python3 procps \
             libsdl3-dev libgtk-4-dev libavformat-dev libavcodec-dev libswscale-dev libswresample-dev \
             libsqlite3-dev libssl-dev libcurl4-openssl-dev xvfb xauth dbus valgrind libclang-rt-19-dev \
-            sway libegl-mesa0 libgl1-mesa-dri libturbojpeg0 gnome-keyring libsecret-1-0 libpoppler-glib-dev
+            sway libegl-mesa0 libgl1-mesa-dri libturbojpeg0 gnome-keyring libsecret-1-0 libpoppler-glib-dev \
+            openssh-server openssh-client libssh-4
           # (WebKit for the web library, without what it recommends: that
           # brings Ghostscript's fonts among others, and with them the
           # phrasebook tutorial's gui window crashes, which is to be found)
@@ -60,6 +61,11 @@ jobs:
           fi
           tests/run_shares_tests.sh ./cabby run
           tests/run_shares_tests.sh ./cabby compile
+      - name: Test the ssh library on an SSH server of its own
+        run: |
+          pacman -S --noconfirm --needed openssh libssh
+          tests/run_ssh_tests.sh ./cabby run
+          tests/run_ssh_tests.sh ./cabby compile
       - name: Test the web library in gui windows
         run: |
           test -f lib/libcabbyguiweb.so

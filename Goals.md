@@ -256,7 +256,7 @@ newest Cabby and runs its tests).
 
 ## Tools written in Cabby
 
-- [ ] The main Linux command-line tools, made again in Cabby, each a
+- [x] The main Linux command-line tools, made again in Cabby, each a
   small program (and a tutorial): `cp`, `mv`, `rm`, `ls`, `cat`, `grep`,
   `find`, `wc`, `head` and `tail`; and `scp`, copying over SSH.
   - [x] *`cat`, `head`, `tail` and `wc`. Done (1.61.0, tutorials 149 to
@@ -264,8 +264,10 @@ newest Cabby and runs its tests).
   - [x] *`grep`. Done (1.62.0, tutorial 153).*
   - [x] *`ls` and `find`. Done (1.63.0, tutorials 154 and 155).*
   - [x] *`cp`, `mv` and `rm`. Done (1.64.0, tutorials 156 to 158).*
-  - [ ] *`scp`, copying over SSH: it needs SSH first (a library, or
-    `ssh` itself run as a process).*
+  - [x] *`scp`, copying over SSH. Done (1.140.0, tutorial 160): the ssh
+    library (libssh's) first, its host keys checked as OpenSSH checks
+    them, then scp made with it (`-rpqv -P`), a new host asked about, a
+    changed one refused, a password typed unseen.*
 - [x] A terminal emulator: a window that runs a shell (through a
   pseudo-terminal), with the colors, cursor movement and screen-clearing
   a terminal program expects; in a gui window, and with `use tui` inside

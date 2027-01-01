@@ -101,6 +101,9 @@ static const Need needs[] = {
 	{ "libsmb2", "shares", LOADED, 0, NULL, "libsmb2.so.6 libsmb2.so.4 libsmb2.so.1", "libsmb2.dylib "
 	  "/opt/homebrew/lib/libsmb2.dylib /usr/local/lib/libsmb2.dylib",
 	  "libsmb2-6|libsmb2-4|libsmb2-1", "libsmb2", "libsmb2", "libsmb2", "" },
+	{ "libssh", "ssh", LOADED, 0, NULL, "libssh.so.4", "libssh.4.dylib "
+	  "/opt/homebrew/lib/libssh.4.dylib /usr/local/lib/libssh.4.dylib",
+	  "libssh-4", "libssh", "libssh", "libssh4", "libssh" },
 	{ "xz", "archives", LOADED, 1, ".xz archives", "liblzma.so.5", "liblzma.5.dylib /usr/lib/liblzma.5.dylib "
 	  "/opt/homebrew/lib/liblzma.5.dylib",
 	  "liblzma5", "xz", "xz-libs", "liblzma5", "xz" },
