@@ -28,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <dlfcn.h>   /* (dlsym: gui's clock, where there's gui) */
 
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
@@ -2304,12 +2305,19 @@ static double seconds_now(void)
  * says, however long the computer takes), else the real one. On a slow or
  * busy computer the two drifted apart, and what was heard came late, or
  * was skipped (CabStave's notes, marked missed) */
-extern int64_t cby_gui_now_ms(void) __attribute__((weak));
-
+/* (gui's clock found as the program runs, as gui finds the events
+ * library's: a program without gui has none, and a Mac's linker refuses
+ * a weak reference to what isn't there) */
 static double file_clock(void)
 {
-	if (cby_gui_now_ms && getenv("CABBY_GUI_SCRIPT"))
-		return (double)cby_gui_now_ms() / 1000.0;
+	static int looked;
+	static int64_t (*gui_now)(void);
+	if (!looked) {
+		looked = 1;
+		*(void **)&gui_now = dlsym(RTLD_DEFAULT, "cby_gui_now_ms");
+	}
+	if (gui_now && getenv("CABBY_GUI_SCRIPT"))
+		return (double)gui_now() / 1000.0;
 	return seconds_now();
 }
 
