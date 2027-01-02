@@ -15,8 +15,8 @@
  * What's offered is the files as text/uri-list (file:///home/me/a%20b.txt,
  * a line each), as file browsers drag them.
  *
- * The icon dragged is a little card, drawn here into shared memory: the
- * number of files on it.
+ * The icon dragged is a page (two, for more than one), drawn here into
+ * shared memory: the number of files on a badge at its foot.
  *
  * On a Mac, AppKit's dragging session does it (gui_drag_mac.m). Elsewhere
  * (X11, a test's offscreen window) there's no drag: the call says it
@@ -216,7 +216,21 @@ static void drag_over(int dropped)
 	dr.over = 1;
 }
 
-/* ---- the icon: a card with how many on it, as cabbar's cards look */
+/* ---- the icon: a page (two, for more than one), how many on a badge */
+
+/* a page at X, Y, Pw by Ph, its top right corner folded Fold across: its
+ * edges and the fold the accent, the rest the card's color */
+static void drag_page(uint32_t *px, int W, int X, int Y, int Pw, int Ph, int Fold)
+{
+	for (int y = 0; y < Ph; y++)
+		for (int x = 0; x < Pw; x++) {
+			int fx = x - (Pw - Fold);   /* (into the folded corner) */
+			if (fx > y)
+				continue;               /* (cut off: the fold's beyond) */
+			int edge = x < 2 || y < 2 || x >= Pw - 2 || y >= Ph - 2 || (fx >= 0 && fx >= y - 1) || (fx >= -1 && fx <= 0 && y <= Fold) || (y >= Fold - 1 && y <= Fold && fx >= 0);
+			px[(Y + y) * W + X + x] = edge ? 0xff89b4fa : 0xff1e1e2e;
+		}
+}
 
 /* a tiny digit font, 3 by 5 (enough for a count) */
 static const char *const drag_digits[10] = {
@@ -228,7 +242,7 @@ static struct wl_proxy *drag_icon(int count)
 {
 	if (!dr.compositor || !dr.shm || !dr.pool_i || !dr.buffer_i)
 		return NULL;
-	enum { W = 44, H = 44, R = 10 };
+	enum { W = 44, H = 46 };
 	int stride = W * 4, size = stride * H;
 	/* (shared memory: a file in the runtime folder, gone from it at once) */
 	const char *dir = getenv("XDG_RUNTIME_DIR");
@@ -247,34 +261,33 @@ static struct wl_proxy *drag_icon(int count)
 		close(fd);
 		return NULL;
 	}
-	/* a card: #1e1e2e, its edge the accent (#89b4fa), round corners; ARGB, premultiplied */
-	for (int y = 0; y < H; y++)
-		for (int x = 0; x < W; x++) {
-			double dx = x < R ? R - x - 0.5 : x >= W - R ? x - (W - R) + 0.5 : 0;
-			double dy = y < R ? R - y - 0.5 : y >= H - R ? y - (H - R) + 0.5 : 0;
-			double dist = sqrt(dx * dx + dy * dy);
-			uint32_t c = 0;
-			if (dist <= R)
-				c = dist > R - 2 || x < 2 || y < 2 || x >= W - 2 || y >= H - 2 ? 0xff89b4fa : 0xf01e1e2e;
-			if (c >> 24 != 0xff && c) {
-				/* (premultiplied: the color scaled by how opaque) */
-				uint32_t a = c >> 24, r = ((c >> 16) & 255) * a / 255, g = ((c >> 8) & 255) * a / 255, b = (c & 255) * a / 255;
-				c = a << 24 | r << 16 | g << 8 | b;
-			}
-			px[y * W + x] = c;
-		}
-	/* the count, in the middle, each dot of the font 3 pixels */
+	/* a page with its corner folded (two, one behind the other, for more
+	 * than one): #1e1e2e, its edges the accent (#89b4fa); the count in a
+	 * badge at its foot, the accent's, as the words by the pointer say
+	 * in the window it came from. ARGB, premultiplied */
+	memset(px, 0, (size_t)size);
+	if (count > 1)
+		drag_page(px, W, 16, 4, 22, 28, 7);
+	drag_page(px, W, 10, 10, 22, 28, 7);
 	char text[8];
 	snprintf(text, sizeof text, "%d", count > 999 ? 999 : count);
-	int n = (int)strlen(text), cell = 3, gw = 3 * cell, gap = 2, tw = n * gw + (n - 1) * gap;
-	int x0 = (W - tw) / 2, y0 = (H - 5 * cell) / 2;
+	int n = (int)strlen(text), cell = 2, gw = 3 * cell, gap = 2, tw = n * gw + (n - 1) * gap;
+	int bh = 16, bw = tw + 10 < bh ? bh : tw + 10, bx = W - bw - 1, by = H - bh - 1;
+	for (int y = 0; y < bh; y++)
+		for (int x = 0; x < bw; x++) {
+			/* (a pill: round ends) */
+			double r = bh / 2.0, cx = x < r ? r : x > bw - r ? bw - r : x + 0.5, dx = x + 0.5 - cx, dy = y + 0.5 - r;
+			if (dx * dx + dy * dy <= r * r)
+				px[(by + y) * W + bx + x] = 0xff89b4fa;
+		}
+	int x0 = bx + (bw - tw) / 2, y0 = by + (bh - 5 * cell) / 2;
 	for (int i = 0; i < n; i++)
 		for (int row = 0; row < 5; row++)
 			for (int col = 0; col < 3; col++)
 				if (drag_digits[text[i] - '0'][row * 3 + col] == '1')
 					for (int yy = 0; yy < cell; yy++)
 						for (int xx = 0; xx < cell; xx++)
-							px[(y0 + row * cell + yy) * W + x0 + i * (gw + gap) + col * cell + xx] = 0xffcdd6f4;
+							px[(y0 + row * cell + yy) * W + x0 + i * (gw + gap) + col * cell + xx] = 0xff1e1e2e;
 	munmap(px, (size_t)size);
 	struct wl_proxy *pool = wl.marshal_flags(dr.shm, 0, dr.pool_i, wl.version(dr.shm), 0, NULL, fd, size);
 	close(fd);
