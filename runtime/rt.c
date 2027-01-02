@@ -3849,8 +3849,23 @@ int cby_events_fds(int *fds, int max)
  * the window system's connection (gui's), so a wait ends as soon as the
  * window has something to say, and gui reads it (-1: none) */
 static int ev_also_fd = -1;
+/* ...and, where another thread may read that connection too (SDL 3.4's
+ * cursor thread reads all of Wayland's, though it handles only its own),
+ * what's done round the wait: before, said to be about to read it (true
+ * back: something's read already, waiting to be handled, so there's no
+ * wait), and after, read or not as it's readable, so neither thread reads
+ * what the other's waiting for */
+static int (*ev_also_before)(void);
+static void (*ev_also_after)(int readable);
 
 void cby_events_also_wait_on(int fd) { ev_also_fd = fd; }
+
+void cby_events_also_wait_on_with(int fd, int (*before)(void), void (*after)(int readable))
+{
+	ev_also_fd = fd;
+	ev_also_before = before;
+	ev_also_after = after;
+}
 
 int cby_events_next_ms(void)
 {
@@ -3906,7 +3921,14 @@ void cby_events_step(int wait_ms)
 	flush_open_files();
 	if (n || wait_ms != 0) {
 		bool held = rt_gil_drop();   /* (workers carry on while it waits) */
+		int also = ev_also_fd >= 0 && ev_also_before && ev_also_after;
+		if (also && ev_also_before()) {
+			also = 0;
+			wait_ms = 0;   /* (the window's news there already: no wait) */
+		}
 		int r = poll(p, (nfds_t)n, wait_ms);
+		if (also)
+			ev_also_after(r > 0 && (p[n - 1].revents & POLLIN));
 		rt_gil_take(held);
 		for (int k = 0; r > 0 && k < n; k++)
 			if (p[k].revents && ids[k] >= 0) {

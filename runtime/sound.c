@@ -28,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <dlfcn.h>   /* (dlsym: gui's clock, where there's gui) */
 
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
@@ -2299,6 +2300,27 @@ static double seconds_now(void)
 	return (double)t.tv_sec + t.tv_nsec / 1e9;
 }
 
+/* CABBY_SOUND_IN's file, "heard" as time passes: by the test script's
+ * clock where a window's run by one (gui's, which steps as the script
+ * says, however long the computer takes), else the real one. On a slow or
+ * busy computer the two drifted apart, and what was heard came late, or
+ * was skipped (CabStave's notes, marked missed) */
+/* (gui's clock found as the program runs, as gui finds the events
+ * library's: a program without gui has none, and a Mac's linker refuses
+ * a weak reference to what isn't there) */
+static double file_clock(void)
+{
+	static int looked;
+	static int64_t (*gui_now)(void);
+	if (!looked) {
+		looked = 1;
+		*(void **)&gui_now = dlsym(RTLD_DEFAULT, "cby_gui_now_ms");
+	}
+	if (gui_now && getenv("CABBY_GUI_SCRIPT"))
+		return (double)gui_now() / 1000.0;
+	return seconds_now();
+}
+
 static void keep_frames(Recording *r, const float *f, uint64_t n)
 {
 	if (r->frames + n > r->cap) {
@@ -2542,7 +2564,7 @@ static int64_t start_recording(const char *name)
 		keep_frames(r, pcm, frames);
 		ma_free(pcm, NULL);
 		r->from_file = 1;
-		r->started = seconds_now();
+		r->started = file_clock();
 	} else if (!(mode && strcmp(mode, "none") == 0)) {
 		ma_device_config c = ma_device_config_init(ma_device_type_capture);
 		c.capture.format = ma_format_f32;
@@ -2728,7 +2750,7 @@ double cby_sound_recording_level(int64_t id)
 	if (on) {
 		uint64_t end = r->frames;
 		if (r->from_file) {
-			uint64_t at = (uint64_t)((seconds_now() - r->started) * RATE);
+			uint64_t at = (uint64_t)((file_clock() - r->started) * RATE);
 			end = at < r->frames ? at : r->frames;
 		}
 		uint64_t start = end > RATE / 10 ? end - RATE / 10 : 0;
@@ -2766,7 +2788,7 @@ double cby_sound_recording_pitch(int64_t id)
 	r->clarity = 0;
 	uint64_t end = r->frames;
 	if (r->from_file) {
-		uint64_t at = (uint64_t)((seconds_now() - r->started) * RATE);
+		uint64_t at = (uint64_t)((file_clock() - r->started) * RATE);
 		end = at < r->frames ? at : r->frames;
 	}
 	uint64_t need = (uint64_t)PITCH_N * PITCH_DOWN;
