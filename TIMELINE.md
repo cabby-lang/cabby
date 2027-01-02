@@ -264,6 +264,7 @@ a section of their own.
 | 1.140.1 | 2 January 2027 | a window run by a test's script (CABBY_GUI_SCRIPT) draws the usual fonts (sans, serif, monospace) with DejaVu's, where it's installed: what a test presses is where it was, whatever the computer's own fonts |
 | 1.140.2 | 2 January 2027 | a gui window's wait shares Wayland's connection with SDL 3.4's cursor thread (a drag's files reached the window they were dropped on, not only sometimes); CABBY_SOUND_IN's file heard by a test script's clock; tests/os/signals.cby looks for its sleep until it's there |
 | 1.140.3 | 2 January 2027 | files dragged out of a gui window on Wayland: a page by the pointer (two, one behind the other, for more than one), how many on a badge at its foot |
+| 1.140.4 | 2 January 2027 | tutorials/mandelbrot.png (what tutorial 66 makes as it runs) out of the repository, and ignored: a pull no longer stops over the one running the tests made |
 | 1.139.2 | 1 January 2027 | shell.run, shell.status and shell.program let the lock go while their command runs: a worker's commands no longer hold up the window's thread |
 | 1.139.1 | 1 January 2027 | files on the clipboard on a Mac: the pasteboard's own file URLs, so Finder and another program see them |
 | 1.139.0 | 1 January 2027 | files dragged out of a window on a Mac; files on the clipboard; CABBY_DEBUG=drags; Mac programs signed by Cabby's own identity (their kept secrets stay theirs through rebuilds); the packages tests beside a real libsmb2 |
