@@ -6425,7 +6425,32 @@ static void text_typed(int64_t win, const char *text)
 static int (*ev_fds)(int *, int);
 static void (*ev_step)(int);
 static int (*display_flush)(void *);   /* (Wayland's: what's asked sent before a wait) */
+static int (*display_prepare_read)(void *);   /* (Wayland's: -1 while events read already wait on its queue) */
+static void (*display_cancel_read)(void *);
+static int (*display_read_events)(void *);
 static void *display;                  /* Wayland's connection, when the window's on it */
+
+/* Round the wait on the window's connection (rt.c's events wait): about
+ * to read it, said first, as Wayland asks of each thread reading one
+ * connection. SDL 3.4's cursor thread reads all that comes on it, and
+ * handles only its own: the rest was left on the window's queue, the
+ * connection with nothing new on it, and the wait slept its whole time (a
+ * quarter of a second) with the window's news there. A drag's taker, SDL
+ * 3.4's, waits a tenth of a second for the files: it got none. Said to be
+ * about to read, the other thread's reading waits for this one's, so
+ * what comes wakes the wait; and news already read is seen at once (-1) */
+static int display_before_wait(void)
+{
+	return display_prepare_read(display) != 0;
+}
+
+static void display_after_wait(int readable)
+{
+	if (readable)
+		display_read_events(display);
+	else
+		display_cancel_read(display);
+}
 
 static void find_events(void)
 {
@@ -6477,16 +6502,27 @@ static void look_for_display(void)
 	 * times a second with nothing happening, which keeps a laptop's
 	 * processor from resting */
 	void (*also)(int) = (void (*)(int))dlsym(RTLD_DEFAULT, "cby_events_also_wait_on");
+	void (*also_with)(int, int (*)(void), void (*)(int)) =
+		(void (*)(int, int (*)(void), void (*)(int)))dlsym(RTLD_DEFAULT, "cby_events_also_wait_on_with");
 	const char *driver = SDL_GetCurrentVideoDriver();
 	if (also && driver && strcmp(driver, "wayland") == 0) {
 		display = SDL_GetPointerProperty(SDL_GetGlobalProperties(), SDL_PROP_GLOBAL_VIDEO_WAYLAND_WL_DISPLAY_POINTER, NULL);
 		void *lib = dlopen("libwayland-client.so.0", RTLD_NOW | RTLD_NOLOAD);
 		int (*get_fd)(void *) = lib ? (int (*)(void *))dlsym(lib, "wl_display_get_fd") : NULL;
 		*(void **)&display_flush = lib ? dlsym(lib, "wl_display_flush") : NULL;
-		if (display && get_fd && display_flush)
-			also(get_fd(display));
-		else
+		*(void **)&display_prepare_read = lib ? dlsym(lib, "wl_display_prepare_read") : NULL;
+		*(void **)&display_cancel_read = lib ? dlsym(lib, "wl_display_cancel_read") : NULL;
+		*(void **)&display_read_events = lib ? dlsym(lib, "wl_display_read_events") : NULL;
+		if (display && get_fd && display_flush) {
+			/* (with Wayland's way for two threads to share a connection,
+			 * where it's there: SDL 3.4's cursor thread reads it too) */
+			if (also_with && display_prepare_read && display_cancel_read && display_read_events)
+				also_with(get_fd(display), display_before_wait, display_after_wait);
+			else
+				also(get_fd(display));
+		} else {
 			display = NULL;
+		}
 	}
 }
 

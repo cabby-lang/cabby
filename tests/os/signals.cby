@@ -60,14 +60,19 @@ int main {
 	// another program, stopped by its number
 	process Sleeper
 	Sleeper.start "exec sleep 30"
-	time.sleep time.milliseconds(200)
-	list os.program Found = os.programs_named "sleep"
+	// (looked for until it's there, three seconds at most: a Mac may take
+	// a while to start a program, as it checks it first)
 	long Pid = 0
-	for P in Found {
-		if P.parent_pid == os.pid {
-			Pid = P.pid
-			println "found sleep:", P.command, P.user != ""
-			println "stopped:", P.stop
+	int Looks = 0
+	while Pid == 0 && Looks < 60 {
+		time.sleep time.milliseconds(50)
+		Looks++
+		for P in os.programs_named "sleep" {
+			if P.parent_pid == os.pid && Pid == 0 {
+				Pid = P.pid
+				println "found sleep:", P.command, P.user != ""
+				println "stopped:", P.stop
+			}
 		}
 	}
 	Sleeper.wait

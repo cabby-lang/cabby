@@ -262,6 +262,7 @@ a section of their own.
 | 1.133.1 | 30 December | the file dialog's test of a network drive's place: right on a computer with a USB drive in it, or a network drive it can't open |
 | 1.140.0 | 1 January 2027 | libraries of Cabby code: objects made from more than one, lists of them lent for changing, and json, cross; the ssh library (libssh's: host keys checked as OpenSSH checks them, commands, SFTP); tutorial 160, scp |
 | 1.140.1 | 2 January 2027 | a window run by a test's script (CABBY_GUI_SCRIPT) draws the usual fonts (sans, serif, monospace) with DejaVu's, where it's installed: what a test presses is where it was, whatever the computer's own fonts |
+| 1.140.2 | 2 January 2027 | a gui window's wait shares Wayland's connection with SDL 3.4's cursor thread (a drag's files reached the window they were dropped on, not only sometimes); CABBY_SOUND_IN's file heard by a test script's clock; tests/os/signals.cby looks for its sleep until it's there |
 | 1.139.2 | 1 January 2027 | shell.run, shell.status and shell.program let the lock go while their command runs: a worker's commands no longer hold up the window's thread |
 | 1.139.1 | 1 January 2027 | files on the clipboard on a Mac: the pasteboard's own file URLs, so Finder and another program see them |
 | 1.139.0 | 1 January 2027 | files dragged out of a window on a Mac; files on the clipboard; CABBY_DEBUG=drags; Mac programs signed by Cabby's own identity (their kept secrets stay theirs through rebuilds); the packages tests beside a real libsmb2 |
@@ -4304,6 +4305,31 @@ Automatic button). With a test's script, the usual families (sans,
 sans-serif, serif, mono, monospace) are now DejaVu's, as on the computers
 the tests are written and checked on; a computer without DejaVu draws
 them as before.
+
+*Version 1.140.2.* Three things Thomas's Arch and Mac found.
+
+A gui window's wait for the program's files (the events library's, with
+a process or a timer of its own) waited on Wayland's connection too, so
+it woke as soon as the window had news. SDL 3.4 (Arch's) reads that
+connection on a thread of its own as well, for the mouse's cursor, and
+handles only its own events: the window's were left on its queue, the
+connection had nothing new, and the wait slept its whole quarter of a
+second with them there. A drag's taker, SDL 3.4's, waits a tenth of a
+second for the files: half the time it got none (tests/drag/run.sh, "the
+drop never came"). The wait now says it's about to read the connection,
+as Wayland asks of each thread that shares one, and reads it or lets go
+after (rt.c's cby_events_also_wait_on_with): the cursor thread's reading
+waits for it, and news already read ends the wait at once.
+
+CABBY_SOUND_IN's file, "heard" as time passes, went by the real clock;
+where a test script runs the window (CABBY_GUI_SCRIPT), it now goes by
+the script's, as the program's timers do (gui.now_ms). On a slow or busy
+computer the two drifted apart: CabStave heard its notes late, or not at
+all (6% right, busy; 100% now).
+
+tests/os/signals.cby looked for the sleep it started a fifth of a second
+later, once: a Mac checking a program before it first runs it took
+longer. It looks until it's there, three seconds at most.
 
 *Version 1.137.2.* A share whose connection had gone (on a phone, CabRider
 in a drive while a photo was chosen in the gallery to share to it: Android
